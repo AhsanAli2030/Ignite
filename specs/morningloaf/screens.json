@@ -1,0 +1,1119 @@
+{
+  "pages": [
+    {
+      "id": "public-menu",
+      "surface": "entry",
+      "path": "/",
+      "title": "Menu and hours",
+      "kind": "content",
+      "entity": "Product",
+      "about": "Public page: the bread on the menu with photos, descriptions and prices (gallery), when and where to collect, the 19:00 cut-off for next-morning orders, and links to sign in or join",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "intro",
+            "title": "Fresh bread, ready for your morning",
+            "intent": "Tell visitors what Morning Loaf is and lead them to join or sign in to pre-order.",
+            "links": [
+              "sign-up",
+              "sign-in"
+            ]
+          },
+          {
+            "id": "the-menu",
+            "title": "On the menu",
+            "intent": "Show the bread on offer with photos, descriptions and prices so visitors can see what they could order.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "photo",
+                "name",
+                "description",
+                "price"
+              ],
+              "filter": "breads currently on the menu (available), by name"
+            },
+            "links": [
+              "sign-up"
+            ],
+            "uses": [
+              "gallery"
+            ]
+          },
+          {
+            "id": "collection-and-cutoff",
+            "title": "Collection and the 19:00 cut-off",
+            "intent": "Explain when and where to collect, that payment is on collection, and that next-morning orders close at 19:00 so later orders need a later day."
+          },
+          {
+            "id": "join-band",
+            "title": "Pre-order your bread",
+            "intent": "Close the page with one clear step to join, and a sign-in link for returning customers.",
+            "links": [
+              "sign-up",
+              "sign-in"
+            ],
+            "uses": [
+              "ctaBand"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password, with a link to join for customers",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Morning Loaf",
+            "intent": "A baker or customer enters email and password to sign in and land on their home.",
+            "links": [
+              "sign-up",
+              "public-menu"
+            ]
+          },
+          {
+            "id": "new-here",
+            "title": "New to Morning Loaf?",
+            "intent": "Customers without an account follow the link to join and start pre-ordering bread.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join Morning Loaf",
+      "kind": "auth",
+      "about": "Customers create their own account with name, email, phone and password",
+      "map": {
+        "sections": [
+          {
+            "id": "join-form",
+            "title": "Join Morning Loaf",
+            "intent": "A customer creates an account by filling in name, email, phone and password, then goes on to order bread.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone"
+              ],
+              "filter": "the new customer's own details; password is entered alongside"
+            },
+            "links": [
+              "sign-in",
+              "public-menu"
+            ]
+          },
+          {
+            "id": "have-account",
+            "title": "Already have an account?",
+            "intent": "Returning customers follow the link to sign in instead.",
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bake-list",
+      "surface": "bakery",
+      "path": "/bakery",
+      "title": "Bake list",
+      "roles": "BAKER",
+      "kind": "dashboard",
+      "about": "Pick a collection morning and see the total of each loaf to bake from placed orders (figures and a table of bread against quantity), with the orders waiting to be marked ready",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "pick-morning",
+            "title": "Collection morning",
+            "intent": "Baker picks the collection day to bake for; defaults to the next morning.",
+            "uses": [
+              "calendar"
+            ]
+          },
+          {
+            "id": "bake-totals",
+            "title": "To bake",
+            "intent": "Key numbers for the chosen morning: orders placed and loaves to bake.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "collectionDate"
+              ],
+              "filter": "placed orders for the chosen collection day"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "bread-quantities",
+            "title": "Bread to bake",
+            "intent": "Table of each bread against the total quantity ordered across placed orders for the chosen day, so the baker knows what to make.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "product.name",
+                "quantity"
+              ],
+              "filter": "lines of placed orders for the chosen collection day, totalled per bread, largest first"
+            },
+            "links": [
+              "baker-order-lines"
+            ]
+          },
+          {
+            "id": "waiting-orders",
+            "title": "Orders waiting to be marked ready",
+            "intent": "List placed orders for the chosen day so the baker can mark each ready once baked, or open one.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "customer.displayName",
+                "collectionDate",
+                "note",
+                "total",
+                "readyAt"
+              ],
+              "filter": "placed orders for the chosen collection day, by reference"
+            },
+            "actions": [
+              "markReady"
+            ],
+            "links": [
+              "baker-order",
+              "baker-orders"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "baker-orders",
+      "surface": "bakery",
+      "path": "/bakery/orders",
+      "title": "Orders",
+      "roles": "BAKER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Every pre-order, soonest collection first: filter by state and collection day, search by reference or customer, open one",
+      "lead": "Everything ordered for collection, ready to prepare and hand over",
+      "empty": "No orders yet. They appear here as soon as a customer places one."
+    },
+    {
+      "id": "baker-order",
+      "surface": "bakery",
+      "path": "/bakery/orders/[id]",
+      "title": "Order",
+      "roles": "BAKER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One order: customer, collection day, note, bread lines, state and history, with Mark ready and Handed over and paid",
+      "lead": "Prepare it, mark it ready, hand it over"
+    },
+    {
+      "id": "baker-bread",
+      "surface": "bakery",
+      "path": "/bakery/bread",
+      "title": "Bread list",
+      "roles": "BAKER",
+      "kind": "list",
+      "entity": "Product",
+      "about": "All bread with price and whether it is on the menu; add or edit",
+      "lead": "What you bake and what it costs",
+      "empty": "No bread yet. Add your first loaf."
+    },
+    {
+      "id": "bread-new",
+      "surface": "bakery",
+      "path": "/bakery/bread/new",
+      "title": "Add bread",
+      "roles": "BAKER",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Create a bread: name, description, price, photo, on the menu",
+      "lead": "Add a loaf to the menu"
+    },
+    {
+      "id": "bread-edit",
+      "surface": "bakery",
+      "path": "/bakery/bread/[id]/edit",
+      "title": "Edit bread",
+      "roles": "BAKER",
+      "kind": "form",
+      "entity": "Product",
+      "about": "Change a bread's details, price, photo or take it off the menu",
+      "lead": "Update this loaf"
+    },
+    {
+      "id": "baker-customers",
+      "surface": "bakery",
+      "path": "/bakery/customers",
+      "title": "Customers",
+      "roles": "BAKER",
+      "kind": "list",
+      "entity": "CustomerProfile",
+      "about": "People who pre-order, searchable by name or email",
+      "lead": "Your regulars and newcomers",
+      "empty": "No customers yet. They appear when people join."
+    },
+    {
+      "id": "baker-customer",
+      "surface": "bakery",
+      "path": "/bakery/customers/[id]",
+      "title": "Customer",
+      "roles": "BAKER",
+      "kind": "record",
+      "entity": "CustomerProfile",
+      "about": "A customer's contact details and their orders",
+      "lead": "Who they are and what they have ordered"
+    },
+    {
+      "id": "baker-order-lines",
+      "surface": "bakery",
+      "path": "/bakery/order-lines",
+      "title": "Order lines",
+      "roles": "BAKER",
+      "kind": "list",
+      "entity": "OrderLine",
+      "about": "Every bread and quantity ordered, filter by bread, open its order",
+      "lead": "Each loaf on each order",
+      "empty": "No order lines yet."
+    },
+    {
+      "id": "baker-order-line",
+      "surface": "bakery",
+      "path": "/bakery/order-lines/[id]",
+      "title": "Order line",
+      "roles": "BAKER",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "One line: bread, quantity, unit price and amount, with a link to its order",
+      "lead": "One bread on one order"
+    },
+    {
+      "id": "baker-notifications",
+      "surface": "bakery",
+      "path": "/bakery/notifications",
+      "title": "Notifications",
+      "roles": "BAKER",
+      "kind": "inbox",
+      "about": "New orders placed by customers and other notices (notificationCenter)"
+    },
+    {
+      "id": "baker-settings",
+      "surface": "bakery",
+      "path": "/bakery/settings",
+      "title": "Your settings",
+      "roles": "BAKER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, signed-in devices and closing the account",
+      "lead": "Your sign-in and security",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "The baker changes their name, email and password and sets up two-step sign-in.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "The baker sees where they are signed in and signs out devices they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "The baker closes their account after a clear warning and a confirmation."
+          }
+        ]
+      }
+    },
+    {
+      "id": "baker-people",
+      "surface": "bakery",
+      "path": "/bakery/people",
+      "title": "People",
+      "roles": "BAKER",
+      "kind": "settings",
+      "about": "Accounts and the baker accounts (userAdmin)",
+      "lead": "Who can sign in to the bakery",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "The baker searches all accounts, including the baker accounts, and manages who can sign in.",
+            "links": [
+              "baker-customers",
+              "baker-settings"
+            ],
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bread-menu",
+      "surface": "shelf",
+      "path": "/my",
+      "title": "Bread menu",
+      "kind": "list",
+      "entity": "Product",
+      "about": "The bread on offer with photo and price; start an order",
+      "lead": "Fresh bread to order ahead",
+      "empty": "Nothing on the menu today. Check back soon.",
+      "map": {
+        "sections": [
+          {
+            "id": "order-cutoff",
+            "title": "Order before 19:00 for tomorrow",
+            "intent": "Tells the customer the cut-off for next-morning orders and where to start an order.",
+            "links": [
+              "place-order"
+            ]
+          },
+          {
+            "id": "bread-on-offer",
+            "title": "Bread on offer",
+            "intent": "Browse the bread on the menu with photo and price, and start an order.",
+            "shows": {
+              "entity": "Product",
+              "fields": [
+                "photo",
+                "name",
+                "description",
+                "price"
+              ],
+              "filter": "only bread that is available, by name"
+            },
+            "links": [
+              "place-order"
+            ],
+            "uses": [
+              "gallery",
+              "filters"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "place-order",
+      "surface": "shelf",
+      "path": "/my/orders/new",
+      "title": "Order bread",
+      "kind": "form",
+      "entity": "Order",
+      "about": "Choose bread and quantities, pick a collection day (tomorrow or later; next morning closes at 19:00), add a note and place the pre-order, paying on collection",
+      "lead": "Choose your loaves and collection day",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "choose-bread",
+            "title": "Choose your bread",
+            "intent": "Pick bread from the menu and set a quantity for each loaf wanted.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "product",
+                "quantity",
+                "unitPrice"
+              ],
+              "filter": "available bread only, one line per chosen bread"
+            }
+          },
+          {
+            "id": "collection-day",
+            "title": "Collection day and note",
+            "intent": "Pick a collection day, tomorrow or later (tomorrow closes at 19:00), and add an optional note.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "collectionDate",
+                "note"
+              ]
+            },
+            "uses": [
+              "calendar"
+            ]
+          },
+          {
+            "id": "order-total",
+            "title": "Your order total",
+            "intent": "Review lines and the total, paid on collection, then place the pre-order with the form's submit.",
+            "links": [
+              "my-orders",
+              "bread-menu"
+            ],
+            "uses": [
+              "priceSummary"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-orders",
+      "surface": "shelf",
+      "path": "/my/orders",
+      "title": "My orders",
+      "roles": "CUSTOMER",
+      "kind": "list",
+      "entity": "Order",
+      "about": "Your own orders with collection day and state",
+      "lead": "What you have ordered",
+      "empty": "You haven't ordered yet. Pick some bread from the menu.",
+      "map": {
+        "sections": [
+          {
+            "id": "order-filters",
+            "title": "Show my orders",
+            "intent": "Switch between orders by state so the customer finds upcoming or past pre-orders quickly.",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "my-orders-list",
+            "title": "Your orders",
+            "intent": "See each of your pre-orders with its collection day and state, and open one.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "collectionDate",
+                "total",
+                "readyAt",
+                "paidAt",
+                "cancelledAt"
+              ],
+              "filter": "only this customer's orders, soonest collection day first"
+            },
+            "links": [
+              "my-order"
+            ]
+          },
+          {
+            "id": "no-orders",
+            "title": "No orders yet",
+            "intent": "When there are no orders, invite the customer to pick bread and place a first pre-order.",
+            "links": [
+              "place-order",
+              "bread-menu"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-order",
+      "surface": "shelf",
+      "path": "/my/orders/[id]",
+      "title": "Order",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "Order",
+      "about": "One of your orders: lines, collection day, state, and Cancel while still placed",
+      "lead": "Your order and when to collect it",
+      "map": {
+        "sections": [
+          {
+            "id": "order-summary",
+            "title": "Your order",
+            "intent": "See the reference, collection day, note, state and total, and cancel while the order is still placed and before the 19:00 cut-off.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "collectionDate",
+                "note",
+                "total",
+                "paidAt",
+                "readyAt",
+                "cancelledAt"
+              ],
+              "filter": "this order"
+            },
+            "actions": [
+              "orderFlow.cancel"
+            ]
+          },
+          {
+            "id": "order-lines",
+            "title": "Bread in this order",
+            "intent": "Read each bread, quantity and price in the order, and open a line.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "product.name",
+                "quantity",
+                "unitPrice",
+                "amount"
+              ],
+              "filter": "lines of this order"
+            },
+            "links": [
+              "my-order-line"
+            ],
+            "uses": [
+              "priceSummary"
+            ]
+          },
+          {
+            "id": "order-history",
+            "title": "Order progress",
+            "intent": "Follow the order from placed to ready and collected, or cancelled.",
+            "uses": [
+              "activityLog"
+            ]
+          },
+          {
+            "id": "order-back",
+            "title": "More",
+            "intent": "Return to all orders or start another pre-order.",
+            "links": [
+              "my-orders",
+              "place-order"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-order-line",
+      "surface": "shelf",
+      "path": "/my/order-lines/[id]",
+      "title": "Order line",
+      "roles": "CUSTOMER",
+      "kind": "record",
+      "entity": "OrderLine",
+      "about": "One bread and quantity in your order, with its price",
+      "lead": "One bread in your order",
+      "map": {
+        "sections": [
+          {
+            "id": "line-summary",
+            "title": "Your bread",
+            "intent": "See which bread and how many you ordered, with its price and the line amount.",
+            "shows": {
+              "entity": "OrderLine",
+              "fields": [
+                "product.name",
+                "quantity",
+                "unitPrice",
+                "amount"
+              ],
+              "filter": "the one line opened, from one of this customer's own orders"
+            }
+          },
+          {
+            "id": "line-order",
+            "title": "In this order",
+            "intent": "See which order the line belongs to and go back to it.",
+            "shows": {
+              "entity": "Order",
+              "fields": [
+                "reference",
+                "collectionDate",
+                "total"
+              ],
+              "filter": "the order this line belongs to"
+            },
+            "links": [
+              "my-order"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-details",
+      "surface": "shelf",
+      "path": "/my/details",
+      "title": "Your details",
+      "roles": "CUSTOMER",
+      "kind": "form",
+      "entity": "CustomerProfile",
+      "about": "Change your name, email and phone",
+      "lead": "How the bakery reaches you",
+      "map": {
+        "sections": [
+          {
+            "id": "contact-details",
+            "title": "Your details",
+            "intent": "Change your name, email and phone, then save.",
+            "shows": {
+              "entity": "CustomerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone"
+              ],
+              "filter": "the signed-in customer's own profile"
+            },
+            "links": [
+              "my-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-notifications",
+      "surface": "shelf",
+      "path": "/my/notifications",
+      "title": "Notifications",
+      "roles": "CUSTOMER",
+      "kind": "inbox",
+      "about": "Notices such as your bread is ready to collect (notificationCenter)"
+    },
+    {
+      "id": "my-settings",
+      "surface": "shelf",
+      "path": "/my/settings",
+      "title": "Account settings",
+      "roles": "CUSTOMER",
+      "kind": "settings",
+      "about": "Password, email, two-step sign-in, signed-in devices and closing the account",
+      "lead": "Your sign-in and security",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account-details",
+            "title": "Your sign-in details",
+            "intent": "Change the password and sign-in email, and turn two-step sign-in on or off.",
+            "links": [
+              "my-details"
+            ],
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "See the devices signed in to your account and sign out any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          },
+          {
+            "id": "close-account",
+            "title": "Close your account",
+            "intent": "Close your account after a confirmation, for customers who no longer want to pre-order.",
+            "uses": [
+              "accountSettings"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "public-menu"
+    },
+    "bakery": {
+      "layout": "console",
+      "access": "BAKER",
+      "basePath": "/bakery",
+      "home": "bake-list",
+      "menu": "bakery"
+    },
+    "shelf": {
+      "layout": "account",
+      "access": "CUSTOMER",
+      "basePath": "/my",
+      "home": "bread-menu",
+      "menu": "shelf"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in"
+        },
+        {
+          "label": "Join",
+          "page": "sign-up"
+        }
+      ],
+      "byRole": {
+        "BAKER": [
+          {
+            "label": "Your notices",
+            "page": "baker-notifications",
+            "icon": "BellRing"
+          },
+          {
+            "label": "Oven-side settings",
+            "page": "baker-settings",
+            "icon": "Settings2"
+          }
+        ],
+        "CUSTOMER": [
+          {
+            "label": "Your details",
+            "page": "my-details",
+            "icon": "Wheat"
+          },
+          {
+            "label": "Account settings",
+            "page": "my-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "Bread baked every morning, collected from the bakery",
+    "about": "Morning Loaf: pre-order your bread, collect it fresh.",
+    "columns": [
+      {
+        "title": "Visit",
+        "links": [
+          {
+            "label": "Menu and hours",
+            "page": "public-menu"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "bakery": [
+      {
+        "label": "Baking",
+        "items": [
+          {
+            "label": "Bake list",
+            "page": "bake-list",
+            "icon": "CookingPot"
+          },
+          {
+            "label": "Orders",
+            "page": "baker-orders",
+            "icon": "ShoppingBasket",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "PLACED"
+              ]
+            }
+          },
+          {
+            "label": "Order lines",
+            "page": "baker-order-lines",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Bread list",
+            "page": "baker-bread",
+            "icon": "Croissant"
+          },
+          {
+            "label": "Customers",
+            "page": "baker-customers",
+            "icon": "Users"
+          },
+          {
+            "label": "People",
+            "page": "baker-people",
+            "icon": "ShieldCheck"
+          }
+        ]
+      }
+    ],
+    "shelf": [
+      {
+        "label": "Your table",
+        "items": [
+          {
+            "label": "Bread menu",
+            "page": "bread-menu",
+            "icon": "Croissant"
+          },
+          {
+            "label": "Order bread",
+            "page": "place-order",
+            "icon": "ShoppingBasket"
+          },
+          {
+            "label": "My orders",
+            "page": "my-orders",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Order",
+              "states": [
+                "READY"
+              ]
+            }
+          },
+          {
+            "label": "Notifications",
+            "page": "my-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "CustomerProfile": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Users"
+      },
+      "Product": {
+        "name": "Bread",
+        "plural": "Bread",
+        "icon": "Croissant"
+      },
+      "Order": {
+        "name": "Order",
+        "plural": "Orders",
+        "icon": "ShoppingBasket"
+      },
+      "OrderLine": {
+        "name": "Order line",
+        "plural": "Order lines",
+        "icon": "ListChecks"
+      }
+    },
+    "states": {
+      "orderFlow": {
+        "PLACED": {
+          "text": "Placed",
+          "tone": "info",
+          "customerText": "Order placed",
+          "icon": "ClipboardCheck"
+        },
+        "READY": {
+          "text": "Ready",
+          "tone": "success",
+          "customerText": "Ready to collect",
+          "icon": "PackageCheck"
+        },
+        "COLLECTED": {
+          "text": "Collected",
+          "tone": "muted",
+          "customerText": "Collected",
+          "icon": "HandHeart"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "danger",
+          "customerText": "Cancelled",
+          "icon": "Ban"
+        }
+      }
+    },
+    "fields": {
+      "Order.collectionDate": "Collection day",
+      "Product.available": "On the menu",
+      "Order.reference": "Order number"
+    },
+    "formats": {
+      "Product.photo": {
+        "image": {
+          "size": "sm",
+          "shape": "square"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "BAKER": "bake-list",
+      "CUSTOMER": "bread-menu"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "CustomerProfile": {
+      "api": {
+        "list": "BAKER",
+        "detail": "BAKER|CUSTOMER",
+        "create": "BAKER",
+        "update": "BAKER|CUSTOMER",
+        "delete": "BAKER"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "orders": [
+            "reference",
+            "collectionDate"
+          ]
+        }
+      }
+    },
+    "Product": {
+      "api": {
+        "list": "BAKER|CUSTOMER",
+        "detail": "BAKER|CUSTOMER",
+        "create": "BAKER",
+        "update": "BAKER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "name",
+          "price",
+          "available"
+        ],
+        "form": [
+          "name",
+          "description",
+          "price",
+          "available",
+          "photo"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "description",
+          "price",
+          "photo",
+          "available"
+        ]
+      },
+      "publicWhere": {
+        "available": [
+          true
+        ]
+      }
+    },
+    "Order": {
+      "api": {
+        "list": "BAKER|CUSTOMER",
+        "detail": "BAKER|CUSTOMER",
+        "create": "CUSTOMER",
+        "update": "BAKER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "collectionDate",
+          "paidAt"
+        ],
+        "form": [
+          "collectionDate",
+          "note"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "collectionDate"
+      },
+      "detail": {
+        "include": {
+          "lines": [
+            "product",
+            "quantity",
+            "unitPrice"
+          ]
+        }
+      }
+    },
+    "OrderLine": {
+      "api": {
+        "list": "BAKER|CUSTOMER",
+        "detail": "BAKER|CUSTOMER",
+        "create": "BAKER",
+        "update": "BAKER",
+        "delete": "BAKER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "order",
+          "product",
+          "quantity",
+          "unitPrice"
+        ],
+        "form": [
+          "order",
+          "product",
+          "quantity"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "bake-list",
+    "because": "because the baker starts every morning knowing what to bake"
+  }
+}

@@ -19,6 +19,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { loadDef, type ModuleDef } from '../../../src/gen/def';
 import { loadWorkflows, type WorkflowDoc } from '../../../src/gen/workflow';
+import { projectDbName } from '../../../src/db-name';
 import { createPrincipals, makeSessions, parseRoutes, type Check } from '../api/smoke';
 import { browserSmoke } from '../browser/smoke';
 import { GEN_PROJECTS, OUT, REPO, childEnv, mask } from '../lib/env';
@@ -38,7 +39,7 @@ if (!name || !modules.length) throw new Error('usage: app.ts --name=<n> --module
 const WEB_PORT = 3600;
 const API_PORT = 3601;
 const proj = `edge-asm-${name}`;
-const db = `${proj.replace(/-/g, '_')}_db`;
+const db = projectDbName(proj); // as `modctl project` names it: `<proj>_db`, plus `_wt_<replica>` in a worktree replica
 const root = join(GEN_PROJECTS, proj);
 const out = join(OUT, 'assembly', 'apps', name);
 const apiUrl = `http://localhost:${API_PORT}/apis/v1`;

@@ -62,7 +62,12 @@ export function configSource(plan: SitePlan, look: SiteLook, brief: SiteBrief): 
     url: '',
     locale: brief.site.locale,
     nav: { links: plan.nav.links.map(link), cta: plan.nav.cta ? link(plan.nav.cta) : null },
-    footer: { columns: plan.footer.columns.map((c) => ({ title: c.title, links: c.links.map(link) })), note: plan.footer.note },
+    footer: {
+      columns: plan.footer.columns.map((c) => ({ title: c.title, links: c.links.map(link) })),
+      note: plan.footer.note,
+      ...(plan.footer.hours?.length ? { hours: plan.footer.hours } : {}),
+      ...(plan.footer.action ? { action: link(plan.footer.action) } : {}),
+    },
     contact: { email: brief.contact.email, phone: brief.contact.phone, address: brief.contact.address, socials: brief.contact.socials },
     logo: look.logo.mode === 'image' && look.logo.asset ? { mode: 'image', asset: look.logo.asset } : { mode: 'wordmark' },
     pages: plan.pages.map((p) => ({ path: p.path, title: p.title })),
@@ -132,7 +137,9 @@ export function headerStubSource(): string {
   return `// ${STUB_MARK}: a plain header until its writer finishes.\nimport { Logo } from '@/kit';\n\nexport function Header() {\n  return (\n    <header className="border-b border-rule px-[var(--gutter)] py-5">\n      <Logo />\n    </header>\n  );\n}\n`;
 }
 
-export function footerStubSource(): string {
+/** `form`: the site's variety card footer form, when it has one: then even the stub is the kit's footer in that form. */
+export function footerStubSource(form?: string): string {
+  if (form) return `// ${STUB_MARK}: the kit's footer, unstyled, until its writer finishes.\nimport { SiteFooter } from '@/kit';\n\nexport function Footer() {\n  return <SiteFooter form="${form}" />;\n}\n`;
   return `// ${STUB_MARK}: a plain footer until its writer finishes.\nimport { site } from '@/site/config';\n\nexport function Footer() {\n  return <footer className="border-t border-rule px-[var(--gutter)] py-10 text-muted">{site.name}</footer>;\n}\n`;
 }
 

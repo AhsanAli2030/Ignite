@@ -1,0 +1,32 @@
+{"kind": "stateMachine", "name": "bookingFlow", "label": "Appointment lifecycle", "subject": "Booking", "initial": "BOOKED", "states": ["BOOKED", "COMPLETED", "CANCELLED", "NO_SHOW"], "final": ["COMPLETED", "CANCELLED", "NO_SHOW"], "transitions": [
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["BOOKED"],
+    "to": "CANCELLED",
+    "roles": "CLIENT",
+    "pre": {"where": [
+      {"test": {"$row.client.user": "$actor.id"}, "message": "Only the client on this appointment can do this."}
+    ]},
+    "effects": [{"set": {"cancelledAt": "$now"}}],
+    "ui": {"confirm": "Cancel this appointment?"}
+  },
+  {
+    "action": "salonCancel",
+    "label": "Cancel for the salon",
+    "from": ["BOOKED"],
+    "to": "CANCELLED",
+    "roles": "OWNER|STAFF",
+    "effects": [
+      {"set": {"cancelledAt": "$now"}},
+      {"notify": {
+        "to": {"roles": ["CLIENT"]},
+        "title": "Your appointment was cancelled by the salon",
+        "kind": "bookings"
+      }}
+    ],
+    "ui": {"confirm": "Cancel this appointment for the client?"}
+  },
+  {"action": "complete", "label": "Mark done", "from": ["BOOKED"], "to": "COMPLETED", "roles": "OWNER|STAFF", "effects": [{"set": {"completedAt": "$now"}}]},
+  {"action": "noShow", "label": "No-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "OWNER|STAFF", "effects": [{"set": {"noShowAt": "$now"}}]}
+]}

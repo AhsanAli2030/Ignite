@@ -8,6 +8,8 @@ import * as React from 'react';
 import Link from 'next/link';
 import { ArrowLeftIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { house } from './spec';
+import { t } from './text';
 import { part, type ElBase, type IconComp } from './el-kit';
 
 interface HeaderAction {
@@ -71,6 +73,9 @@ export function ElPageHeader({
 }) {
   const centered = variant === 'centered';
   const split = variant === 'split';
+  // how this app draws a page's way back (design.house.back): a link over the title (the kit's own), a crumb trail,
+  // a round button beside the title, or a bordered chip
+  const how = house().back ?? 'link';
   const leadLine = (cls: string) => (lead ? <p {...part('pageHeader', 'lead', parts, cn('text-pretty text-base text-muted-foreground', cls))}>{lead}</p> : null);
   const aside =
     actions?.length || children ? (
@@ -108,14 +113,27 @@ export function ElPageHeader({
       )}
       data-studio={studio}
     >
-      {back ? (
+      {back && how === 'crumb' ? (
+        // the way back as where this page sits: the page above, then this one
+        <nav aria-label={t('el.frame.breadcrumbs')} data-house="crumb" {...part('pageHeader', 'back', parts, cn('flex w-fit max-w-full flex-wrap items-center gap-1.5 text-sm text-muted-foreground', centered && 'justify-center'))}>
+          <Link href={back.to} className="rounded-sm font-medium underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {back.label}
+          </Link>
+          <span aria-hidden>/</span>
+          <span aria-current="page" className="truncate text-foreground">{title}</span>
+        </nav>
+      ) : back && how !== 'button' ? (
         <Link
           href={back.to}
+          data-house={how}
           {...part(
             'pageHeader',
             'back',
             parts,
-            'inline-flex w-fit items-center gap-1.5 rounded-sm text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            cn(
+              'inline-flex w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              how === 'chip' ? 'ds-shape rounded-full border border-border px-3 py-1.5 hover:bg-muted' : 'rounded-sm',
+            ),
           )}
         >
           <ArrowLeftIcon aria-hidden className="size-4 rtl:rotate-180" />
@@ -124,6 +142,18 @@ export function ElPageHeader({
       ) : null}
       <div {...part('pageHeader', 'row', parts, cn('flex flex-wrap gap-x-6 gap-y-4', centered ? 'flex-col items-center' : 'items-end justify-between'))}>
         <div className={cn('flex min-w-0 items-start gap-4', centered && 'flex-col items-center')}>
+          {back && how === 'button' ? (
+            // the way back as a round button beside the title, named for where it goes
+            <Link
+              href={back.to}
+              aria-label={back.label}
+              title={back.label}
+              data-house="button"
+              {...part('pageHeader', 'back', parts, 'ds-shape mt-1 inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
+            >
+              <ArrowLeftIcon aria-hidden className="size-4 rtl:rotate-180" />
+            </Link>
+          ) : null}
           {Icon ? (
             <span {...part('pageHeader', 'icon', parts, 'flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary')}>
               <Icon aria-hidden className="size-6" />

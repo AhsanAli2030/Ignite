@@ -300,6 +300,14 @@ export interface DesignSpec {
   sections: { align: 'left' | 'center' };
   console: { nav: 'sidebar' | 'topbar'; sidebar: 'light' | 'dark' };
   account: { nav: 'sidebar' | 'tabs' };
+  /** The app's own habits for the parts every app has (manifest `design.house`); unset: the kit's own. */
+  house?: {
+    tabMore?: 'more' | 'menu' | 'scroll' | 'account';
+    brandMark?: 'tile' | 'circle' | 'outline' | 'bare' | 'none';
+    formActions?: 'end' | 'start' | 'full' | 'split' | 'bar';
+    back?: 'link' | 'crumb' | 'button' | 'chip';
+    smallPrint?: 'standard' | 'plain' | 'bare' | 'split';
+  };
 }
 
 export interface AppSpec {

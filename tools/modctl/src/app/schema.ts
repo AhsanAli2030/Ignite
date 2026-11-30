@@ -1553,6 +1553,20 @@ export const DesignSchema = z.strictObject({
   console: z.strictObject({ nav: z.enum(['sidebar', 'topbar']).optional(), sidebar: z.enum(['light', 'dark']).optional() }).optional(),
   account: z.strictObject({ nav: z.enum(['sidebar', 'tabs']).optional() }).optional(),
   /**
+   * The app's own habits for the small parts every app has, so two apps don't share them (FORMAT.md §4.7): what the last
+   * tab of a tabBar is, how the brand's mark is drawn, where a form's buttons sit, how a page heading's way back is
+   * drawn, and what the small print's © line says. Unset: the kit's own.
+   */
+  house: z
+    .strictObject({
+      tabMore: z.enum(['more', 'menu', 'scroll', 'account']).optional(),
+      brandMark: z.enum(['tile', 'circle', 'outline', 'bare', 'none']).optional(),
+      formActions: z.enum(['end', 'start', 'full', 'split', 'bar']).optional(),
+      back: z.enum(['link', 'crumb', 'button', 'chip']).optional(),
+      smallPrint: z.enum(['standard', 'plain', 'bare', 'split']).optional(),
+    })
+    .optional(),
+  /**
    * Named class strings, used in any view class as `@name` ("class": "@eyebrow mt-2"): a look written once and
    * reused, so pages say what a thing is and the design says how it looks. A style may use other styles.
    */

@@ -1,0 +1,22 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookAppointment",
+    "label": "Book an appointment",
+    "roles": "CLIENT",
+    "input": {"service": {"type": "ref", "entity": "Service", "required": true, "label": "Service"}, "stylist": {"type": "ref", "entity": "StylistProfile", "required": true, "label": "Stylist"}, "startsAt": {"type": "datetime", "required": true, "label": "When"}, "notes": {
+      "type": "text",
+      "label": "Notes for the stylist"
+    }},
+    "steps": [
+      {"find": "Service", "id": "$input.service", "as": "s"},
+      {"assert": {"$s.active": true}, "message": "That service is not offered right now."},
+      {
+        "create": "Appointment",
+        "data": {"notes": "$input.notes", "price": "$s.price", "client": "$actor.clientProfile.id", "service": "$input.service", "stylist": "$input.stylist", "startsAt": "$input.startsAt", "durationMinutes": "$s.durationMinutes"},
+        "as": "made"
+      }
+    ],
+    "returns": {"id": "$made.id"},
+    "ui": {"successToast": "Your appointment is booked."}
+  }
+]}

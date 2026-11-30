@@ -1,5 +1,5 @@
 /** What the website runners share: their arguments, where a site's files live, reading its plan and look. */
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STYLES, isPremiumStyles, stylesOf, siteAssetSchema, siteBriefSchema, siteLookSchema, sitePlanSchema, siteReferenceSchema, type SiteAsset, type SiteBrief, type SiteLook, type SitePlan, type SiteReference } from 'studio-shared';
@@ -51,21 +51,51 @@ export const stylePrompt = (base: string, brief?: Pick<SiteBrief, 'experience'> 
 };
 
 /**
- * Every Studio's site-specs on this machine: this checkout's, the main one's and each replica's. What a site keeps
- * clear of has to count them all, or two Studios go on drawing the same design without knowing it.
+ * STUDIO_HISTORY_IGNORE_BEFORE as a time (an ISO date-time, or epoch milliseconds), or null when it is unset or unreadable:
+ * the moment a measurement round began. Names on the hide list are hidden only for entries older than it.
  */
+export function historyCutoff(): number | null {
+  const v = process.env.STUDIO_HISTORY_IGNORE_BEFORE?.trim();
+  if (!v) return null;
+  const t = /^\d+$/.test(v) ? Number(v) : Date.parse(v);
+  return Number.isFinite(t) ? t : null;
+}
+
 /**
  * Sites a measurement run hides from history (STUDIO_HISTORY_IGNORE: comma-separated slugs, or a file of one slug per line),
  * so an "after" round is drawn against the same past as its "before" round. Unset in normal use.
+ *
+ * A round that rebuilds the same requests gets the same names, and a name alone would hide the round's new sites from each
+ * other. With STUDIO_HISTORY_IGNORE_BEFORE set, a listed name is hidden only for an entry older than that time: `at` is when
+ * the entry was made (epoch ms, or a function that finds it, called only for a listed name), and an entry at or after the
+ * cutoff counts. An entry whose time is unknown stays hidden. Without the cutoff, a listed name is always hidden.
  */
-export function hiddenFromHistory(slug: string): boolean {
+export function hiddenFromHistory(slug: string, at?: number | (() => number | undefined)): boolean {
   const v = process.env.STUDIO_HISTORY_IGNORE;
   if (!v) return false;
   let list: string[];
   try { list = existsSync(v) ? readFileSync(v, 'utf8').split(/\s+/) : v.split(','); } catch { list = v.split(','); }
-  return list.map((s) => s.trim()).filter(Boolean).includes(slug);
+  if (!list.map((s) => s.trim()).filter(Boolean).includes(slug)) return false;
+  const cutoff = historyCutoff();
+  if (cutoff === null) return true;
+  const when = typeof at === 'function' ? at() : at;
+  return !(typeof when === 'number' && Number.isFinite(when) && when >= cutoff);
 }
 
+/** When a history entry kept in files was made: the first file's `drawnAt` (ISO, as an app's look.json has), else the newest change to any of the files. */
+export function entryTime(...files: string[]): number | undefined {
+  try {
+    const drawn = Date.parse((JSON.parse(readFileSync(files[0], 'utf8')) as { drawnAt?: string } | null)?.drawnAt ?? '');
+    if (Number.isFinite(drawn)) return drawn;
+  } catch { /* not there, or not JSON: its date on disk */ }
+  const times = files.flatMap((f) => { try { return [statSync(f).mtimeMs]; } catch { return []; } });
+  return times.length ? Math.max(...times) : undefined;
+}
+
+/**
+ * Every Studio's site-specs on this machine: this checkout's, the main one's and each replica's. What a site keeps
+ * clear of has to count them all, or two Studios go on drawing the same design without knowing it.
+ */
 export function allSpecRoots(): string[] {
   const main = ROOT.split(`${path.sep}.claude${path.sep}worktrees${path.sep}`)[0];
   const replicas = path.join(main, '.claude', 'worktrees');
@@ -112,7 +142,7 @@ export const readDirection = (slug: string): { summary: string; lines: string[] 
   try { return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null; } catch { return null; }
 };
 
-/** The brief as a prompt reads it: what the person said, without the empty parts. */
+/** The brief as a prompt reads it: what the person said (their description as typed and each thing they asked for, when the Brief has them), without the empty parts. */
 export function briefText(b: SiteBrief): string {
   const strip = (v: unknown): unknown => {
     if (Array.isArray(v)) { const a = v.map(strip).filter((x) => x !== undefined); return a.length ? a : undefined; }
@@ -124,7 +154,9 @@ export function briefText(b: SiteBrief): string {
   };
   // of the kit's record, what it is for and the person's own words about it: the rest is bookkeeping
   const kit = { why: b.kit.why, inThePersonsWords: b.kit.said.map((x) => x.text) };
-  return JSON.stringify(strip({ ...b, kit, source: b.source ? { changes: b.source.changes } : undefined, site: { ...b.site, slug: undefined }, context: { ...b.context, depth: undefined, depthLocked: undefined, persona: undefined } }), null, 1);
+  // what the person said and asked for (`said`, `asks`) is read by every planner, unless STUDIO_ASKS is off
+  const asked = process.env.STUDIO_ASKS === 'off' ? { said: undefined, asks: undefined } : {};
+  return JSON.stringify(strip({ ...b, ...asked, kit, source: b.source ? { changes: b.source.changes } : undefined, site: { ...b.site, slug: undefined }, context: { ...b.context, depth: undefined, depthLocked: undefined, persona: undefined } }), null, 1);
 }
 
 /** The route file of a plan page: "/" is the home page, "/our-work" a folder of its own. */

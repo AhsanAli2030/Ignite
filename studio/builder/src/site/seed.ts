@@ -66,7 +66,7 @@ export function history(slug: string): Direction[] {
       if (ownSpecDir(slug, dir)) continue;
       const f = directionFile(dir);
       try {
-        if (existsSync(f)) out.push({ at: statSync(f).mtimeMs, d: JSON.parse(readFileSync(f, 'utf8')) });
+        if (existsSync(f)) out.push({ at: statSync(f).mtimeMs, d: underCard(dir, JSON.parse(readFileSync(f, 'utf8'))) });
       } catch { /* a broken file */ }
     }
   }
@@ -188,7 +188,21 @@ export function drawDirection(slug: string, brief: SiteBrief, family: Family, sc
 export const writeDirection = (slug: string, d: Direction) => writeAtomic(directionFile(specDir(slug)), JSON.stringify(d, null, 2));
 
 export function readFullDirection(slug: string): Direction | null {
-  try { return JSON.parse(readFileSync(directionFile(specDir(slug)), 'utf8')) as Direction; } catch { return null; }
+  try { return underCard(specDir(slug), JSON.parse(readFileSync(directionFile(specDir(slug)), 'utf8')) as Direction); } catch { return null; }
+}
+
+/**
+ * A site's footer form is its variety card's (variety.ts `FOOTERS`, named as the footer axis names them), drawn after the design: read
+ * with the card beside it, a direction's fingerprint says the footer the site really has, so the two never disagree (the distance
+ * between sites, and the "structure in short" line the agents read).
+ */
+function underCard(dir: string, d: Direction): Direction {
+  if (d.from === 'site' || !(isFingerprint(d.fingerprint) || (d.family && KNOWN[d.family]))) return d;
+  let form: unknown;
+  try { form = JSON.parse(readFileSync(path.join(dir, 'variety.json'), 'utf8')).footer; } catch { return d; }
+  const fp = fingerprintOf(d);
+  if (typeof form !== 'string' || !Object.hasOwn(AXES.footer.values, form) || fp.footer === form) return d;
+  return { ...d, fingerprint: { ...fp, footer: form as Fingerprint['footer'] }, lines: (d.lines ?? []).map((l) => (l.startsWith('Its structure in short') ? l.replace(/\bfooter [a-z-]+/, `footer ${form}`) : l)) };
 }
 
 /** The direction as a prompt reads it. */

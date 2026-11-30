@@ -10,6 +10,7 @@ import { PART_LABEL, partsSentence } from './kit-choice';
 import { siteCoverage, SITE_APPROVE_AT } from './coverage';
 import { siteLint } from './lint';
 import { normaliseExperience, type SiteBrief } from './brief';
+import { saysEnough } from './asks';
 
 /** The one-liner still as the person typed it (the description's start): it is to be said again in Studio's words. */
 export function rawSiteOneLiner(b: Pick<SiteBrief, 'site'>, description: string): boolean {
@@ -32,10 +33,13 @@ export const STUDIO_DESIGNS = 'Studio designs an original look';
 /**
  * What must be written before the interview may finish: the Brief whole enough to build (coverage at `SITE_APPROVE_AT`, nothing
  * blocking), a home page and every page with at least two sections, the visitor's main action, every form with fields, the voice and
- * a design direction (`STUDIO_DESIGNS` when the person described none). Empty when it may finish.
+ * a design direction (`STUDIO_DESIGNS` when the person described none), and, with `o.asks`, what the person asked for recorded (`asks`) when
+ * their description says more than a few words. Empty when it may finish.
  */
-export function siteFinishGaps(b: SiteBrief, description: string): string[] {
+export function siteFinishGaps(b: SiteBrief, description: string, o: { asks?: boolean } = {}): string[] {
   const gaps = siteUnderstandingGaps(b, description);
+  // what the person asked for is recorded (`o.asks`: STUDIO_ASKS is on): only for a description that says more than a few words, and never for a site read from a URL
+  if (o.asks && !b.source && saysEnough(description) && !b.asks?.length) gaps.push('asks: record each concrete thing the person asked for, in their own words, with the page that carries it (and the piece that does it, when one fits)');
   const cov = siteCoverage(b);
   if (cov.total < SITE_APPROVE_AT) {
     const weak = Object.entries(cov.byDimension).filter(([, v]) => v < 80).map(([k, v]) => `${k} ${v}%`);

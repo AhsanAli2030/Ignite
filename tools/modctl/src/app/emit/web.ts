@@ -1081,6 +1081,8 @@ function designChoices(model: AppModel): Json {
     sections: { align: ds.sections?.align ?? 'left' },
     console: { nav: ds.console?.nav ?? 'sidebar', sidebar: ds.console?.sidebar ?? 'light' },
     account: { nav: ds.account?.nav ?? 'sidebar' },
+    // only when the manifest sets it, so an app without it compiles to exactly what it did
+    ...(ds.house && Object.keys(ds.house).length ? { house: ds.house } : {}),
   };
 }
 

@@ -11,7 +11,7 @@ still wins over both. Rules:
 - A count-dependent text (marked *plural*) can be a string or plural forms: CLDR categories (`zero`, `one`,
   `two`, `few`, `many`, `other` — `other` required) and exact counts (`"0": "No items"`).
 
-2109 keys in 44 areas. The area is the block or part of the UI that shows the text.
+2115 keys in 44 areas. The area is the block or part of the UI that shows the text.
 
 ## common
 
@@ -56,6 +56,7 @@ still wins over both. Rules:
 | Key | Default | Placeholders |
 | --- | --- | --- |
 | `shell.copyright` | `© {year} {brand}` | `{year}` `{brand}` |
+| `shell.copyrightPlain` | `{brand} {year}` | `{brand}` `{year}` |
 | `shell.toggleTheme` | `Toggle theme` |  |
 | `shell.signOut` | `Sign out` |  |
 | `shell.search` | `Search` |  |
@@ -120,7 +121,8 @@ still wins over both. Rules:
 | Key | Default | Placeholders |
 | --- | --- | --- |
 | `error.generic` | `Something went wrong` |  |
-| `error.list` | `Part of this page couldn’t load, so it may look emptier than it is. Try again in a moment.` | |
+| `error.offline` | `Can’t reach the server. Check your connection and try again.` |  |
+| `error.list` | `Part of this page couldn’t load, so it may look emptier than it is. Try again in a moment.` |  |
 | `error.page.eyebrow` | `Something went wrong` |  |
 | `error.page.title` | `This page didn’t load` |  |
 | `error.page.text` | `It’s not something you did. Try again, and if it keeps happening, come back in a little while.` |  |
@@ -1899,6 +1901,7 @@ still wins over both. Rules:
 | `el.schedule.refused` | `{booking} was not moved: {reason}` | `{booking}` `{reason}` |
 | `el.frame.more` | `More` |  |
 | `el.frame.me` | `Me` |  |
+| `el.frame.menu` | `Menu` |  |
 | `el.frame.breadcrumbs` | `Breadcrumb` |  |
 | `el.frame.launcher` | `Sections` |  |
 | `el.frame.sections` | `Sections` |  |
@@ -2009,6 +2012,7 @@ still wins over both. Rules:
 | `account.twoFactor.requiredTitle` | `Turn on two-factor sign-in` |  |
 | `account.twoFactor.requiredLead` | `Your role keeps the account safer with a second sign-in step. Set it up to continue.` |  |
 | `account.twoFactor.stepTitle` | `Two-factor sign-in` |  |
+| `account.twoFactor.stepExpired` | `This sign-in step has run out. Please sign in again.` |  |
 | `account.twoFactor.stepLead` | `Enter the 6-digit code from your authenticator app.` |  |
 | `account.twoFactor.recoveryLead` | `Enter one of the recovery codes you saved. Each works once.` |  |
 | `account.twoFactor.recoveryLabel` | `Recovery code` |  |

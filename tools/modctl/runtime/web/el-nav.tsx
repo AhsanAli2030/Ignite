@@ -18,7 +18,7 @@ import { ICONS } from '@/app-gen/icons';
 import { initials, part, tintOf, type ElBase, type IconComp } from './el-kit';
 import { imageUrl } from './image';
 import { NotificationBell, useMenu, useMenuBadge, useSignOut, CAN_SIGN_OUT } from './layouts';
-import { footerNote, hasAny, pathFor, roleLabel, SPEC } from './spec';
+import { copyrightLine, footerNote, hasAny, pathFor, roleLabel, SPEC } from './spec';
 import type { MenuItem, NavLink } from './types';
 import { t } from './text';
 import { useRoles } from './ui';
@@ -564,8 +564,7 @@ export function ElSiteFooter({
   const bottom = (
     <div {...part('siteFooter', 'bottom', parts, 'mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-6 sm:px-6 lg:px-8')}>
       <p {...part('siteFooter', 'note', parts, 'text-xs text-muted-foreground')}>
-        {t('shell.copyright', { year: String(year), brand: SPEC.brand.name })}
-        {noteText ? ` · ${noteText}` : ''}
+        {[copyrightLine({ standard: t('shell.copyright', { year: String(year), brand: SPEC.brand.name }), plain: t('shell.copyrightPlain', { year: String(year), brand: SPEC.brand.name }) }, noteText), noteText].filter(Boolean).join(' · ')}
       </p>
       {theme ? <ThemeSwitch el="siteFooter" parts={parts} words /> : null}
     </div>

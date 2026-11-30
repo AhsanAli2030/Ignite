@@ -1,0 +1,45 @@
+{"kind": "stateMachine", "name": "jobFlow", "label": "Job lifecycle", "subject": "Job", "initial": "NEW", "states": ["NEW", "ASSIGNED", "ACCEPTED", "ON_THE_WAY", "IN_PROGRESS", "COMPLETED", "SIGNED_OFF", "CANCELLED"], "final": ["SIGNED_OFF", "CANCELLED"], "transitions": [
+  {"action": "assign", "label": "Assign", "from": ["NEW"], "to": "ASSIGNED", "roles": "OFFICE", "pre": {"requireFields": ["plumber"]}, "effects": [
+    {"set": {"assignedAt": "$now"}},
+    {"notify": {"to": {"roles": ["PLUMBER"]}, "title": "New job for you: {title}", "kind": "jobs"}}
+  ]},
+  {"action": "accept", "label": "Accept", "from": ["ASSIGNED"], "to": "ACCEPTED", "roles": "PLUMBER", "effects": [
+    {"set": {"acceptedAt": "$now"}},
+    {"notify": {"to": {"roles": ["OFFICE"]}, "title": "Job accepted: {title}", "kind": "jobs"}}
+  ]},
+  {"action": "decline", "label": "Decline", "from": ["ASSIGNED"], "to": "NEW", "roles": "PLUMBER", "pre": {"requireNote": true}, "effects": [
+    {"set": {"newAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": {"roles": ["OFFICE"]}, "title": "Job declined: {title}", "kind": "jobs"}}
+  ]},
+  {"action": "travel", "label": "On my way", "from": ["ACCEPTED"], "to": "ON_THE_WAY", "roles": "PLUMBER", "effects": [
+    {"set": {"onTheWayAt": "$now"}},
+    {"notify": {"to": {"roles": ["OFFICE"]}, "title": "Plumber on the way: {title}", "kind": "jobs"}}
+  ]},
+  {"action": "start", "label": "Start work", "from": ["ON_THE_WAY"], "to": "IN_PROGRESS", "roles": "PLUMBER", "effects": [{"set": {"inProgressAt": "$now"}}]},
+  {
+    "action": "complete",
+    "label": "Complete",
+    "from": ["IN_PROGRESS"],
+    "to": "COMPLETED",
+    "roles": "PLUMBER",
+    "input": {"workedMinutes": {"type": "int", "required": true, "label": "Minutes worked"}, "workNotes": {"type": "text", "required": true, "label": "Work notes"}},
+    "effects": [
+      {"set": {"completedAt": "$now"}},
+      {"set": {"workNotes": "$input.workNotes", "workedMinutes": "$input.workedMinutes"}},
+      {"notify": {"to": {"roles": ["OFFICE"]}, "title": "Job completed: {title}", "kind": "jobs"}}
+    ]
+  },
+  {"action": "sendBack", "label": "Send back", "from": ["COMPLETED"], "to": "IN_PROGRESS", "roles": "OFFICE", "pre": {"requireNote": true}, "effects": [
+    {"set": {"inProgressAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": {"roles": ["PLUMBER"]}, "title": "Job sent back: {title}", "kind": "jobs"}}
+  ]},
+  {"action": "signOff", "label": "Sign off", "from": ["COMPLETED"], "to": "SIGNED_OFF", "roles": "OFFICE", "effects": [
+    {"set": {"signedOffAt": "$now"}},
+    {
+      "create": "Invoice",
+      "data": {"job": "$row.id", "parts": {"coalesce": ["$row.partsTotal", 0]}, "labour": {"mulDiv": ["$row.hourlyRate", "$row.workedMinutes", 60], "round": "halfUp"}, "customer": "$row.customer"},
+      "as": "made"
+    }
+  ]},
+  {"action": "cancel", "label": "Cancel", "from": ["NEW", "ASSIGNED", "ACCEPTED"], "to": "CANCELLED", "roles": "OFFICE", "pre": {"requireNote": true}, "effects": [{"set": {"cancelledAt": "$now", "stateNote": "$note"}}], "ui": {"confirm": "Cancel this job?", "danger": true}}
+]}

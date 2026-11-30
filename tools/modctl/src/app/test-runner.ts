@@ -30,6 +30,7 @@ import { Diagnostics } from './diagnostics';
 import { dispatchChecks } from './dispatch-checks';
 import { browserDoStep, playSignUp, startBrowserProof, type BrowserProof } from './proof-journey';
 import { dropThrowaway, freePort, proofDbName, readEnvUrl, startTestApi, withDatabase } from './proof-db';
+import { replicaSuffixOf, scopedDbName } from '../db-name';
 import { kebab, type AppModel, type EntityModel } from './model';
 import { Replayer, replayScenarios } from './scenarios';
 import type { ScenarioStep } from './schema';
@@ -583,7 +584,8 @@ export async function runApiSuite(model: AppModel, root: string, opts: { only?: 
   // The test clock and timers are ADMIN-only: a seeded ADMIN, else the chassis one.
   const admin = model.seed.users?.users.find((u) => u.role === 'ADMIN') ?? chassisAdmin(root);
   const devUrl = readEnvUrl(root);
-  const testDb = opts.fresh ? proofDbName(model.name) : `${model.name}_test_db`;
+  // in a worktree replica both names carry the app database's `_wt_<replica>` ending (db-name.ts)
+  const testDb = opts.fresh ? proofDbName(model.name, devUrl) : scopedDbName(model.name, '_test_db', replicaSuffixOf(devUrl));
   const testUrl = withDatabase(devUrl, testDb);
   // a run on its own database may be one of several at once: any free port will do
   const port = opts.fresh ? await freePort() : model.apiPort + 10;

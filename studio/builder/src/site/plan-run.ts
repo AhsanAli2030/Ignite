@@ -22,7 +22,7 @@ import path from 'node:path';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
-  CINEMATIC_EFFECTS, CINEMA_PINNED, cinemaLookSchema, DEPTH_PINNED, MEDIA_REF, MODEL_FINISHES, MODEL_KEY, MOTION_EFFECTS, PICTURE_KEY, depthWorldSchema, modelRefs, sceneRefs, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, isPremiumStyles, premiumLabel, siteLookKey, siteMapKey, shellFromBrief, stylesOf, styleOfEffect, blockCatalogText, blockProblems, cleanSay, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteBriefSchema, siteFormSchema, siteLookSchema, sitePlanSchema,
+  CINEMATIC_EFFECTS, CINEMA_PINNED, cinemaLookSchema, DEPTH_PINNED, MEDIA_REF, MODEL_FINISHES, MODEL_KEY, MOTION_EFFECTS, PICTURE_KEY, depthWorldSchema, modelRefs, sceneRefs, SECTION_TONES, SITE_PATH, STYLES, VIDEO_KEY, isPremiumStyles, premiumLabel, siteLookKey, siteMapKey, shellFromBrief, stylesOf, styleOfEffect, blockCatalogText, blockProblems, cleanSay, contrastIssues, planBlockSchema, planPageSchema, planProblems, siteBriefSchema, siteFormSchema, siteLookSchema, sitePlanSchema, asksOfPage, untaggedAsks,
   type ListStyle, type PlanBlock, type PlanPage, type Style, type PlanSection, type SiteAsset, type SiteBrief, type SiteLook, type SiteModel, type SitePicture, type SitePlan, type SiteReference,
 } from 'studio-shared';
 import { CHART_ADAPTERS, chartProblem, type ChartRow } from '../../../sitekit/src/kit/charts/adapters.ts';
@@ -40,6 +40,7 @@ import { checkFile, loadCheckContext, weekdayMismatches, type CheckCtx } from '.
 import { NOT_TECHNICAL, industryNotes, isTechnical, shaderProblems } from './industry.ts';
 import { KIT_MAX, checkKit, kitDigest, type DigestFor } from './kit-digest.ts';
 import { AXES } from './axes.ts';
+import { askCatalog, askMoves, asksOn, checkAsks, composerAsksText, keepKnownTags, pageAsksText, settleAskPieces } from './asks.ts';
 import { LiveTypes } from './live-types.ts';
 import { FAMILIES, type Family } from './families.ts';
 import { inventFamily } from './invent.ts';
@@ -1100,7 +1101,8 @@ async function putPiece(ctx: Ctx, name: string, code: string) {
 
 /* ---------- composers: every section's layout, decided here so that writers only implement it ---------- */
 
-const wordsOf = (p: PlanPage) => createHash('sha1').update(JSON.stringify([p.title, p.sections.map((s) => [s.id, s.kind, s.intent, s.heading, s.copy, s.media, s.motion])])).digest('hex').slice(0, 16);
+// (a section's `asks` tags count only where it has any, so pages planned before asks keep their hash)
+const wordsOf = (p: PlanPage) => createHash('sha1').update(JSON.stringify([p.title, p.sections.map((s) => [s.id, s.kind, s.intent, s.heading, s.copy, s.media, s.motion, ...(s.asks?.length ? [s.asks] : [])])])).digest('hex').slice(0, 16);
 
 /* ---------- the kit pieces each section is built with (its `kit`): named by its composer, from the kit's digest ---------- */
 
@@ -1292,9 +1294,13 @@ async function composer(ctx: Ctx, key: string) {
       const pieces = block ? undefined : kits.get(s.id);
       return { ...rest, tone: x.tone as PlanPage['sections'][number]['tone'], composition: block ? blockAsComposition(block, { ...s, tone: x.tone as PlanSection['tone'] }) : (x.composition ?? '').trim(), ...(block ? { block } : {}), ...(pieces?.length ? { kit: pieces } : {}) };
     }) }));
-    ctx.plan = { ...ctx.plan, pages };
+    // what the person asked for (STUDIO_ASKS): a tagged section not built with its ask's piece gets it here when its words fit it, and is logged when they don't
+    const asked = asksOn() ? settleAskPieces(pages.find((p) => p.key === key)!, ctx.brief, { styles: ctx.styles, lists: kitLists(ctx), signatures: signatureNames(ctx) }) : null;
+    for (const f of asked?.fixes ?? []) log(`asks: ${first.title} → ${f.section}: ${f.did === 'added' ? `built with ${f.piece}, which “${f.id}” asked for` : `“${f.id}” asked for ${f.piece}, left as composed (${f.why})`}`);
+    ctx.plan = { ...ctx.plan, pages: asked ? pages.map((p) => (p.key === key ? asked.page : p)) : pages };
     savePlan(ctx);
-    ctx.composed[key] = words;
+    // (a move added for an ask is part of the page's words now: the page is composed, not to be composed again for it)
+    ctx.composed[key] = asked && asked.page !== pages.find((p) => p.key === key) ? wordsOf(asked.page) : words;
     writeAtomic(composedFile(ctx.slug), JSON.stringify(ctx.composed));
     finished = true;
     return reply('ok — finished; stop here.');
@@ -1311,9 +1317,18 @@ async function composer(ctx: Ctx, key: string) {
   say(finished ? 'done' : 'failed', finished ? `${first.sections.length} section${first.sections.length === 1 ? '' : 's'} composed` : 'Left to the writers');
 }
 
+/** This site's Brief records what the person asked for, and STUDIO_ASKS is on: the planners are told of asks, and their checks run. */
+const hasAsks = (ctx: Ctx) => asksOn() && !!ctx.brief.asks?.length;
+
+/** The design family as a page of this site is checked against it: its own moves, and those the person's asks name (a move asked for is allowed). */
+const askFamily = (ctx: Ctx): Family | null => {
+  const extra = hasAsks(ctx) && ctx.family ? askMoves(ctx.brief).filter((m) => !(ctx.family!.moves as readonly string[]).includes(m)) : [];
+  return extra.length ? { ...ctx.family!, moves: [...ctx.family!.moves, ...extra] as Family['moves'] } : ctx.family;
+};
+
 /** Every composer of a site reads the same system prompt (one cached prompt): its rules, the blocks it may choose, its styles, and the kit. */
 function composerSystem(ctx: Ctx, useBlocks: boolean): string {
-  return `${prompt('plan-compose.md')}${ctx.follow ? prompt('plan-compose-source.md') : ''}${useBlocks ? blocksPrompt(ctx) : ''}${stylePrompt('plan-compose', ctx.brief)}\n\n${siteKitDigest(ctx, 'compose')}\n${ctx.card ? `\n${cardText(ctx.card)}\n` : ''}`;
+  return `${prompt('plan-compose.md')}${ctx.follow ? prompt('plan-compose-source.md') : ''}${useBlocks ? blocksPrompt(ctx) : ''}${hasAsks(ctx) ? prompt('plan-compose-asks.md') : ''}${stylePrompt('plan-compose', ctx.brief)}\n\n${siteKitDigest(ctx, 'compose')}\n${ctx.card ? `\n${cardText(ctx.card)}\n` : ''}`;
 }
 
 /**
@@ -1341,6 +1356,7 @@ function composerText(ctx: Ctx, first: PlanPage, source: { layout: string } | nu
     pieces ? `<signature_pieces>${pieces}</signature_pieces>` : '',
     `<site_map>\n${ctx.plan.pages.map((p) => `- ${p.title} (${p.path}): ${p.sections.map((s) => s.kind).join(', ')}`).join('\n')}\n</site_map>`,
     `<page>\n${JSON.stringify({ ...first, sections: first.sections.map(({ composition: _c, tone: _t, block: _b, kit: _k, ...s }) => s) })}\n</page>`,
+    hasAsks(ctx) ? composerAsksText(ctx.brief, first) : '',
     ctx.follow ? (source ? dataBlock('reference_page', `The screenshots above show this page on the site, top to bottom.\n${source.layout}`) : '<no_reference>This page is new, or is being redrawn.</no_reference>') : '',
     'Compose this page: set_composition, with every section.',
   ].filter(Boolean).join('\n\n');
@@ -1878,7 +1894,7 @@ function pageWriterSystem(ctx: Ctx, formPage: Record<string, string>): string {
   const forms = ctx.plan.forms.map((f) => `- ${f.key}: ${f.title}, on the page ${formPage[f.key] ?? 'home'}`).join('\n') || 'none';
   const world = [ctx.plan.cinema ? `<cinema_look>\n${JSON.stringify(ctx.plan.cinema)}\n</cinema_look>` : '', ctx.plan.depth ? `<depth_world>\n${JSON.stringify(ctx.plan.depth)}\n</depth_world>` : ''].filter(Boolean).join('\n');
   return [
-    `${prompt('plan-content.md')}\n\n${prompt('plan-content-page.md')}${blocksOn(ctx.brief) ? prompt('plan-content-blocks.md') : ''}${stylePrompt('plan-content', ctx.brief)}`,
+    `${prompt('plan-content.md')}\n\n${prompt('plan-content-page.md')}${blocksOn(ctx.brief) ? prompt('plan-content-blocks.md') : ''}${hasAsks(ctx) ? prompt('plan-content-asks.md') : ''}${stylePrompt('plan-content', ctx.brief)}`,
     dataBlock('brief', briefText(ctx.brief)),
     industryNotes(ctx.brief),
     `<uploads>\n${assetList(ctx.assets)}\n</uploads>`,
@@ -1899,7 +1915,9 @@ async function putOwnPage(ctx: Ctx, key: string, raw: unknown) {
   const shell = ctx.plan.pages.find((p) => p.key === key);
   if (!shell) return reply('That page is gone: stop here.', true);
   if (parsed.data.key !== key) return reply(`You write the page "${key}" only: put it with that key.`, true);
-  const page: PlanPage = { ...parsed.data, key, path: shell.path, title: shell.title };
+  const put: PlanPage = { ...parsed.data, key, path: shell.path, title: shell.title };
+  // a section's `asks` tags name asks of the Brief; with STUDIO_ASKS off no tag is kept
+  const page = keepKnownTags(put, hasAsks(ctx) ? ctx.brief : { ...ctx.brief, asks: [] });
   // the photographs are asked about before the lock (each answer is kept): the other page writers never wait on Unsplash
   await Promise.all([...new Set(page.sections.flatMap((s) => s.media).filter((m) => m.startsWith('unsplash:')))].map((m) => photoExists(m.slice(9))));
   return putLock(async () => {
@@ -1907,7 +1925,7 @@ async function putOwnPage(ctx: Ctx, key: string, raw: unknown) {
     const twice = [...new Set(page.sections.flatMap((s) => s.media.filter((m) => used.has(m))))].map((m) => `${m} is already on the ${used.get(m)} page: choose another photograph, or none`);
     const problems = [
       ...twice,
-      ...await pageProblems(page, ctx.plan, ctx.assets, ctx.family, ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined, { styles: ctx.styles, clips: ctx.cinema?.clips, models: ctx.gl?.models, pictures: ctx.depth?.pictures }),
+      ...await pageProblems(page, ctx.plan, ctx.assets, askFamily(ctx), ctx.viewed, !!ctx.reference, ctx.reference ? allowedLinks(ctx) : undefined, { styles: ctx.styles, clips: ctx.cinema?.clips, models: ctx.gl?.models, pictures: ctx.depth?.pictures }),
       ...page.sections.flatMap((s) => chartFactProblems(s, JSON.stringify(ctx.brief))),
       ...shaderProblems(page.sections, ctx.brief),
       ...structureProblems(page, ctx),
@@ -1925,10 +1943,17 @@ async function putOwnPage(ctx: Ctx, key: string, raw: unknown) {
   });
 }
 
+/** A page writer's done is refused this many times for an ask with no section; after that the page stands and the ask is reported. */
+const ASK_REFUSALS = 2;
+/** What a page writer is told when asks of its page have no section tagged with them. */
+export const asksRefusal = (left: { id: string; said: string }[]) =>
+  `Not finished: the person asked for ${left.map((a) => `“${a.said}” (${a.id})`).join('; ')}, and no section of this page is tagged with ${left.length === 1 ? 'it' : 'them'}. Put the page again with a section that does ${left.length === 1 ? 'it' : 'each'}, its "asks" naming the id (e.g. "asks": ["${left[0].id}"]), then call done.`;
+
 /** One page's writer: its words, then done. Returns the agent, so a site-wide check can send the page back to it. */
 async function pageWriter(ctx: Ctx, key: string, forms: string[], system: string, onStart?: () => void): Promise<Agent> {
   let finished = false;
   let drafted = -1;
+  let asksRefused = 0;
   const titleOf = (k: string) => ctx.plan.forms.find((f) => f.key === k)?.title ?? k;
   const tools: AnyTool[] = [
     ...contentTools(ctx, { onDone: () => undefined, who: key }).filter((t) => !['set_shell', 'put_page', 'remove_page', 'done'].includes(t.name)),
@@ -1938,6 +1963,10 @@ async function pageWriter(ctx: Ctx, key: string, forms: string[], system: string
       if (!p?.sections.length) return reply('Put your page first (put_page).', true);
       const missing = forms.filter((f) => !p.sections.some((sec) => sec.copy.form === f));
       if (missing.length) return reply(`Not finished: ${missing.map(titleOf).join(', ')} belong${missing.length === 1 ? 's' : ''} on this page: put it again with a contact section whose copy.form is the form's key.`, true);
+      // what the person asked for on this page has a section each (STUDIO_ASKS): refused twice at most, then reported after the build, never a failed plan
+      const left = hasAsks(ctx) ? untaggedAsks(p, asksOfPage(ctx.brief, key)) : [];
+      if (left.length && asksRefused < ASK_REFUSALS) { asksRefused++; return reply(asksRefusal(left), true); }
+      if (left.length) log(`asks: ${p.title} was finished without a section for ${left.map((a) => `“${a.id}”`).join(', ')}`);
       finished = true;
       return reply('ok — finished; stop here.');
     })),
@@ -1996,6 +2025,7 @@ function pageWriterTask(ctx: Ctx, key: string, forms: string[]): string {
     // the brief's intents are what the page must do for its visitors: the kinds of its sections and their order are this page's to choose
     b?.sections.length ? `What the brief wants it to cover for its visitors (the content, not the order or the kinds of its sections):\n${b.sections.map((x) => `- ${x}`).join('\n')}` : '',
     forms.length ? `It holds the form${forms.length === 1 ? '' : 's'} ${forms.map((f) => `${f} (${titleOf(f)})`).join(', ')}.` : 'It holds no form.',
+    hasAsks(ctx) ? pageAsksText(ctx.brief, key) : '',
     ctx.reference ? '' : home ? homeShape(ctx)
       : forms.length || isActionPage(p, ctx) ? 'The main action is this page\'s job: it may end by asking for it, the way the design family ends a page.'
       : 'Its last section isn\'t a call to action: the main action lives in the navigation\'s button. End it on its own last word.',
@@ -2539,7 +2569,36 @@ async function selfTest() {
     const got = unmetIn(direction, palette);
     if (JSON.stringify(got) !== JSON.stringify(want)) { failed++; console.log(`FAIL colours "${direction}": unmet ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); }
   }
-  const total = cases.length + shapes.length + colourCases.length;
+  // what the person asked for (2026-11-30, asks.ts; its own cases: `bun studio/builder/src/site/asks.ts --check`): the catalog, an ask's piece and page at the
+  // interviewer's tool, the page writer's done, the composers' repair, and the words `hasAsks` gates
+  const catalog = askCatalog();
+  const asked = checkAsks([
+    { said: 'show our prices', page: '/visit', piece: 'pricetable' }, { said: 'where to find us', page: 'visit', piece: 'MapBlock' },
+    { said: 'take card payments', page: 'visit', cannot: 'a form that emails the order' }, { said: 'how we have grown', page: 'about', piece: 'Chart:line' },
+  ], brief.pages);
+  const asking = { ...brief, asks: [...asked.asks, { id: 'old-page', said: 'the press page', page: 'press' }] };
+  const visit = (sections: unknown[]) => planPageSchema.parse({ key: 'visit', path: '/visit', title: 'Visit', sections });
+  const priced = { id: 'prices', kind: 'pricing', heading: 'Prices', asks: ['show-our-prices'], copy: { items: [{ title: 'Tea', price: '£3' }, { title: 'Cake', price: '£4' }] } };
+  const untagged = untaggedAsks(visit([{ id: 'intro', kind: 'intro', heading: 'Visit' }, priced]), asksOfPage(asking, 'visit'));
+  const settledPage = settleAskPieces(visit([priced]), asking, { styles: [] });
+  const unfit = settleAskPieces(visit([{ ...priced, copy: { body: 'Ask us.' } }]), asking, { styles: [] });
+  const askCases: [string, boolean][] = [
+    ['the catalog lists all 16 chart types', catalog.charts.length === 16 && catalog.charts.every((t) => catalog.text.includes(`Chart:${t}:`))],
+    ['the catalog lists the 15 ready-made sections (the chart\'s as Chart:<type>)', catalog.blocks.length === 14 && catalog.blocks.every((b) => catalog.text.includes(`- ${b}: `))],
+    ['an ask\'s piece and page are tidied', !asked.problems.length && asked.asks[0]?.piece === 'PriceTable' && asked.asks[0]?.page === 'visit'],
+    ['a piece that isn\'t the kit\'s is refused', checkAsks([{ said: 'a booking calendar', page: 'home', piece: 'BookingCalendar' }], brief.pages).problems.length === 1],
+    ['a page that isn\'t the Brief\'s is refused', checkAsks([{ said: 'our press', page: 'press' }], brief.pages).problems.length === 1],
+    ['an ask on a page that is gone is the home page\'s', asksOfPage(asking, 'home').map((a) => a.id).join() === 'old-page'],
+    ['done waits for an ask with no section', untagged.map((a) => a.id).join() === 'where-find'],
+    ['the refusal names the ask', /“where to find us” \(where-find\)/.test(asksRefusal(untagged))],
+    ['a cannot never holds done', !untagged.some((a) => a.cannot)],
+    ['the composers\' repair adds a piece that fits', settledPage.page.sections[0].kit?.join() === 'PriceTable'],
+    ['and leaves one its words can\'t fit', unfit.fixes[0]?.did === 'kept' && !unfit.page.sections[0].kit],
+    ['a brief with no asks tells its planners nothing', !hasAsks(fake()) && hasAsks(fake({ brief: asking })) === asksOn()],
+    ['a tag changes a page\'s words, no tag leaves them', wordsOf(visit([priced])) !== wordsOf(visit([{ ...priced, asks: undefined }])) && wordsOf(visit([{ ...priced, asks: [] }])) === wordsOf(visit([{ ...priced, asks: undefined }]))],
+  ];
+  for (const [name, pass] of askCases) if (!pass) { failed++; console.log(`FAIL asks: ${name}`); }
+  const total = cases.length + shapes.length + colourCases.length + askCases.length;
   console.log(failed ? `${failed} of ${total} failed` : `all ${total} passed`);
   process.exit(failed ? 1 : 0);
 }

@@ -1,0 +1,31 @@
+{
+  "kind": "stateMachine",
+  "name": "treatmentPlanFlow",
+  "label": "Treatment plan lifecycle",
+  "subject": "TreatmentPlan",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "OFFERED", "ACCEPTED", "IN_PROGRESS", "COMPLETED", "DECLINED", "CANCELLED"],
+  "final": ["COMPLETED", "DECLINED", "CANCELLED"],
+  "transitions": [
+    {"action": "offer", "label": "Offer to patient", "from": ["DRAFT"], "to": "OFFERED", "roles": "DENTIST", "pre": {"exists": [{"entity": "PlanItem", "where": {"plan": "$row.id"}, "message": "Add planned treatments first."}]}, "effects": [
+      {"set": {"offeredAt": "$now"}}
+    ]},
+    {"action": "accept", "label": "Record signed acceptance", "from": ["OFFERED"], "to": "ACCEPTED", "roles": "DENTIST|FRONT_DESK", "pre": {"requireFields": ["signature", "signedByName"]}, "effects": [{"set": {"acceptedAt": "$now"}}], "ui": {"confirm": "Record the patient's signed acceptance?"}},
+    {"action": "decline", "label": "Patient declined", "from": ["OFFERED"], "to": "DECLINED", "roles": "DENTIST|FRONT_DESK", "pre": {"requireNote": true}, "effects": [{"set": {"declinedAt": "$now", "stateNote": "$note"}}]},
+    {"action": "start", "label": "Start treatment", "from": ["ACCEPTED"], "to": "IN_PROGRESS", "roles": "DENTIST", "effects": [{"set": {"inProgressAt": "$now"}}]},
+    {"action": "complete", "label": "Complete plan", "from": ["IN_PROGRESS"], "to": "COMPLETED", "roles": "DENTIST", "effects": [{"set": {"completedAt": "$now"}}]},
+    {"action": "cancel", "label": "Cancel plan", "from": ["DRAFT", "OFFERED", "ACCEPTED", "IN_PROGRESS"], "to": "CANCELLED", "roles": "DENTIST", "pre": {"requireNote": true}, "effects": [{"set": {"cancelledAt": "$now", "stateNote": "$note"}}], "ui": {"danger": true}}
+  ],
+  "procedures": [
+    {"name": "requestDeposit", "label": "Ask for a deposit", "subject": "TreatmentPlan", "roles": "FRONT_DESK|DENTIST", "when": ["ACCEPTED", "IN_PROGRESS"], "steps": [
+      {"assert": {"$row.depositAmount": {"gt": 0}}, "message": "Set a deposit amount on the plan first."},
+      {"create": "Charge", "data": {
+        "kind": "DEPOSIT",
+        "plan": "$row.id",
+        "amount": "$row.depositAmount",
+        "patient": "$row.patient",
+        "description": "Deposit"
+      }}
+    ]}
+  ]
+}

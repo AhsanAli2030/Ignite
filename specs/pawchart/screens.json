@@ -1,0 +1,1380 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for vets, reception and pet owners, with a link to sign up for owners",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to PawChart",
+            "intent": "Vets, reception and pet owners enter their email and password to reach their own area.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "new-owner",
+            "title": "New here?",
+            "intent": "Pet owners without an account go to sign up to see their animals' visits.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/sign-up",
+      "title": "Create your owner account",
+      "kind": "auth",
+      "about": "Pet owners register themselves with name, email, phone and password to see their animals' visits",
+      "map": {
+        "sections": [
+          {
+            "id": "owner-signup",
+            "title": "Create your owner account",
+            "intent": "A pet owner registers with name, email, phone and password to see their animals' visits.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "sign-in"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "vet-day",
+      "surface": "clinic",
+      "path": "/clinic/my-day",
+      "title": "My day",
+      "roles": "VET",
+      "kind": "dashboard",
+      "about": "The vet's day as a schedule (schedule element) of today's confirmed and checked-in visits, with Check in and Complete buttons on each visit and a link to write its visit note",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "todays-schedule",
+            "title": "My day",
+            "intent": "The vet sees today's confirmed and checked-in visits on a schedule by start time, and checks in or completes each visit.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "animal.name",
+                "animal.species",
+                "owner.fullName",
+                "reason",
+                "urgent",
+                "checkedInAt"
+              ],
+              "filter": "today's appointments for the signed-in vet that are confirmed or checked in, by start time"
+            },
+            "actions": [
+              "appointmentFlow.checkIn",
+              "appointmentFlow.complete"
+            ],
+            "links": [
+              "appointment-detail",
+              "visit-note-new"
+            ],
+            "uses": [
+              "schedule"
+            ]
+          },
+          {
+            "id": "day-calendar",
+            "title": "Pick another day",
+            "intent": "The vet picks a date to look at another day's visits.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "animal.name",
+                "reason"
+              ],
+              "filter": "this vet's confirmed and checked-in appointments on the chosen date"
+            },
+            "links": [
+              "appointment-detail"
+            ],
+            "uses": [
+              "calendar"
+            ]
+          },
+          {
+            "id": "notes-to-write",
+            "title": "Visit notes to write",
+            "intent": "The vet opens the note form for a completed or checked-in visit that has no note yet.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "animal.name",
+                "owner.fullName",
+                "reason"
+              ],
+              "filter": "this vet's checked-in or completed appointments from today without a visit note, by start time"
+            },
+            "links": [
+              "visit-note-new",
+              "appointment-detail"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointment-board",
+      "surface": "clinic",
+      "path": "/clinic/appointments",
+      "title": "Appointments",
+      "roles": "VET|RECEPTION",
+      "kind": "dashboard",
+      "about": "Board element with columns Requested, Confirmed, Checked in; reception drags or moves cards to confirm (needs a vet), check in, mark no show or cancel; each card opens the appointment",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "appointment-board",
+            "title": "Appointments board",
+            "intent": "Reception moves visit cards through Requested, Confirmed and Checked in, confirming (a vet is required), checking in, marking no-show or cancelling; each card opens the appointment.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "animal.name",
+                "owner.fullName",
+                "reason",
+                "vet.fullName",
+                "urgent"
+              ],
+              "filter": "open appointments (requested, confirmed, checked in) in columns by state, urgent first then by start time"
+            },
+            "actions": [
+              "appointmentFlow.confirm",
+              "appointmentFlow.checkIn",
+              "appointmentFlow.markNoShow",
+              "appointmentFlow.cancel"
+            ],
+            "links": [
+              "appointment-detail",
+              "appointment-new"
+            ],
+            "uses": [
+              "board",
+              "rowActions"
+            ]
+          },
+          {
+            "id": "board-empty",
+            "title": "Nothing waiting",
+            "intent": "When there are no open appointments, say so and let staff book a visit.",
+            "links": [
+              "appointment-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointment-new",
+      "surface": "clinic",
+      "path": "/clinic/appointments/new",
+      "title": "Book a visit",
+      "roles": "RECEPTION|VET",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Staff book a visit: owner, animal, reason, start time, length, vet and urgent flag",
+      "lead": "Book an animal in with a vet at a time that suits"
+    },
+    {
+      "id": "appointment-detail",
+      "surface": "clinic",
+      "path": "/clinic/appointments/[id]",
+      "title": "Appointment",
+      "roles": "VET|RECEPTION",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "Appointment details with confirm, check in, complete, cancel and no-show moves, and the visit notes written for it",
+      "lead": "One visit, its state and the moves available now"
+    },
+    {
+      "id": "animals",
+      "surface": "clinic",
+      "path": "/clinic/animals",
+      "title": "Animals",
+      "roles": "VET|RECEPTION",
+      "kind": "list",
+      "entity": "Animal",
+      "about": "Every animal with species, owner and age; search by name or microchip, filter by species",
+      "lead": "Every animal the clinic looks after",
+      "empty": "No animals yet. They appear when owners add them."
+    },
+    {
+      "id": "animal-detail",
+      "surface": "clinic",
+      "path": "/clinic/animals/[id]",
+      "title": "Animal",
+      "roles": "VET|RECEPTION",
+      "kind": "record",
+      "entity": "Animal",
+      "about": "One animal's details, allergies, files, appointments and visit notes",
+      "lead": "Details and full visit history of one animal"
+    },
+    {
+      "id": "owners",
+      "surface": "clinic",
+      "path": "/clinic/owners",
+      "title": "Pet owners",
+      "roles": "VET|RECEPTION",
+      "kind": "list",
+      "entity": "OwnerProfile",
+      "about": "Owners with contact details; search by name, email or phone; open one to see their animals",
+      "lead": "Owners and how to reach them",
+      "empty": "No owners yet. Add one or wait for sign-ups."
+    },
+    {
+      "id": "owner-detail",
+      "surface": "clinic",
+      "path": "/clinic/owners/[id]",
+      "title": "Pet owner",
+      "roles": "VET|RECEPTION",
+      "kind": "record",
+      "entity": "OwnerProfile",
+      "about": "Owner contact and emergency details with their animals and appointments",
+      "lead": "Contact details, animals and visits of one owner"
+    },
+    {
+      "id": "owner-new",
+      "surface": "clinic",
+      "path": "/clinic/owners/new",
+      "title": "Add a pet owner",
+      "roles": "VET|RECEPTION",
+      "kind": "form",
+      "entity": "OwnerProfile",
+      "about": "Create an owner: name, email, phone, address, emergency contact",
+      "lead": "Register an owner who has not signed up themselves"
+    },
+    {
+      "id": "vets",
+      "surface": "clinic",
+      "path": "/clinic/vets",
+      "title": "Vets",
+      "roles": "RECEPTION|VET",
+      "kind": "list",
+      "entity": "VetRoster",
+      "about": "The clinic's vets with speciality and last appointment",
+      "lead": "The vets who can be given appointments",
+      "empty": "No vets on the roster yet. Add the first one."
+    },
+    {
+      "id": "vet-detail",
+      "surface": "clinic",
+      "path": "/clinic/vets/[id]",
+      "title": "Vet",
+      "roles": "RECEPTION|VET",
+      "kind": "record",
+      "entity": "VetRoster",
+      "about": "A vet's details with the appointments given to them",
+      "lead": "A vet and their booked visits"
+    },
+    {
+      "id": "vet-new",
+      "surface": "clinic",
+      "path": "/clinic/vets/new",
+      "title": "Add a vet",
+      "roles": "RECEPTION|VET",
+      "kind": "form",
+      "entity": "VetRoster",
+      "about": "Create a roster vet: name, speciality, email",
+      "lead": "Put a vet on the roster so they can be booked"
+    },
+    {
+      "id": "visit-notes",
+      "surface": "clinic",
+      "path": "/clinic/visit-notes",
+      "title": "Visit notes",
+      "roles": "VET|RECEPTION",
+      "kind": "list",
+      "entity": "VisitNote",
+      "about": "Visit notes with animal, owner, visit date and whether shared; filter by state",
+      "lead": "What was found and done at each visit",
+      "empty": "No visit notes yet. Vets write one after a visit."
+    },
+    {
+      "id": "visit-note-detail",
+      "surface": "clinic",
+      "path": "/clinic/visit-notes/[id]",
+      "title": "Visit note",
+      "roles": "VET|RECEPTION",
+      "kind": "record",
+      "entity": "VisitNote",
+      "about": "Findings, treatment, medication, owner summary and follow-up date, with Share summary with owner for vets",
+      "lead": "Clinical findings and the summary for the owner"
+    },
+    {
+      "id": "visit-note-new",
+      "surface": "clinic",
+      "path": "/clinic/visit-notes/new",
+      "title": "Write a visit note",
+      "roles": "VET",
+      "kind": "form",
+      "entity": "VisitNote",
+      "about": "Vet writes findings, treatment, medication, owner summary and follow-up date for an appointment",
+      "lead": "Record the visit and write a summary the owner can read"
+    },
+    {
+      "id": "people",
+      "surface": "clinic",
+      "path": "/clinic/people",
+      "title": "People",
+      "roles": "RECEPTION",
+      "kind": "settings",
+      "about": "userAdmin: accounts and invitations, to invite vets and manage who can sign in",
+      "lead": "Accounts and invitations for the clinic team",
+      "map": {
+        "sections": [
+          {
+            "id": "clinic-accounts",
+            "title": "Who can sign in",
+            "intent": "Reception searches the clinic's accounts, invites vets and manages who can sign in.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "clinic-notifications",
+      "surface": "clinic",
+      "path": "/clinic/notifications",
+      "title": "Notifications",
+      "roles": "VET|RECEPTION",
+      "kind": "inbox",
+      "about": "The person's notifications, such as new requests and cancellations, with unread first"
+    },
+    {
+      "id": "clinic-settings",
+      "surface": "clinic",
+      "path": "/clinic/settings",
+      "title": "Your settings",
+      "roles": "VET|RECEPTION",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, closing the account) and sessions",
+      "lead": "Your password, sign-in and sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Staff change their name, email and password, set up two-step sign-in, or close their account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "Staff review where they are signed in and sign out devices they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointments",
+      "surface": "owner",
+      "path": "/me/appointments",
+      "title": "My appointments",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The owner's own requested and booked visits with state, and a Request an appointment button",
+      "lead": "Your requested and booked visits",
+      "empty": "No visits yet. Request one for your animal.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-visits",
+            "title": "Your visits",
+            "intent": "The owner sees their own requested and booked visits with state, soonest first, and opens one to see details or cancel.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "animal.name",
+                "reason",
+                "vet.fullName",
+                "confirmedAt",
+                "checkedInAt",
+                "completedAt",
+                "cancelledAt"
+              ],
+              "filter": "this owner's appointments, upcoming first then past; the state (requested, confirmed, checked in, completed, cancelled, no show) is shown on each row"
+            },
+            "actions": [
+              "requestAppointment"
+            ],
+            "links": [
+              "my-appointment",
+              "request-appointment"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "request-appointment",
+      "surface": "owner",
+      "path": "/me/appointments/request",
+      "title": "Request an appointment",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Owner picks an animal, reason and preferred time using the request an appointment action; reception is notified",
+      "lead": "Tell us which animal, why and when you'd like to come",
+      "map": {
+        "sections": [
+          {
+            "id": "request-form",
+            "title": "Request an appointment",
+            "intent": "Owner picks one of their animals, says the reason for the visit and chooses a preferred time, then sends the request to reception.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "animal",
+                "reason",
+                "startsAt"
+              ],
+              "filter": "the signed-in owner's own animals only in the animal picker"
+            },
+            "actions": [
+              "requestAppointment"
+            ],
+            "links": [
+              "my-appointments",
+              "my-animal-new"
+            ],
+            "uses": [
+              "slotPicker"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointment",
+      "surface": "owner",
+      "path": "/me/appointments/[id]",
+      "title": "Appointment",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One visit with its state and a Cancel button until check-in",
+      "lead": "Your visit and its status",
+      "map": {
+        "sections": [
+          {
+            "id": "visit-summary",
+            "title": "Your visit",
+            "intent": "Shows the visit's state, time, animal, reason and vet so the owner knows where it stands.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "animal.name",
+                "reason",
+                "startsAt",
+                "endsAt",
+                "durationMinutes",
+                "vet.fullName",
+                "urgent"
+              ],
+              "filter": "this appointment, only if it belongs to the signed-in owner"
+            },
+            "links": [
+              "my-animal"
+            ]
+          },
+          {
+            "id": "visit-progress",
+            "title": "Where your visit stands",
+            "intent": "Shows the stages of the visit from request to completion so the owner sees what happens next.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "confirmedAt",
+                "checkedInAt",
+                "completedAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "this appointment"
+            },
+            "uses": [
+              "steps"
+            ]
+          },
+          {
+            "id": "cancel-visit",
+            "title": "Cancel this visit",
+            "intent": "Lets the owner cancel their own visit while it is requested or confirmed, before check-in.",
+            "actions": [
+              "appointmentFlow.cancel"
+            ]
+          },
+          {
+            "id": "visit-summary-shared",
+            "title": "Visit summary",
+            "intent": "Shows the shared owner summary and follow-up date for this visit once the vet has shared it; links to the full summary.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "visitedAt",
+                "ownerSummary",
+                "followUpOn"
+              ],
+              "filter": "notes for this appointment that the vet has shared"
+            },
+            "links": [
+              "my-visit-note"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-animals",
+      "surface": "owner",
+      "path": "/me/animals",
+      "title": "My animals",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Animal",
+      "about": "The owner's animals with species and age, and an Add an animal button",
+      "lead": "The animals you bring to the clinic",
+      "empty": "No animals yet. Add your first.",
+      "map": {
+        "sections": [
+          {
+            "id": "animal-list",
+            "title": "Your animals",
+            "intent": "Lists the owner's animals; the owner opens one or adds a new animal.",
+            "shows": {
+              "entity": "Animal",
+              "fields": [
+                "name",
+                "species",
+                "breed",
+                "dateOfBirth",
+                "sex",
+                "weightKg"
+              ],
+              "filter": "animals belonging to the signed-in owner, by name"
+            },
+            "links": [
+              "my-animal",
+              "my-animal-new"
+            ]
+          },
+          {
+            "id": "no-animals",
+            "title": "No animals yet",
+            "intent": "Empty state: invites the owner to add their first animal so they can request a visit.",
+            "links": [
+              "my-animal-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-animal",
+      "surface": "owner",
+      "path": "/me/animals/[id]",
+      "title": "Animal",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Animal",
+      "about": "One animal's details, files and shared visit summaries",
+      "lead": "Details and visits of your animal",
+      "map": {
+        "sections": [
+          {
+            "id": "animal-summary",
+            "title": "About this animal",
+            "intent": "Owner reads the animal's details and can see what the clinic has on file.",
+            "shows": {
+              "entity": "Animal",
+              "fields": [
+                "name",
+                "species",
+                "breed",
+                "dateOfBirth",
+                "sex",
+                "weightKg",
+                "microchip"
+              ],
+              "filter": "the one animal, only if it belongs to the signed-in owner"
+            },
+            "links": [
+              "my-animals"
+            ]
+          },
+          {
+            "id": "animal-files",
+            "title": "Files",
+            "intent": "Owner views the files and photos kept on this animal's record and adds one.",
+            "uses": [
+              "attachments"
+            ]
+          },
+          {
+            "id": "animal-appointments",
+            "title": "Visits",
+            "intent": "Owner sees this animal's requested and booked visits and opens one, or requests another.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "reason",
+                "vet.fullName"
+              ],
+              "filter": "this animal's appointments, newest first"
+            },
+            "links": [
+              "my-appointment",
+              "request-appointment"
+            ]
+          },
+          {
+            "id": "animal-visit-summaries",
+            "title": "Visit summaries",
+            "intent": "Owner reads summaries the vet has shared for this animal; clinical text is never shown.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "visitedAt",
+                "ownerSummary",
+                "followUpOn"
+              ],
+              "filter": "this animal's visit notes that have been shared, newest first"
+            },
+            "links": [
+              "my-visit-note"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-animal-new",
+      "surface": "owner",
+      "path": "/me/animals/new",
+      "title": "Add an animal",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Animal",
+      "about": "Owner adds an animal: name, species, breed, birth date, sex, weight, microchip",
+      "lead": "Tell us about your animal",
+      "map": {
+        "sections": [
+          {
+            "id": "animal-basics",
+            "title": "Who is your animal?",
+            "intent": "Owner enters the animal's name and species, and breed if known.",
+            "shows": {
+              "entity": "Animal",
+              "fields": [
+                "name",
+                "species",
+                "breed"
+              ]
+            }
+          },
+          {
+            "id": "animal-details",
+            "title": "More details",
+            "intent": "Owner adds birth date, sex, weight and microchip number, all optional.",
+            "shows": {
+              "entity": "Animal",
+              "fields": [
+                "dateOfBirth",
+                "sex",
+                "weightKg",
+                "microchip"
+              ]
+            },
+            "links": [
+              "my-animals"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-visit-notes",
+      "surface": "owner",
+      "path": "/me/visit-notes",
+      "title": "Visit summaries",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "VisitNote",
+      "about": "Summaries shared with the owner, by animal and date",
+      "lead": "What the vet shared after each visit",
+      "empty": "Nothing shared yet. Summaries appear after a vet shares them.",
+      "map": {
+        "sections": [
+          {
+            "id": "shared-summaries",
+            "title": "Visit summaries from your vet",
+            "intent": "Owner browses the visit summaries the clinic has shared, newest first, and opens one to read it.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "animal.name",
+                "visitedAt",
+                "ownerSummary",
+                "followUpOn"
+              ],
+              "filter": "this owner's visit notes that have been shared, newest visit first"
+            },
+            "links": [
+              "my-visit-note"
+            ]
+          },
+          {
+            "id": "empty-summaries",
+            "title": "No summaries yet",
+            "intent": "When nothing has been shared, explain that summaries appear here after a visit once the vet shares them, and lead to booking a visit.",
+            "links": [
+              "request-appointment",
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-visit-note",
+      "surface": "owner",
+      "path": "/me/visit-notes/[id]",
+      "title": "Visit summary",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "VisitNote",
+      "about": "The owner summary and follow-up date only, never clinical text",
+      "lead": "The vet's summary for you",
+      "map": {
+        "sections": [
+          {
+            "id": "summary",
+            "title": "Your visit summary",
+            "intent": "Owner reads what the vet shared about the visit: the owner summary and the follow-up date, never the clinical text.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "animal.name",
+                "visitedAt",
+                "ownerSummary",
+                "followUpOn"
+              ],
+              "filter": "this one shared visit note, owner summary only"
+            },
+            "links": [
+              "my-visit-notes",
+              "my-animal",
+              "my-appointment"
+            ]
+          },
+          {
+            "id": "next-step",
+            "title": "Follow-up",
+            "intent": "When a follow-up date is set, owner sees it and can request a new appointment for the animal.",
+            "shows": {
+              "entity": "VisitNote",
+              "fields": [
+                "followUpOn",
+                "animal.name"
+              ],
+              "filter": "this note, only when a follow-up date is set"
+            },
+            "links": [
+              "request-appointment"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-profile",
+      "surface": "owner",
+      "path": "/me/profile",
+      "title": "Your details",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "OwnerProfile",
+      "about": "Owner edits their own contact details, address and emergency contact",
+      "lead": "How the clinic reaches you",
+      "map": {
+        "sections": [
+          {
+            "id": "contact-details",
+            "title": "Your contact details",
+            "intent": "Owner updates their name, email and phone so the clinic can reach them.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ],
+              "filter": "the signed-in owner's own profile"
+            }
+          },
+          {
+            "id": "address-and-emergency",
+            "title": "Address and emergency contact",
+            "intent": "Owner keeps their home address and an emergency contact phone up to date, then saves.",
+            "shows": {
+              "entity": "OwnerProfile",
+              "fields": [
+                "address",
+                "emergencyContact"
+              ],
+              "filter": "the signed-in owner's own profile"
+            },
+            "links": [
+              "my-settings"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-notifications",
+      "surface": "owner",
+      "path": "/me/notifications",
+      "title": "Notifications",
+      "roles": "OWNER",
+      "kind": "inbox",
+      "about": "Confirmations and visit summaries, unread first"
+    },
+    {
+      "id": "my-settings",
+      "surface": "owner",
+      "path": "/me/settings",
+      "title": "Account settings",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "accountSettings (password, email, two-step sign-in, closing the account) and sessions",
+      "lead": "Your password, sign-in and sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Owner changes their name, email, password, two-step sign-in, or closes the account.",
+            "links": [
+              "my-profile"
+            ],
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "Owner reviews signed-in devices and signs out any they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "clinic": {
+      "layout": "console",
+      "access": "VET|RECEPTION",
+      "basePath": "/clinic",
+      "home": "appointment-board",
+      "menu": "clinic"
+    },
+    "owner": {
+      "layout": "account",
+      "access": "OWNER",
+      "basePath": "/me",
+      "home": "my-appointments",
+      "menu": "owner"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "PawPrint"
+        },
+        {
+          "label": "Sign up as an owner",
+          "page": "sign-up",
+          "icon": "HeartHandshake"
+        }
+      ],
+      "byRole": {
+        "VET": [
+          {
+            "label": "Your settings",
+            "page": "clinic-settings",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Notifications",
+            "page": "clinic-notifications",
+            "icon": "BellRing"
+          }
+        ],
+        "RECEPTION": [
+          {
+            "label": "Your settings",
+            "page": "clinic-settings",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Notifications",
+            "page": "clinic-notifications",
+            "icon": "BellRing"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Your details",
+            "page": "my-profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "my-settings",
+            "icon": "Settings"
+          },
+          {
+            "label": "Notifications",
+            "page": "my-notifications",
+            "icon": "BellRing"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "PawChart · care for every animal in one place"
+  },
+  "menus": {
+    "clinic": [
+      {
+        "label": "Clinic",
+        "items": [
+          {
+            "label": "My day",
+            "page": "vet-day",
+            "icon": "CalendarDays",
+            "roles": "VET"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointment-board",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "REQUESTED"
+              ]
+            }
+          },
+          {
+            "label": "Animals",
+            "page": "animals",
+            "icon": "Dog"
+          },
+          {
+            "label": "Pet owners",
+            "page": "owners",
+            "icon": "Users"
+          },
+          {
+            "label": "Visit notes",
+            "page": "visit-notes",
+            "icon": "FileText"
+          },
+          {
+            "label": "Vets",
+            "page": "vets",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog",
+            "roles": "RECEPTION"
+          }
+        ]
+      }
+    ],
+    "owner": [
+      {
+        "label": "My pets",
+        "items": [
+          {
+            "label": "My appointments",
+            "page": "my-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "My animals",
+            "page": "my-animals",
+            "icon": "PawPrint"
+          },
+          {
+            "label": "Visit summaries",
+            "page": "my-visit-notes",
+            "icon": "FileText"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "OwnerProfile": {
+        "name": "Pet owner",
+        "plural": "Pet owners",
+        "icon": "Users"
+      },
+      "Animal": {
+        "name": "Animal",
+        "plural": "Animals",
+        "icon": "PawPrint"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      },
+      "VetRoster": {
+        "name": "Vet",
+        "plural": "Vets",
+        "icon": "Stethoscope"
+      },
+      "VisitNote": {
+        "name": "Visit note",
+        "plural": "Visit notes",
+        "icon": "FileText"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "REQUESTED": {
+          "text": "Requested",
+          "tone": "warning",
+          "customerText": "Waiting for the clinic",
+          "icon": "Hourglass"
+        },
+        "CONFIRMED": {
+          "text": "Confirmed",
+          "tone": "info",
+          "customerText": "Booked in",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "customerText": "You're here",
+          "icon": "DoorOpen"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "customerText": "Done",
+          "icon": "CheckCircle2"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "XCircle"
+        },
+        "NO_SHOW": {
+          "text": "No show",
+          "tone": "danger",
+          "customerText": "Missed",
+          "icon": "UserX"
+        }
+      },
+      "visitNoteFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PenLine"
+        },
+        "SHARED": {
+          "text": "Shared with owner",
+          "tone": "success",
+          "icon": "Send"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "VET": "vet-day",
+      "RECEPTION": "appointment-board",
+      "OWNER": "my-appointments"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "OwnerProfile": {
+      "api": {
+        "list": "VET|RECEPTION|OWNER",
+        "detail": "VET|RECEPTION|OWNER",
+        "create": "VET|RECEPTION",
+        "update": "VET|RECEPTION|OWNER",
+        "delete": "VET|RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "address",
+          "emergencyContact"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "animals": [
+            "name",
+            "species",
+            "breed"
+          ],
+          "appointments": [
+            "reference",
+            "reason",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Animal": {
+      "api": {
+        "list": "VET|RECEPTION|OWNER",
+        "detail": "VET|RECEPTION|OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "name",
+          "species",
+          "breed",
+          "owner",
+          "dateOfBirth"
+        ],
+        "form": [
+          "name",
+          "species",
+          "breed",
+          "dateOfBirth",
+          "sex",
+          "weightKg",
+          "microchip"
+        ],
+        "search": [
+          "name",
+          "microchip",
+          "breed"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "reason",
+            "startsAt",
+            "state"
+          ],
+          "visitNotes": [
+            "reference",
+            "visitedAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "VET|RECEPTION|OWNER",
+        "detail": "VET|RECEPTION|OWNER",
+        "create": "RECEPTION|VET",
+        "update": "RECEPTION|VET",
+        "delete": "RECEPTION|VET"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "animal",
+          "owner",
+          "reason",
+          "startsAt",
+          "vet",
+          "state"
+        ],
+        "form": [
+          "owner",
+          "animal",
+          "reason",
+          "startsAt",
+          "durationMinutes",
+          "vet",
+          "urgent"
+        ],
+        "search": [
+          "reason",
+          "reference"
+        ],
+        "dateField": "startsAt"
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "reference",
+            "visitedAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "VetRoster": {
+      "api": {
+        "list": "VET|RECEPTION|OWNER",
+        "detail": "VET|RECEPTION|OWNER",
+        "create": "VET|RECEPTION",
+        "update": "VET|RECEPTION",
+        "delete": "VET|RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "speciality",
+          "email",
+          "lastAppointmentAt"
+        ],
+        "form": [
+          "fullName",
+          "speciality",
+          "email"
+        ],
+        "search": [
+          "fullName",
+          "speciality"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "reason",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "VisitNote": {
+      "api": {
+        "list": "VET|RECEPTION|OWNER",
+        "detail": "VET|RECEPTION|OWNER",
+        "create": "VET",
+        "update": "VET"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "animal",
+          "owner",
+          "visitedAt",
+          "state"
+        ],
+        "form": [
+          "appointment",
+          "animal",
+          "owner",
+          "findings",
+          "treatment",
+          "medication",
+          "ownerSummary",
+          "followUpOn",
+          "visitedAt"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "visitedAt"
+      }
+    }
+  },
+  "lead": {
+    "page": "appointment-board",
+    "because": "because reception confirms and moves every visit from there"
+  }
+}

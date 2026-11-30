@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { waitForHttp } from './client';
 import type { AppModel } from './model';
 import { localBin } from './local-bin';
+import { replicaSuffixOf, scopedDbName } from '../db-name';
 
 export function readEnvUrl(root: string): string {
   const env = readFileSync(join(root, 'api', '.env'), 'utf8');
@@ -107,9 +108,12 @@ export function freePort(): Promise<number> {
   });
 }
 
-/** The name a proof database gets: `<app>_proof_<base36 time>` — the only names `dropThrowaway` will drop. */
-export function proofDbName(app: string): string {
-  return `${app}_proof_${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 2).toString(36)}`;
+/**
+ * The name a proof database gets: `<app>_proof_<base36 time>` — the only names `dropThrowaway` will drop. `devUrl` is the
+ * app's own DATABASE_URL: in a worktree replica its `_wt_<replica>` ending is kept (db-name.ts), so two checkouts' runs stay apart.
+ */
+export function proofDbName(app: string, devUrl = ''): string {
+  return scopedDbName(app, `_proof_${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 2).toString(36)}`, replicaSuffixOf(devUrl));
 }
 
 export function withDatabase(url: string, db: string): string {
@@ -118,7 +122,7 @@ export function withDatabase(url: string, db: string): string {
 
 /** Only a database this run made, by the name it gave it: never one that holds anyone's data. */
 export async function dropThrowaway(root: string, url: string, name: string): Promise<void> {
-  if (!/^[a-z0-9-]+_proof_[a-z0-9]+$/.test(name)) throw new Error(`refusing to drop "${name}": not a proof database`);
+  if (!/^[a-z0-9-]+_proof_[a-z0-9]+$/.test(name) && !/^[a-z0-9_-]+_proof_[a-z0-9]+_wt_[A-Za-z0-9_]+$/.test(name)) throw new Error(`refusing to drop "${name}": not a proof database`);
   const drop = localBin(join(root, 'api'), 'prisma', ['db', 'execute', '--stdin']);
   await execa(drop.cmd, drop.args, { cwd: join(root, 'api'), env: { ...process.env, DATABASE_URL: url }, input: `DROP DATABASE \`${name}\`;`, stdout: 'ignore', stderr: 'inherit' });
 }
@@ -148,8 +152,9 @@ export interface ThrowawayApi {
  * port against it. `close()` stops the API and drops the database — call it in a `finally`.
  */
 export async function throwawayApi(model: AppModel, root: string, opts: { scenarios?: boolean; env?: Record<string, string>; port?: number } = {}): Promise<ThrowawayApi> {
-  const database = proofDbName(model.name);
-  const url = withDatabase(readEnvUrl(root), database);
+  const devUrl = readEnvUrl(root);
+  const database = proofDbName(model.name, devUrl);
+  const url = withDatabase(devUrl, database);
   // the app's own API port when it is free: then its web server's server-side reads reach the proof API too
   const port = opts.port && (await portIsFree(opts.port)) ? opts.port : await freePort();
   let api: { base: string; stop: () => Promise<void> } | undefined;

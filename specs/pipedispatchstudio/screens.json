@@ -1,0 +1,1338 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign-in for the office and plumbers; no sign-up link, plumbers join by invitation",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to PipeDispatch",
+            "intent": "Office staff and plumbers enter their email and password to reach their own area (office to the job board, plumbers to their jobs).",
+            "actions": []
+          },
+          {
+            "id": "invitation-note",
+            "title": "Joining the team",
+            "intent": "A short note that there is no sign-up: plumbers and staff join by invitation from the office, so a new person should ask the office for one."
+          }
+        ]
+      }
+    },
+    {
+      "id": "job-board",
+      "surface": "office",
+      "path": "/office",
+      "title": "Job board",
+      "roles": "OFFICE",
+      "kind": "dashboard",
+      "about": "Every job as a card in columns by step (New, Assigned, Accepted, On the way, In progress, Completed) using the board element, with a rows-menu to assign, sign off or send back; beside it a map element pinning customer addresses of open jobs; completed jobs waiting for sign-off stand out",
+      "custom": true,
+      "components": [
+        "kanban",
+        "mapPins"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "jobs-board",
+            "title": "Jobs by step",
+            "intent": "Office sees every open job as a card in its step's column, spots completed jobs waiting for sign-off, and moves jobs on from the card menu.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "reference",
+                "title",
+                "customer.name",
+                "priority",
+                "plumber.displayName",
+                "scheduledFor",
+                "completedAt"
+              ],
+              "filter": "open jobs (not signed off or cancelled) in columns by step; completed ones highlighted as awaiting sign-off"
+            },
+            "actions": [
+              "jobFlow.assign",
+              "jobFlow.sendBack",
+              "jobFlow.signOff",
+              "jobFlow.cancel"
+            ],
+            "links": [
+              "job",
+              "job-new"
+            ],
+            "uses": [
+              "board",
+              "rowActions",
+              "status"
+            ]
+          },
+          {
+            "id": "open-job-map",
+            "title": "Open jobs on the map",
+            "intent": "Office sees where open jobs are by pinned customer addresses and opens a job from its pin.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "reference",
+                "title",
+                "customer.address",
+                "priority"
+              ],
+              "filter": "open jobs (not signed off or cancelled), pinned at the customer's address"
+            },
+            "links": [
+              "job"
+            ],
+            "uses": [
+              "map"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "jobs",
+      "surface": "office",
+      "path": "/office/jobs",
+      "title": "All jobs",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "Job",
+      "about": "Every job, newest first: search by title or reference, filter by step, priority and plumber, open one or take a new one",
+      "lead": "Every job the firm has taken, from first call to sign-off",
+      "empty": "No jobs yet. Take the first call with New job."
+    },
+    {
+      "id": "job-new",
+      "surface": "office",
+      "path": "/office/jobs/new",
+      "title": "New job",
+      "roles": "OFFICE",
+      "kind": "form",
+      "entity": "Job",
+      "about": "Take a call: pick the customer, describe the problem, set priority, schedule and optionally choose a plumber",
+      "lead": "Log the call, then assign a plumber from the job"
+    },
+    {
+      "id": "job",
+      "surface": "office",
+      "path": "/office/jobs/[id]",
+      "title": "·",
+      "roles": "OFFICE",
+      "kind": "record",
+      "entity": "Job",
+      "about": "One job with customer and address, plumber, parts used, photos (attachments), chat comments, time worked and notes, and the next step buttons (assign, send back, sign off, cancel)",
+      "lead": "Everything about this job and what happens next",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "job-summary",
+            "title": "Job",
+            "intent": "Office reads the job's state, priority, customer and plumber, and takes the next step.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "reference",
+                "title",
+                "description",
+                "priority",
+                "scheduledFor",
+                "customer.name",
+                "customer.phone",
+                "customer.address",
+                "plumber.displayName",
+                "stateNote"
+              ]
+            },
+            "actions": [
+              "jobFlow.assign",
+              "jobFlow.sendBack",
+              "jobFlow.signOff",
+              "jobFlow.cancel"
+            ],
+            "links": [
+              "customers",
+              "plumber",
+              "jobs"
+            ],
+            "uses": [
+              "facts",
+              "status",
+              "personCard"
+            ]
+          },
+          {
+            "id": "time-and-notes",
+            "title": "Time worked and notes",
+            "intent": "Office reads the minutes worked and the plumber's notes before signing off or sending back.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "workedMinutes",
+                "workNotes",
+                "hourlyRate",
+                "completedAt",
+                "signedOffAt"
+              ]
+            },
+            "uses": [
+              "keyValue"
+            ]
+          },
+          {
+            "id": "parts-used",
+            "title": "Parts used",
+            "intent": "Office checks the parts fitted on this job and their cost.",
+            "shows": {
+              "entity": "JobPart",
+              "fields": [
+                "name",
+                "quantity",
+                "unitCost",
+                "amount"
+              ],
+              "filter": "parts for this job"
+            },
+            "links": [
+              "part-new"
+            ]
+          },
+          {
+            "id": "job-photos",
+            "title": "Photos",
+            "intent": "Office looks at the photos plumbers attached to the job.",
+            "uses": [
+              "attachments"
+            ]
+          },
+          {
+            "id": "job-comments",
+            "title": "Comments",
+            "intent": "Office and the plumber chat about this job.",
+            "uses": [
+              "comments"
+            ]
+          },
+          {
+            "id": "job-history",
+            "title": "History",
+            "intent": "Office follows the job through each step.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "newAt",
+                "assignedAt",
+                "acceptedAt",
+                "onTheWayAt",
+                "inProgressAt",
+                "completedAt",
+                "signedOffAt",
+                "cancelledAt"
+              ]
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "customers",
+      "surface": "office",
+      "path": "/office/customers",
+      "title": "Customers",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "Customer",
+      "about": "Households and businesses with phone and address; search by name or phone, open one",
+      "lead": "Everyone the firm does work for",
+      "empty": "No customers yet. Add the first one."
+    },
+    {
+      "id": "customer-new",
+      "surface": "office",
+      "path": "/office/customers/new",
+      "title": "New customer",
+      "roles": "OFFICE",
+      "kind": "form",
+      "entity": "Customer",
+      "about": "Add a customer with name, phone, email and address",
+      "lead": "Contact details and where the work is"
+    },
+    {
+      "id": "customer",
+      "surface": "office",
+      "path": "/office/customers/[id]",
+      "title": "Customer",
+      "roles": "OFFICE",
+      "kind": "record",
+      "entity": "Customer",
+      "about": "One customer with contact details, address and their past jobs and invoices",
+      "lead": "Contact details and every job done here"
+    },
+    {
+      "id": "plumbers",
+      "surface": "office",
+      "path": "/office/plumbers",
+      "title": "Plumbers",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "Plumber",
+      "about": "The team of plumbers with phone and certifications; open one",
+      "lead": "The team in the field and what they are qualified for",
+      "empty": "No plumbers yet. Add one and invite them."
+    },
+    {
+      "id": "plumber-new",
+      "surface": "office",
+      "path": "/office/plumbers/new",
+      "title": "New plumber",
+      "roles": "OFFICE",
+      "kind": "form",
+      "entity": "Plumber",
+      "about": "Add a plumber with phone, email and certifications",
+      "lead": "Their details and qualifications"
+    },
+    {
+      "id": "plumber",
+      "surface": "office",
+      "path": "/office/plumbers/[id]",
+      "title": "Plumber",
+      "roles": "OFFICE",
+      "kind": "record",
+      "entity": "Plumber",
+      "about": "One plumber with contact details, certifications and the jobs assigned to them",
+      "lead": "Contact, qualifications and current jobs"
+    },
+    {
+      "id": "parts",
+      "surface": "office",
+      "path": "/office/parts",
+      "title": "Parts used",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "JobPart",
+      "about": "Parts fitted on jobs with quantity, unit cost and amount; search by part name",
+      "lead": "Every part fitted and what it cost",
+      "empty": "No parts logged yet. Plumbers add them from a job."
+    },
+    {
+      "id": "part-new",
+      "surface": "office",
+      "path": "/office/parts/new",
+      "title": "Add part",
+      "roles": "OFFICE",
+      "kind": "form",
+      "entity": "JobPart",
+      "about": "Record a part used on a job: job, part name, quantity and unit cost",
+      "lead": "What was fitted and what it cost"
+    },
+    {
+      "id": "invoices",
+      "surface": "office",
+      "path": "/office/invoices",
+      "title": "Invoices",
+      "roles": "OFFICE",
+      "kind": "list",
+      "entity": "Invoice",
+      "about": "Invoices by state: draft, sent, paid, void, with totals; search by number or customer",
+      "lead": "What has been billed and what is still owed",
+      "empty": "No invoices yet. Signing off a completed job raises one."
+    },
+    {
+      "id": "invoice",
+      "surface": "office",
+      "path": "/office/invoices/[id]",
+      "title": "Invoice",
+      "roles": "OFFICE",
+      "kind": "record",
+      "entity": "Invoice",
+      "about": "One invoice as a printable document element: labour, parts and total, due date, with Send, Mark paid and Void",
+      "lead": "Labour plus parts, ready to send or mark paid",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "invoice-summary",
+            "title": "Invoice",
+            "intent": "See which invoice this is, its customer, job and due date, and move it along: send it, mark it paid or void it.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "customer.name",
+                "job.reference",
+                "job.title",
+                "dueDate",
+                "sentAt",
+                "paidAt"
+              ],
+              "filter": "this invoice"
+            },
+            "actions": [
+              "invoiceFlow.send",
+              "invoiceFlow.markPaid",
+              "invoiceFlow.void"
+            ],
+            "links": [
+              "job",
+              "customer",
+              "invoices"
+            ]
+          },
+          {
+            "id": "invoice-document",
+            "title": "Invoice document",
+            "intent": "Read the printable invoice with labour, parts and total, and print or save it as a PDF.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "customer.name",
+                "customer.address",
+                "labour",
+                "parts",
+                "total",
+                "dueDate"
+              ],
+              "filter": "this invoice"
+            },
+            "uses": [
+              "document",
+              "priceSummary"
+            ]
+          },
+          {
+            "id": "invoice-parts",
+            "title": "Parts on this job",
+            "intent": "Check the parts charged on the invoice against what was fitted on the job.",
+            "shows": {
+              "entity": "JobPart",
+              "fields": [
+                "name",
+                "quantity",
+                "unitCost",
+                "amount"
+              ],
+              "filter": "parts of this invoice's job"
+            },
+            "links": [
+              "job"
+            ]
+          },
+          {
+            "id": "invoice-history",
+            "title": "History",
+            "intent": "Follow when the invoice was drafted, sent, paid or voided, with any void note.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "sentAt",
+                "paidAt",
+                "voidAt",
+                "stateNote"
+              ],
+              "filter": "this invoice"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "reports",
+      "surface": "office",
+      "path": "/office/reports",
+      "title": "Money and workload",
+      "roles": "OFFICE",
+      "kind": "dashboard",
+      "about": "Figures for money outstanding (sent invoices unpaid) and paid this month, and a chart of jobs completed and hours worked per plumber per week",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "money-figures",
+            "title": "Money",
+            "intent": "See at a glance what is still owed on sent invoices and what was paid this month.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "total",
+                "sentAt",
+                "paidAt"
+              ],
+              "filter": "sent invoices not yet paid for outstanding; invoices paid this month for paid"
+            },
+            "links": [
+              "invoices"
+            ],
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "plumber-weekly-chart",
+            "title": "Jobs completed and hours worked per plumber",
+            "intent": "Compare each plumber's completed jobs and hours worked week by week.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "plumber.displayName",
+                "completedAt",
+                "workedMinutes"
+              ],
+              "filter": "completed and signed-off jobs, grouped by plumber and week"
+            },
+            "links": [
+              "plumbers"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "outstanding-invoices",
+            "title": "Unpaid invoices",
+            "intent": "See which sent invoices are still unpaid and open one to chase or mark paid.",
+            "shows": {
+              "entity": "Invoice",
+              "fields": [
+                "reference",
+                "customer.name",
+                "total",
+                "dueDate",
+                "sentAt"
+              ],
+              "filter": "sent and unpaid invoices, oldest due date first"
+            },
+            "links": [
+              "invoice",
+              "invoices"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "office",
+      "path": "/office/people",
+      "title": "People",
+      "roles": "OFFICE",
+      "kind": "settings",
+      "about": "Accounts and invitations for office staff and plumbers using userAdmin",
+      "lead": "Who can sign in and who is invited",
+      "map": {
+        "sections": [
+          {
+            "id": "team-accounts",
+            "title": "Staff and plumber accounts",
+            "intent": "The office searches the accounts of office staff and plumbers, sees who is active or invited, and manages each account.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "invite-someone",
+            "title": "Invite someone",
+            "intent": "The office invites a new office user or plumber by email and role; they join through the invitation, as there is no public sign-up.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "plumber-profiles",
+            "title": "Plumber profiles",
+            "intent": "Quick way from an account to the plumber's profile with phone and certifications, or to add a plumber record for a newly invited plumber.",
+            "shows": {
+              "entity": "Plumber",
+              "fields": [
+                "displayName",
+                "phone",
+                "email",
+                "certifications"
+              ],
+              "filter": "all plumbers, by name"
+            },
+            "links": [
+              "plumbers",
+              "plumber",
+              "plumber-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "office-inbox",
+      "surface": "office",
+      "path": "/office/notifications",
+      "title": "Updates",
+      "roles": "OFFICE",
+      "kind": "inbox",
+      "about": "Notifications when plumbers accept, decline, set off or complete jobs",
+      "lead": "What the plumbers have done"
+    },
+    {
+      "id": "office-settings",
+      "surface": "office",
+      "path": "/office/me",
+      "title": "Your account",
+      "roles": "OFFICE",
+      "kind": "settings",
+      "about": "Profile with accountSettings (password, email, two-step, close account) and sessions",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "profile",
+            "title": "Your account",
+            "intent": "Office staff change their name, email and password, set up two-step sign-in and can close their account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Where you're signed in",
+            "intent": "See the devices signed in to this account and sign out any that aren't yours.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-jobs",
+      "surface": "field",
+      "path": "/field",
+      "title": "My jobs",
+      "roles": "PLUMBER",
+      "kind": "list",
+      "entity": "Job",
+      "about": "The plumber's assigned jobs as large phone cards with address and priority, with Accept, Decline, On my way, Start work and Complete buttons",
+      "lead": "Your jobs, in the order to do them",
+      "empty": "Nothing assigned to you right now.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "job-tabs",
+            "title": "My jobs",
+            "intent": "The plumber switches between jobs waiting for a reply, jobs to work on and finished ones.",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "my-job-cards",
+            "title": "Assigned to me",
+            "intent": "Large phone cards of the plumber's own jobs, urgent first, each with the next step button for its state.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "reference",
+                "title",
+                "priority",
+                "customer.name",
+                "customer.address",
+                "scheduledFor"
+              ],
+              "filter": "only jobs assigned to this plumber that are not signed off or cancelled, emergency and urgent first, then by scheduled time"
+            },
+            "actions": [
+              "jobFlow.accept",
+              "jobFlow.decline",
+              "jobFlow.travel",
+              "jobFlow.start",
+              "jobFlow.complete"
+            ],
+            "links": [
+              "field-job"
+            ]
+          },
+          {
+            "id": "nothing-assigned",
+            "title": "Nothing on your list",
+            "intent": "Shown when no job is assigned; tells the plumber new jobs will appear here and in notifications.",
+            "links": [
+              "field-inbox"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "field-job",
+      "surface": "field",
+      "path": "/field/jobs/[id]",
+      "title": "Job",
+      "roles": "PLUMBER",
+      "kind": "record",
+      "entity": "Job",
+      "about": "One assigned job: customer phone and address, problem, parts used, photos, chat comments and the next step button; completing asks for minutes worked and notes",
+      "lead": "The job, the customer and your next step",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "job-summary",
+            "title": "The job",
+            "intent": "Reads the problem, priority and when it is scheduled, with the current step.",
+            "shows": {
+              "entity": "Job",
+              "fields": [
+                "reference",
+                "title",
+                "description",
+                "priority",
+                "scheduledFor",
+                "stateNote"
+              ],
+              "filter": "this job, only if assigned to this plumber"
+            },
+            "uses": [
+              "steps"
+            ]
+          },
+          {
+            "id": "customer-contact",
+            "title": "Customer and address",
+            "intent": "Call the customer and find the address on site.",
+            "shows": {
+              "entity": "Customer",
+              "fields": [
+                "name",
+                "phone",
+                "address"
+              ],
+              "filter": "the customer of this job"
+            },
+            "uses": [
+              "map"
+            ]
+          },
+          {
+            "id": "next-step",
+            "title": "Next step",
+            "intent": "The one big button for the next move; completing asks for minutes worked and work notes, declining asks for a reason.",
+            "actions": [
+              "jobFlow.accept",
+              "jobFlow.decline",
+              "jobFlow.travel",
+              "jobFlow.start",
+              "jobFlow.complete"
+            ],
+            "uses": [
+              "dialog"
+            ]
+          },
+          {
+            "id": "parts-used",
+            "title": "Parts used",
+            "intent": "See parts fitted on this job and log another.",
+            "shows": {
+              "entity": "JobPart",
+              "fields": [
+                "name",
+                "quantity",
+                "unitCost",
+                "amount"
+              ],
+              "filter": "parts of this job"
+            },
+            "links": [
+              "field-part-new"
+            ]
+          },
+          {
+            "id": "job-photos",
+            "title": "Photos",
+            "intent": "Add and view photos of the work.",
+            "uses": [
+              "attachments"
+            ]
+          },
+          {
+            "id": "job-comments",
+            "title": "Chat with the office",
+            "intent": "Exchange comments with the office about this job.",
+            "links": [
+              "field-messages"
+            ],
+            "uses": [
+              "comments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "field-parts",
+      "surface": "field",
+      "path": "/field/parts",
+      "title": "Parts used",
+      "roles": "PLUMBER",
+      "kind": "list",
+      "entity": "JobPart",
+      "about": "Parts fitted on the plumber's jobs with cost",
+      "lead": "What you have fitted",
+      "empty": "No parts logged yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "parts-fitted",
+            "title": "Parts I've fitted",
+            "intent": "The plumber reads the parts logged on their own assigned jobs with quantity and cost, and can log another.",
+            "shows": {
+              "entity": "JobPart",
+              "fields": [
+                "job.reference",
+                "job.title",
+                "name",
+                "quantity",
+                "unitCost",
+                "amount"
+              ],
+              "filter": "parts on jobs assigned to this plumber, newest first"
+            },
+            "links": [
+              "field-part-new",
+              "field-job"
+            ]
+          },
+          {
+            "id": "no-parts",
+            "title": "No parts logged yet",
+            "intent": "Shown when the list is empty: tells the plumber nothing has been fitted and offers to log a part.",
+            "links": [
+              "field-part-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "field-part-new",
+      "surface": "field",
+      "path": "/field/parts/new",
+      "title": "Add part",
+      "roles": "PLUMBER",
+      "kind": "form",
+      "entity": "JobPart",
+      "about": "Log a part fitted on a job: job, part, quantity, unit cost",
+      "lead": "What you fitted on this job",
+      "map": {
+        "sections": [
+          {
+            "id": "part-details",
+            "title": "Log a part fitted",
+            "intent": "The plumber picks one of their jobs, names the part, sets quantity and unit cost, and saves it to the job.",
+            "shows": {
+              "entity": "JobPart",
+              "fields": [
+                "job",
+                "name",
+                "quantity",
+                "unitCost"
+              ],
+              "filter": "job choices are only jobs assigned to this plumber"
+            },
+            "links": [
+              "field-parts",
+              "field-job"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "field-inbox",
+      "surface": "field",
+      "path": "/field/notifications",
+      "title": "Updates",
+      "roles": "PLUMBER",
+      "kind": "inbox",
+      "about": "Notifications for new jobs assigned and jobs sent back",
+      "lead": "New jobs and jobs sent back"
+    },
+    {
+      "id": "field-settings",
+      "surface": "field",
+      "path": "/field/me",
+      "title": "Your account",
+      "roles": "PLUMBER",
+      "kind": "settings",
+      "about": "Profile with accountSettings and sessions",
+      "lead": "Your sign-in and security",
+      "map": {
+        "sections": [
+          {
+            "id": "profile",
+            "title": "Your profile",
+            "intent": "The plumber changes their name and password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "The plumber reviews the phones and browsers signed in and signs out any they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "office-messages",
+      "surface": "office",
+      "path": "/office/messages",
+      "title": "Job chat",
+      "roles": "OFFICE",
+      "kind": "messages",
+      "about": "Conversations on jobs with the plumbers",
+      "lead": "Chat with plumbers about their jobs"
+    },
+    {
+      "id": "field-messages",
+      "surface": "field",
+      "path": "/field/messages",
+      "title": "Job chat",
+      "roles": "PLUMBER",
+      "kind": "messages",
+      "about": "Conversations on your jobs with the office",
+      "lead": "Chat with the office about your jobs"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "office": {
+      "layout": "console",
+      "access": "OFFICE",
+      "basePath": "/office",
+      "home": "job-board",
+      "menu": "office"
+    },
+    "field": {
+      "layout": "account",
+      "access": "PLUMBER",
+      "basePath": "/field",
+      "home": "my-jobs",
+      "menu": "field"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "OFFICE": [
+          {
+            "label": "Your account",
+            "page": "office-settings",
+            "icon": "Settings"
+          }
+        ],
+        "PLUMBER": [
+          {
+            "label": "Your account",
+            "page": "field-settings",
+            "icon": "Wrench"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {},
+  "menus": {
+    "office": [
+      {
+        "label": "Work",
+        "items": [
+          {
+            "label": "Job board",
+            "page": "job-board",
+            "icon": "Kanban",
+            "badge": {
+              "entity": "Job",
+              "states": [
+                "COMPLETED"
+              ]
+            }
+          },
+          {
+            "label": "All jobs",
+            "page": "jobs",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Job chat",
+            "page": "office-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Customers",
+            "page": "customers",
+            "icon": "Contact"
+          },
+          {
+            "label": "Plumbers",
+            "page": "plumbers",
+            "icon": "Wrench"
+          },
+          {
+            "label": "Parts used",
+            "page": "parts",
+            "icon": "Cog"
+          }
+        ]
+      },
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "Invoices",
+            "page": "invoices",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Invoice",
+              "states": [
+                "DRAFT"
+              ]
+            }
+          },
+          {
+            "label": "Money and workload",
+            "page": "reports",
+            "icon": "PoundSterling"
+          }
+        ]
+      },
+      {
+        "label": "Team",
+        "items": [
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "Users"
+          },
+          {
+            "label": "Updates",
+            "page": "office-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "field": [
+      {
+        "label": "Field",
+        "items": [
+          {
+            "label": "My jobs",
+            "page": "my-jobs",
+            "icon": "Truck",
+            "badge": {
+              "entity": "Job",
+              "states": [
+                "ASSIGNED"
+              ]
+            }
+          },
+          {
+            "label": "Job chat",
+            "page": "field-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Parts used",
+            "page": "field-parts",
+            "icon": "Cog"
+          },
+          {
+            "label": "Updates",
+            "page": "field-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Customer": {
+        "name": "Customer",
+        "plural": "Customers",
+        "icon": "Contact"
+      },
+      "Job": {
+        "name": "Job",
+        "plural": "Jobs",
+        "icon": "ClipboardList"
+      },
+      "JobPart": {
+        "name": "Part used",
+        "plural": "Parts used",
+        "icon": "Cog"
+      },
+      "Invoice": {
+        "name": "Invoice",
+        "plural": "Invoices",
+        "icon": "Receipt"
+      },
+      "Plumber": {
+        "name": "Plumber",
+        "plural": "Plumbers",
+        "icon": "Wrench"
+      }
+    },
+    "states": {
+      "jobFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "info",
+          "icon": "CirclePlus"
+        },
+        "ASSIGNED": {
+          "text": "Assigned",
+          "tone": "primary",
+          "icon": "UserCheck"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "primary",
+          "icon": "ThumbsUp"
+        },
+        "ON_THE_WAY": {
+          "text": "On the way",
+          "tone": "warning",
+          "icon": "Truck"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "warning",
+          "icon": "Hammer"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "SIGNED_OFF": {
+          "text": "Signed off",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "Ban"
+        }
+      },
+      "invoiceFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "FilePen"
+        },
+        "SENT": {
+          "text": "Sent",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "VOID": {
+          "text": "Void",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OFFICE": "job-board",
+      "PLUMBER": "my-jobs"
+    }
+  },
+  "entities": {
+    "Customer": {
+      "api": {
+        "list": "OFFICE|PLUMBER",
+        "detail": "OFFICE|PLUMBER",
+        "create": "OFFICE",
+        "update": "OFFICE",
+        "delete": "OFFICE"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "phone",
+          "address"
+        ],
+        "search": [
+          "name",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "jobs": [
+            "reference",
+            "title",
+            "priority"
+          ]
+        }
+      }
+    },
+    "Job": {
+      "api": {
+        "list": "OFFICE|PLUMBER",
+        "detail": "OFFICE|PLUMBER",
+        "create": "OFFICE|PLUMBER",
+        "update": "OFFICE|PLUMBER",
+        "delete": "OFFICE|PLUMBER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "customer",
+          "priority",
+          "plumber",
+          "scheduledFor"
+        ],
+        "form": [
+          "customer",
+          "title",
+          "description",
+          "priority",
+          "scheduledFor",
+          "plumber"
+        ],
+        "search": [
+          "reference",
+          "title"
+        ]
+      },
+      "detail": {
+        "include": {
+          "parts": [
+            "name",
+            "quantity",
+            "unitCost"
+          ]
+        }
+      }
+    },
+    "JobPart": {
+      "api": {
+        "list": "OFFICE|PLUMBER",
+        "detail": "OFFICE|PLUMBER",
+        "create": "OFFICE|PLUMBER",
+        "update": "OFFICE|PLUMBER",
+        "delete": "OFFICE|PLUMBER"
+      },
+      "ui": {
+        "list": [
+          "job",
+          "name",
+          "quantity",
+          "unitCost"
+        ],
+        "form": [
+          "job",
+          "name",
+          "quantity",
+          "unitCost"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Invoice": {
+      "api": {
+        "list": "OFFICE",
+        "detail": "OFFICE",
+        "update": "OFFICE"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "customer",
+          "job",
+          "dueDate"
+        ],
+        "form": [
+          "dueDate"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    },
+    "Plumber": {
+      "api": {
+        "list": "OFFICE|PLUMBER",
+        "detail": "OFFICE|PLUMBER",
+        "create": "OFFICE|PLUMBER",
+        "update": "OFFICE",
+        "delete": "OFFICE|PLUMBER"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "phone",
+          "certifications"
+        ],
+        "search": [
+          "displayName"
+        ]
+      },
+      "detail": {
+        "include": {
+          "jobs": [
+            "reference",
+            "title",
+            "priority"
+          ]
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "job-board",
+    "because": "because the office starts every day seeing jobs by step"
+  }
+}

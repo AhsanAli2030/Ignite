@@ -15,7 +15,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronRightIcon, ArrowLeftIcon, EllipsisIcon, LogOutIcon, UserRoundIcon } from 'lucide-react';
+import { ChevronRightIcon, ArrowLeftIcon, EllipsisIcon, LogOutIcon, MenuIcon, UserRoundIcon } from 'lucide-react';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { ICONS } from '@/app-gen/icons';
@@ -23,7 +23,7 @@ import { accountGroups, iconOf, linkTo, NavEntry, SideBarContext, useClosingOnNa
 import { initials, part, type ElBase } from './el-kit';
 import { RING, useHref } from './el-nav';
 import { useMenu, useMenuBadge, useSignOut, CAN_SIGN_OUT } from './layouts';
-import { pageForPath, pathFor, SPEC } from './spec';
+import { house, pageForPath, pathFor, SPEC } from './spec';
 import { t } from './text';
 import { interpolate } from './format';
 
@@ -98,11 +98,11 @@ function tabParts(parts: Parts, variant: string): Parts {
   return { ...parts, tab: tab.split(/\s+/).filter((c) => !c.startsWith('aria-[current=page]:text-')).join(' ') };
 }
 
-function TabLink({ e, roles, variant, parts: given, onNavigate }: { e: Entry; roles: string[]; variant: string; parts: Parts; onNavigate?: () => void }) {
+function TabLink({ e, roles, variant, parts: given, onNavigate, fixed }: { e: Entry; roles: string[]; variant: string; parts: Parts; onNavigate?: () => void; fixed?: boolean }) {
   const n = useMenuBadge(e.badge, roles);
   const parts = tabParts(given, variant);
   return (
-    <li className="flex flex-1 md:flex-none">
+    <li className={fixed ? 'flex flex-none' : 'flex flex-1 md:flex-none'}>
       <Link href={e.href} onClick={onNavigate} aria-current={e.active ? 'page' : undefined} {...part('tabBar', 'tab', parts, cn(TAB[variant] ?? TAB.bottom, 'w-full', RING), e.active && 'active')}>
         <span className="relative">
           {e.Icon ? <e.Icon aria-hidden {...part('tabBar', 'icon', parts, 'size-5')} /> : <span aria-hidden className="flex size-5 items-center justify-center text-sm font-semibold">{e.label.slice(0, 1)}</span>}
@@ -134,29 +134,39 @@ export function ElTabBar({ v, links, menu, label, account = true, max, variant =
   // the current section stays on the bar even when it would have gone behind "More"
   const at = entries.findIndex((e) => e.active);
   const fits = entries.length <= room + (acct.length || (account && v.user) ? 0 : 1) ? entries.length : room - 1;
-  const onBar = entries.filter((_, i) => i < fits || i === at).slice(0, Math.max(fits, 1));
+  // what the last tab is in this app (design.house.tabMore): "More" over the sections that don't fit (the kit's own);
+  // "Menu", opening every section; no last section tab at all, the bar scrolling sideways instead; or the person's own
+  // face and first name, with the rest of the sections under their name
+  const how = house().tabMore ?? 'more';
+  const scroll = how === 'scroll';
+  const onBar = scroll ? entries : entries.filter((_, i) => i < fits || i === at).slice(0, Math.max(fits, 1));
   const rest = entries.filter((e) => !onBar.includes(e));
-  const hasSheet = rest.length > 0 || (account && !!v.user);
+  const inSheet = how === 'menu' ? entries : rest;
+  const hasSheet = rest.length > 0 || (account && !!v.user) || (how === 'menu' && entries.length > 1);
   if (!entries.length) return null;
-  const meLabel = rest.length ? t('el.frame.more') : t('el.frame.me');
   const name = v.user ? v.user.fullName || v.user.email : '';
+  const first = name.includes('@') ? '' : name.trim().split(/\s+/)[0];
+  const face = !!v.user && (how === 'account' || !rest.length) && how !== 'menu';
+  const meLabel = how === 'menu' ? t('el.frame.menu') : how === 'account' && v.user ? first || t('el.frame.me') : rest.length ? t('el.frame.more') : t('el.frame.me');
   return (
     <nav ref={ref} aria-label={label ?? t(menu ? 'shell.sectionNav' : 'shell.mainNav')} {...part('tabBar', 'root', parts, cn(TAB_ROOT[variant] ?? TAB_ROOT.bottom, className))} data-studio={studio}>
-      <ul {...part('tabBar', 'list', parts, TAB_LIST[variant] ?? TAB_LIST.bottom)}>
+      <ul data-house={how} {...part('tabBar', 'list', parts, cn(TAB_LIST[variant] ?? TAB_LIST.bottom, scroll && 'max-w-full justify-start overflow-x-auto [scrollbar-width:none] md:overflow-x-visible'))}>
         {onBar.map((e) => (
-          <TabLink key={e.key} e={e} roles={roles} variant={variant} parts={parts} />
+          <TabLink key={e.key} e={e} roles={roles} variant={variant} parts={parts} fixed={scroll} />
         ))}
         {hasSheet ? (
-          <li className="flex flex-1 md:flex-none">
+          <li className={scroll ? 'flex flex-none' : 'flex flex-1 md:flex-none'}>
             <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open} {...part('tabBar', 'more', parts, cn(TAB[variant] ?? TAB.bottom, 'w-full cursor-pointer', RING))}>
-              {rest.length || !v.user ? (
+              {how === 'menu' ? (
+                <MenuIcon aria-hidden className="size-5" />
+              ) : !face ? (
                 <EllipsisIcon aria-hidden className="size-5" />
               ) : (
                 <span aria-hidden {...part('tabBar', 'face', parts, 'flex size-6 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-foreground')}>
                   {initials(name)}
                 </span>
               )}
-              <span {...part('tabBar', 'label', parts)}>{meLabel}</span>
+              <span {...part('tabBar', 'label', parts, 'max-w-[6rem] truncate')}>{meLabel}</span>
             </button>
           </li>
         ) : null}
@@ -165,15 +175,15 @@ export function ElTabBar({ v, links, menu, label, account = true, max, variant =
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetContent side={variant === 'side' ? 'left' : 'bottom'} {...part('tabBar', 'sheet', parts, cn('flex flex-col gap-4 overflow-y-auto p-5', variant === 'side' ? 'w-[min(22rem,88vw)]' : 'max-h-[80svh] rounded-t-2xl'))}>
             <SheetTitle {...part('tabBar', 'sheetTitle', parts, 'text-base font-semibold')}>{meLabel}</SheetTitle>
-            {rest.length ? (
+            {inSheet.length ? (
               <ul className="grid gap-0.5">
-                {rest.map((e) => (
+                {inSheet.map((e) => (
                   <NavEntry key={e.key} e={e} roles={roles} el="tabBar" cls={cn('flex items-center gap-3 rounded-lg px-3 py-2.5 text-base font-medium text-foreground transition-colors hover:bg-muted aria-[current=page]:bg-muted', RING)} parts={parts} onNavigate={() => setOpen(false)} />
                 ))}
               </ul>
             ) : null}
             {v.user ? (
-              <div {...part('tabBar', 'account', parts, cn('grid gap-0.5', rest.length && 'border-t border-border pt-4'))}>
+              <div {...part('tabBar', 'account', parts, cn('grid gap-0.5', inSheet.length > 0 && 'border-t border-border pt-4'))}>
                 <p className="flex items-center gap-3 px-3 pb-2 text-sm text-muted-foreground">
                   <UserRoundIcon aria-hidden className="size-4" />
                   <span className="truncate">{name}</span>

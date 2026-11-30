@@ -1,11 +1,12 @@
 /**
  * SQL against the developer's `mysql-db` container. The root password never
  * leaves the container (`MYSQL_PWD="$MYSQL_ROOT_PASSWORD"` expands inside it),
- * and every statement that names a database is restricted to `edge_*_db`.
+ * and every statement that names a database is restricted to `edge_*_db` (`edge_*_db_wt_<replica>` in a worktree replica).
  */
 import { run } from './proc';
 
-const EDGE_DB = /^edge_[a-z0-9_]+_db$/;
+// in a worktree replica a project's database also carries `_wt_<replica>` (src/db-name.ts)
+const EDGE_DB = /^edge_[a-z0-9_]+_db(_wt_[a-z0-9_]+)?$/;
 const CONTAINER = process.env.EDGE_MYSQL_CONTAINER ?? 'mysql-db';
 
 export async function sql(statements: string, db?: string): Promise<string> {

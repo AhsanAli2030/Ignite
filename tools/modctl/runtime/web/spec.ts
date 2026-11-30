@@ -155,6 +155,20 @@ export function pageForPath(pathname: string): { page?: PageSpec; flow?: FlowSpe
   return hit.flow ? { flow: SPEC.flows[hit.id] } : { page: SPEC.pages[hit.id] };
 }
 
+/** The app's own habits for the parts every app has (manifest `design.house`): each unset one is the kit's own. */
+export const house = (): NonNullable<typeof SPEC.design.house> => SPEC.design.house ?? {};
+
+/**
+ * The © line as this app writes it: "© 2026 Name" (standard, split), "Name 2026" (plain), or nothing when a note
+ * already speaks for the business (bare: the name alone when there is no note).
+ */
+export const copyrightLine = (words: { standard: string; plain: string }, note?: string): string | undefined => {
+  const how = house().smallPrint ?? 'standard';
+  if (how === 'plain') return words.plain;
+  if (how === 'bare') return note ? undefined : SPEC.brand.name;
+  return words.standard;
+};
+
 /** The footer's note, or nothing when it is a copyright line or only the brand's name (both already follow "©"). */
 export const footerNote = (note: string | undefined): string | undefined => {
   if (!note || /^\s*(©|\(c\)|copyright\b)/i.test(note)) return undefined;

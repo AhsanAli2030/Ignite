@@ -14,6 +14,7 @@ import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadDef } from '../../../src/gen/def';
 import { loadWorkflows, type WorkflowDoc } from '../../../src/gen/workflow';
+import { projectDbName } from '../../../src/db-name';
 import type { ModuleDef } from '../../../src/gen/def';
 import { apiSmoke, createPrincipals, makeSessions, parseRoutes, type Check } from '../api/smoke';
 import { browserSmoke } from '../browser/smoke';
@@ -36,7 +37,7 @@ const API_PORT = 3601;
 const name = fixture ?? group;
 if (!name) throw new Error('need --fixture=<name> or --group=<name> --modules=a,b');
 const proj = `edge-${name}`;
-const db = `${proj.replace(/-/g, '_')}_db`;
+const db = projectDbName(proj); // as `modctl project` names it: `<proj>_db`, plus `_wt_<replica>` in a worktree replica
 const root = join(GEN_PROJECTS, proj);
 const out = join(OUT, 'tier2', name);
 rmSync(out, { recursive: true, force: true });

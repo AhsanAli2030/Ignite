@@ -10,13 +10,13 @@
  *
  *   bun studio/builder/src/distinct.ts [slugs…]     # every Studio app (or these), their features and every flagged pair
  */
-import { hiddenFromHistory } from './site/common.ts';
+import { entryTime, hiddenFromHistory } from './site/common.ts';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 import { CHROME_BLOCKS, presetLayout } from '../../../tools/modctl/src/app/views/chrome-lint.ts';
-import { CANVAS_HABIT, CANVAS_WINDOW, COLOUR_CANVAS, HUE_BANDS, NEUTRAL_CHROMA, PARTS, accountProps, bandOfHue, canvasTemperature, degreesOutside, hexLab, lchOf, optionOf, ownerFirst, seedIdsOf, type Canvas, type Lab, type SeedIds } from './design-seed.ts';
+import { CANVAS_HABIT, CANVAS_WINDOW, COLOUR_CANVAS, HUE_BANDS, NEUTRAL_CHROMA, PARTS, HOUSE_AXES, accountProps, bandOfHue, canvasTemperature, degreesOutside, hexLab, lchOf, optionOf, ownerFirst, seedIdsOf, type Canvas, type Lab, type SeedIds } from './design-seed.ts';
 import { usableElements } from './pack.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- manifest JSON
@@ -71,6 +71,14 @@ export function pinDrawnVariants(ids: SeedIds, manifest: Json, opts: { stateful?
       if (key === 'radius' && shape.corners === 'square') continue;
       if (shape[key] !== want) (shape[key] = want), pinned.push(`shape.${key}: ${want}`);
     } else if (design[key] !== want) (design[key] = want), pinned.push(`${key}: ${want}`);
+  }
+  // the small parts every app has (the last tab, the brand's mark, a form's buttons, the way back, the © line): the
+  // drawn way of each, read by the kit from design.house
+  for (const [axis, key] of Object.entries(HOUSE_AXES) as [keyof SeedIds, string][]) {
+    const want = ids[axis];
+    if (!want || !optionOf(axis as never, want)) continue;
+    const house = (design.house ??= {});
+    if (house[key] !== want) (house[key] = want), pinned.push(`house.${key}: ${want}`);
   }
   for (const d of drawnVariants(ids, manifest, opts)) {
     const preset = (design.elements ??= {})[d.el] ?? {};
@@ -182,9 +190,10 @@ function readApps(root: string, exceptSlug?: string): AppLook[] {
   if (!existsSync(dir)) return [];
   const out: AppLook[] = [];
   for (const slug of readdirSync(dir)) {
-    if (slug === exceptSlug || hiddenFromHistory(slug)) continue;
+    if (slug === exceptSlug) continue;
     const mf = path.join(dir, slug, `${slug}.manifest.json`);
     const lf = path.join(dir, slug, 'look.json');
+    if (hiddenFromHistory(slug, () => entryTime(lf, mf))) continue;
     const hasLook = existsSync(lf);
     if (!hasLook && !existsSync(mf)) continue;
     const m = json(mf);
@@ -833,7 +842,7 @@ function v1OtherLooks(root: string, slug: string): V1Look[] {
   const dir = path.join(root, 'specs');
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
-    .filter((app) => app !== slug && !hiddenFromHistory(app))
+    .filter((app) => app !== slug && !hiddenFromHistory(app, () => entryTime(path.join(dir, app, 'look.json'), path.join(dir, app, `${app}.manifest.json`))))
     .map((app) => v1LookOf(app, json(path.join(dir, app, `${app}.manifest.json`))))
     .filter((l): l is V1Look => !!l);
 }

@@ -10,6 +10,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { BLOCKS, MOTION_EFFECTS, STYLES, variantsFor, type ListStyle, type PlanSection, type SiteAsset, type SiteBrief, type Style } from 'studio-shared';
 import { CHART_ADAPTERS } from '../../../sitekit/src/kit/charts/adapters.ts';
 import type { Fingerprint } from './axes.ts';
@@ -33,7 +34,7 @@ const MOVE_OF = new Map(Object.entries(MOTION_KIT).flatMap(([move, names]) => na
 /** In every section already, or the header's: naming them says nothing about what a section does. */
 const NOT_NAMED: Record<string, string> = {
   Section: 'is in every section', Container: 'is in every section', Button: 'is in every section that has a button', LinkButton: 'is in every section that has a link', cn: 'is a helper',
-  Photo: 'draws every picture already', Logo: 'belongs to the header', ScrollHeader: 'belongs to the header', MobileMenu: 'belongs to the header', ActiveLink: 'belongs to the header', SiteHeader: 'belongs to the header',
+  Photo: 'draws every picture already', Logo: 'belongs to the header', ScrollHeader: 'belongs to the header', MobileMenu: 'belongs to the header', ActiveLink: 'belongs to the header', SiteHeader: 'belongs to the header', SiteFooter: 'belongs to the footer',
 };
 
 /** Each piece's job, where KIT.md's first sentence says how it works rather than what it is for. Ready-made sections take theirs from BLOCKS. */
@@ -47,7 +48,7 @@ const JOB: Record<string, string> = {
   Countdown: 'the days to a date the brief gives, never an invented one',
   MapEmbed: 'a map of an address',
   SiteForm: 'one of the plan\'s forms, ready to use',
-  Chart: `a chart of real figures from the plan (${Object.keys(CHART_ADAPTERS).slice(0, 6).join(', ')} …)`,
+  Chart: `a chart of real figures from the plan (${Object.keys(CHART_ADAPTERS).join(', ')})`,
   Grain: 'film grain over a section',
   GradientField: 'a slow drift of the accent and surface behind a section',
   HomeOpening: 'the home page\'s opening, in the layout its variety card gives (statement, caption, split, overlap, collage, index, marquee, form)',
@@ -82,7 +83,9 @@ const SYNONYMS: [RegExp, string][] = [
   [/^stats$|^figures$|^numbers$/, 'StatsBand'], [/^logos?$|^clients$/, 'LogoWall'], [/^chart|^graph/, 'Chart'], [/^tab/, 'Tabs'], [/^browser|^phone|^device|^mockup/, 'DeviceFrame'],
 ];
 
-const read = (rel: string) => readFileSync(path.join(KIT_DIR, rel), 'utf8');
+/** The kit's files: the repo's (the runners' cwd is its root), else the kit beside this file (the interviewer's catalog is read wherever it is run from, a test's folder too). */
+const KIT_HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'sitekit');
+const read = (rel: string) => readFileSync(path.join(existsSync(KIT_DIR) ? KIT_DIR : KIT_HERE, rel), 'utf8');
 
 let valueCache: Set<string> | null = null;
 /** The kit's value exports (no types), from its one public index. */

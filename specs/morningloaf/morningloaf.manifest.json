@@ -1,0 +1,828 @@
+{
+  "version": 2,
+  "app": {"name": "morningloaf", "title": "Morning Loaf", "description": "Customers pre-order bread for collection, and the baker gets a daily bake list of what to make each morning.", "currency": "USD", "locale": "en-GB", "timezone": "Europe/London", "dev": {"webPort": 5428, "apiPort": 5429}},
+  "backend": {
+    "roles": [
+      {"name": "BAKER", "label": "Baker", "staff": true, "description": "Runs the bakery, sees the bake list and hands over orders."},
+      {"name": "CUSTOMER", "label": "Customer", "staff": false, "description": "Orders bread ahead and collects it from the bakery."}
+    ],
+    "scopes": [
+      {"role": "CUSTOMER", "principal": "CustomerProfile", "userField": "user", "entities": [
+        {"entity": "Order", "via": "customer"},
+        {"entity": "OrderLine", "through": "order"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "CustomerProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "SetNull", "optional": true, "unique": true}, "displayName": "string!unique", "email": "email!unique", "phone": "phone?"},
+        "api": {"list": "BAKER", "detail": "BAKER|CUSTOMER", "create": "BAKER", "update": "BAKER|CUSTOMER", "delete": "BAKER"},
+        "ui": {"list": ["displayName", "email", "phone"], "form": ["displayName", "email", "phone"], "search": ["displayName", "email"]},
+        "detail": {"include": {"orders": ["reference", "collectionDate"]}}
+      },
+      {
+        "model": "Product",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "description": "text?", "price": "money", "available": "boolean=true", "photo": "image?"},
+        "api": {"list": "BAKER|CUSTOMER", "detail": "BAKER|CUSTOMER", "create": "BAKER", "update": "BAKER"},
+        "attachments": true,
+        "ui": {"list": ["photo", "name", "price", "available"], "form": ["name", "description", "price", "available", "photo"], "search": ["name"], "public": ["name", "description", "price", "photo", "available"]},
+        "publicWhere": {"available": [true]}
+      },
+      {
+        "model": "Order",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "customer": {"relation": "CustomerProfile", "onDelete": "Restrict", "inverse": "orders"}, "collectionDate": "date", "note": "text?", "total": {"sum": "lines.amount"}, "paidAt": "datetime?", "readyAt": "datetime?", "cancelledAt": "datetime?"},
+        "system": ["reference", "paidAt", "readyAt", "cancelledAt"],
+        "numbering": {"field": "reference", "prefix": "LOAF-", "pad": 5, "start": 1},
+        "api": {"list": "BAKER|CUSTOMER", "detail": "BAKER|CUSTOMER", "create": "CUSTOMER", "update": "BAKER"},
+        "invariants": [
+          {"test": {"$row.collectionDate": {"gte": "$now"}}, "message": "Choose tomorrow or a later day."}
+        ],
+        "ui": {"list": ["reference", "customer", "collectionDate", "paidAt"], "form": ["collectionDate", "note"], "search": ["reference"], "dateField": "collectionDate"},
+        "detail": {"include": {"lines": ["product", "quantity", "unitPrice"]}}
+      },
+      {
+        "model": "OrderLine",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "order": {"relation": "Order", "onDelete": "Cascade", "inverse": "lines"}, "product": {"relation": "Product", "onDelete": "Restrict", "inverse": "orderLines"}, "quantity": "int=1", "unitPrice": "money?", "amount": {"computed": "$row.quantity * $row.unitPrice", "type": "money"}},
+        "system": ["reference", "unitPrice"],
+        "numbering": {"field": "reference", "prefix": "LINE-", "pad": 5, "start": 1},
+        "api": {"list": "BAKER|CUSTOMER", "detail": "BAKER|CUSTOMER", "create": "BAKER", "update": "BAKER", "delete": "BAKER"},
+        "invariants": [
+          {"test": {"$row.quantity": {"gte": 1, "lte": 50}}, "message": "Quantity must be between 1 and 50."}
+        ],
+        "hooks": {"onCreate": [{"set": {"unitPrice": "$row.product.price"}}]},
+        "ui": {"list": ["reference", "order", "product", "quantity", "unitPrice"], "form": ["order", "product", "quantity"], "search": ["reference"]}
+      }
+    ],
+    "auth": {"reset": true, "verify": "CUSTOMER", "invite": false, "twoFactor": true, "magicLink": false, "deleteAccount": true, "admin": "BAKER"}
+  },
+  "frontend": {
+    "theme": {"preset": "violet-bloom", "font": "hanken-grotesk", "mode": "light", "radius": "lg"},
+    "brand": {"name": "Morning Loaf", "tagline": "Order tonight. Collect it warm.", "logoIcon": "Wheat"},
+    "design": {
+      "colors": {"background": "#FDEBDB", "foreground": "#3A1A08", "primary": "#B34700", "primaryForeground": "#FFFFFF", "card": "#FFF8F1", "muted": "#F6DCC4", "mutedForeground": "#6B4A35", "accent": "#C25400", "border": "#E3BE9C", "dark": {
+        "background": "#24120A",
+        "foreground": "#FBE9D9",
+        "primary": "#FF9A55",
+        "primaryForeground": "#2A1305",
+        "card": "#301A10",
+        "muted": "#3D2417",
+        "mutedForeground": "#D9B79C",
+        "accent": "#FF9A55",
+        "border": "#5A3A28"
+      }},
+      "typography": {"heading": "bitter", "body": "hanken-grotesk", "headingWeight": 700, "headingCase": "normal", "headingTracking": "tight", "labels": "normal", "scale": "large"},
+      "shape": {"corners": "rounded", "buttons": "pill", "shadows": "crisp", "radius": "xl"},
+      "spacing": "airy",
+      "header": {"layout": "centered", "logo": "wordmark"},
+      "footer": {"tone": "dark"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "light"},
+      "account": {"nav": "sidebar"},
+      "styles": {"loafTicket": "bg-card border-2 border-foreground rounded-2xl p-6 shadow-[4px_4px_0_0_var(--foreground)]", "bakeSheet": "bg-card border-2 border-foreground rounded-3xl p-8 shadow-[6px_6px_0_0_var(--foreground)]", "collectButton": "rounded-full px-6 py-2 text-sm font-semibold border-2 border-foreground shadow-[3px_3px_0_0_var(--foreground)]", "crustChip": "rounded-full border border-foreground/40 bg-primary/10 px-4 py-1.5 text-sm font-medium text-primary", "flourLabel": "text-xs font-semibold uppercase tracking-widest text-primary", "proofHeadline": "font-heading text-display font-bold tracking-tight text-foreground", "ovenLead": "text-lede text-muted-foreground leading-relaxed", "orderRow": "flex items-center justify-between gap-4 border-b border-dashed border-foreground/30 py-4", "batchBreak": "border-t-2 border-foreground py-16 sm:py-24", "tallyFigure": "font-heading text-title font-bold tracking-tight text-primary", "orderInput": "rounded-full border-2 border-foreground/60 bg-card px-4 py-2 focus:border-primary", "lineCodeChip": "rounded-md bg-primary/10 px-1.5 py-0.5 text-sm font-semibold text-primary"},
+      "elements": {
+        "pageHeader": {
+          "variant": "standard",
+          "parts": {"title": "font-heading font-bold tracking-tight text-foreground", "lead": "text-muted-foreground", "eyebrow": "text-primary font-semibold"},
+          "size": "lg"
+        },
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-sm font-semibold text-foreground",
+          "control": "rounded-full border-2 border-foreground/60 bg-card px-4",
+          "hint": "text-muted-foreground"
+        }},
+        "card": {"variant": "overlay", "parts": {
+          "root": "border-2 border-foreground rounded-2xl shadow-[4px_4px_0_0_var(--foreground)]",
+          "title": "font-heading font-bold",
+          "subtitle": "text-muted-foreground",
+          "badge": "bg-primary/10 text-primary"
+        }},
+        "facts": {"variant": "list", "parts": {
+          "item": "border-b border-dashed border-foreground/30 py-3",
+          "label": "text-muted-foreground"
+        }},
+        "status": {"variant": "pill", "parts": {"root": "border border-foreground/40 bg-primary/10 text-primary"}},
+        "emptyState": {"variant": "dashed", "parts": {
+          "root": "border-2 border-dashed border-foreground/40 rounded-2xl",
+          "title": "font-heading font-bold",
+          "text": "text-muted-foreground"
+        }},
+        "dataTable": {"variant": "rows", "parts": {
+          "root": "border-2 border-foreground rounded-2xl bg-card shadow-[4px_4px_0_0_var(--foreground)]",
+          "row": "border-b border-dashed border-foreground/30",
+          "cell": "py-4",
+          "head": "bg-primary/10 text-primary"
+        }},
+        "tabs": {"variant": "segmented", "parts": {
+          "list": "rounded-full border-2 border-foreground bg-card",
+          "tab": "font-semibold data-[state=active]:bg-primary/15 data-[state=active]:text-primary"
+        }},
+        "calendar": {"variant": "grid", "parts": {
+          "day": "border border-dashed border-foreground/30 rounded-lg",
+          "header": "font-heading font-bold text-primary"
+        }},
+        "gallery": {"variant": "mosaic", "parts": {"tile": "border-2 border-foreground rounded-2xl", "caption": "font-semibold"}},
+        "schedule": {"variant": "timeline", "parts": {
+          "event": "bg-primary/15 border border-foreground rounded-full",
+          "laneHead": "font-heading font-bold"
+        }},
+        "filters": {"variant": "rail", "parts": {
+          "root": "border-r border-dashed border-foreground/30 pr-4",
+          "title": "text-primary font-semibold"
+        }},
+        "chart": {"variant": "split", "parts": {
+          "root": "bg-card border-2 border-foreground rounded-2xl shadow-[4px_4px_0_0_var(--foreground)]",
+          "title": "font-heading font-bold"
+        }},
+        "brand": {"variant": "name", "parts": {"wordmark": "font-heading font-bold tracking-tight text-foreground"}},
+        "navLinks": {"variant": "pill", "parts": {"link": "text-sm font-semibold text-foreground hover:text-primary"}},
+        "accountMenu": {"variant": "text", "face": "circle", "panel": "dropdown", "signedOut": "links"},
+        "mobileNav": {"parts": {"link": "font-semibold text-foreground"}},
+        "board": {"variant": "columns", "parts": {
+          "column": "bg-primary/5 border-2 border-foreground rounded-2xl",
+          "card": "bg-card border-2 border-foreground rounded-xl shadow-[3px_3px_0_0_var(--foreground)]",
+          "columnTitle": "font-heading font-bold"
+        }},
+        "gantt": {"variant": "table", "parts": {
+          "bar": "bg-primary rounded-full",
+          "row": "border-b border-dashed border-foreground/30"
+        }},
+        "attachments": {"variant": "grid", "parts": {
+          "tile": "border-2 border-foreground rounded-xl",
+          "title": "font-heading font-bold"
+        }},
+        "notificationCenter": {"variant": "cards", "parts": {
+          "item": "bg-card border-2 border-foreground rounded-2xl",
+          "itemTitle": "font-heading font-bold"
+        }},
+        "headerBar": {"parts": {"root": "border-b-2 border-foreground"}},
+        "sideBar": {"parts": {"root": "border-r-2 border-foreground"}},
+        "tabBar": {"variant": "side", "parts": {"tab": "font-semibold text-foreground", "label": "text-sm"}}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-6 sm:px-10 py-12", "narrow": "max-w-xl mx-auto px-6 py-12"},
+      "density": "spacious",
+      "emphasis": "tint",
+      "house": {"tabMore": "scroll", "brandMark": "bare", "formActions": "end", "back": "chip", "smallPrint": "split"}
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"BAKER": "bake-list", "CUSTOMER": "bread-menu"}, "registerPage": "sign-up"},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "public-menu", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "mx-auto max-w-6xl px-6 sm:px-10 pt-8 pb-3 flex flex-col items-center gap-4 border-b-2 border-foreground", "children": [
+              {"el": "div", "class": "flex w-full items-center justify-between md:hidden", "children": [
+                {"el": "mobileNav", "label": "Menu", "side": "left"},
+                {"el": "accountMenu", "variant": "text", "label": "My table", "panel": "dropdown", "signedOut": "links"}
+              ]},
+              {"el": "brand", "variant": "name", "class": "text-title"},
+              {"el": "div", "class": "hidden md:flex w-full items-center justify-center gap-6 relative", "children": [
+                {"el": "navLinks", "variant": "pill", "label": "Main", "links": [
+                  {"label": "The bread", "to": "public-menu", "exact": true},
+                  {"label": "Collection and hours", "to": "public-menu", "exact": true}
+                ]},
+                {"el": "div", "class": "absolute right-0 flex items-center gap-4", "children": [
+                  {"el": "accountMenu", "variant": "text", "label": "My table", "panel": "dropdown", "signedOut": "links"},
+                  {"el": "themeToggle", "variant": "icon"}
+                ]}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "bg-foreground text-background mt-20", "children": [
+            {"el": "div", "class": "mx-auto max-w-6xl px-6 sm:px-10 py-16 sm:py-24 grid gap-12 md:grid-cols-2", "children": [
+              {"el": "div", "class": "flex flex-col gap-4", "children": [
+                {"el": "brand", "variant": "name", "tagline": true},
+                {"el": "p", "class": "text-lede opacity-80 max-w-md", "text": "A neighbourhood bakery. Order tonight, collect it warm: orders for the next morning close at 19:00."}
+              ]},
+              {"el": "div", "class": "flex flex-col gap-6", "children": [
+                {"el": "footerLinks", "variant": "list", "columns": [
+                  {"title": "Morning Loaf", "lines": [
+                    {"label": "The bread and hours", "to": "public-menu"},
+                    {"label": "Sign in", "to": "sign-in", "when": "signedOut"},
+                    {"label": "Join", "to": "sign-up", "when": "signedOut"},
+                    {"label": "Your bread menu", "to": "bread-menu", "roles": "CUSTOMER"},
+                    {"label": "Bake list", "to": "bake-list", "roles": "BAKER"}
+                  ]}
+                ]},
+                {"el": "themeToggle", "variant": "text"}
+              ]}
+            ]},
+            {"el": "div", "class": "mx-auto max-w-6xl px-6 sm:px-10 pb-8 border-t border-background/30 pt-6", "children": [{"el": "smallPrint", "variant": "inline", "note": "Pay on collection."}]}
+          ]}
+        ]
+      }},
+      "bakery": {"layout": "console", "access": "BAKER", "basePath": "/bakery", "home": "bake-list", "menu": "bakery", "chrome": {
+        "frame": "column",
+        "class": "bg-background",
+        "main": "max-w-3xl mx-auto px-6 py-10",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-3xl mx-auto px-6 pt-4 pb-6 flex flex-col gap-4", "children": [
+              {"el": "div", "class": "flex items-center justify-end gap-3", "children": [
+                {"el": "accountMenu", "variant": "text", "panel": "dropdown", "label": "Oven-side"}
+              ]},
+              {"el": "div", "class": "flex justify-center", "children": [{"el": "brand", "variant": "stacked", "tagline": true, "label": "Bakery"}]},
+              {"el": "navLinks", "menu": "bakery", "variant": "pill", "phone": "scroll", "label": "Bakery sections", "overflow": "none", "class": "justify-center"}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-3xl mx-auto px-6 py-6 border-t border-dashed border-foreground/30", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Bake list closes at 19:00 for next morning."}
+          ]}
+        ]
+      }},
+      "shelf": {"layout": "account", "access": "CUSTOMER", "basePath": "/my", "home": "bread-menu", "menu": "shelf", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "tabBar", "variant": "side", "menu": "shelf", "label": "Your table", "max": 6},
+          {"el": "div", "class": "flex justify-end px-6 pt-3", "children": [
+            {"el": "accountMenu", "variant": "text", "label": "Your shelf", "panel": "dropdown", "signedOut": "links"}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-dashed border-foreground/30 px-6 py-4", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Pay on collection. Orders for tomorrow close at 19:00."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in"}, {"label": "Join", "page": "sign-up"}],
+      "byRole": {
+        "BAKER": [
+          {"label": "Your notices", "page": "baker-notifications", "icon": "BellRing"},
+          {"label": "Oven-side settings", "page": "baker-settings", "icon": "Settings2"}
+        ],
+        "CUSTOMER": [
+          {"label": "Your details", "page": "my-details", "icon": "Wheat"},
+          {"label": "Account settings", "page": "my-settings", "icon": "KeyRound"}
+        ]
+      }
+    }},
+    "footer": {"note": "Bread baked every morning, collected from the bakery", "about": "Morning Loaf: pre-order your bread, collect it fresh.", "columns": [
+      {"title": "Visit", "links": [{"label": "Menu and hours", "page": "public-menu"}]}
+    ]},
+    "menus": {
+      "bakery": [
+        {"label": "Baking", "items": [
+          {"label": "Bake list", "page": "bake-list", "icon": "CookingPot"},
+          {"label": "Orders", "page": "baker-orders", "icon": "ShoppingBasket", "badge": {"entity": "Order", "states": ["PLACED"]}},
+          {"label": "Order lines", "page": "baker-order-lines", "icon": "ListChecks"},
+          {"label": "Bread list", "page": "baker-bread", "icon": "Croissant"},
+          {"label": "Customers", "page": "baker-customers", "icon": "Users"},
+          {"label": "People", "page": "baker-people", "icon": "ShieldCheck"}
+        ]}
+      ],
+      "shelf": [
+        {"label": "Your table", "items": [
+          {"label": "Bread menu", "page": "bread-menu", "icon": "Croissant"},
+          {"label": "Order bread", "page": "place-order", "icon": "ShoppingBasket"},
+          {"label": "My orders", "page": "my-orders", "icon": "ClipboardList", "badge": {"entity": "Order", "states": ["READY"]}},
+          {"label": "Notifications", "page": "my-notifications", "icon": "Bell", "badge": "unread"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"CustomerProfile": {"name": "Customer", "plural": "Customers", "icon": "Users"}, "Product": {"name": "Bread", "plural": "Bread", "icon": "Croissant"}, "Order": {"name": "Order", "plural": "Orders", "icon": "ShoppingBasket"}, "OrderLine": {"name": "Order line", "plural": "Order lines", "icon": "ListChecks"}},
+      "states": {"orderFlow": {
+        "PLACED": {"text": "Placed", "tone": "info", "customerText": "Order placed", "icon": "ClipboardCheck"},
+        "READY": {"text": "Ready", "tone": "success", "customerText": "Ready to collect", "icon": "PackageCheck"},
+        "COLLECTED": {"text": "Collected", "tone": "muted", "customerText": "Collected", "icon": "HandHeart"},
+        "CANCELLED": {"text": "Cancelled", "tone": "danger", "customerText": "Cancelled", "icon": "Ban"}
+      }},
+      "fields": {"Order.collectionDate": "Collection day", "Product.available": "On the menu", "Order.reference": "Order number"},
+      "formats": {"Product.photo": {"image": {"size": "sm", "shape": "square"}}}
+    },
+    "pages": [
+      {"id": "public-menu", "surface": "entry", "path": "/", "title": "Menu and hours", "layout": "full", "view": [
+        {"el": "section", "class": "max-w-6xl mx-auto px-6 sm:px-10 pt-12 pb-16 grid gap-10 md:grid-cols-5 items-end", "children": [
+          {"el": "div", "class": "md:col-span-3 space-y-6", "children": [
+            {"el": "use", "view": "scoredLoaf"},
+            {"el": "h1", "class": "@proofHeadline", "text": "Fresh bread, ready for your morning"},
+            {"el": "p", "class": "@ovenLead max-w-xl", "text": "Morning Loaf is a neighbourhood bakery. Choose your loaves tonight, pick a morning, and collect them from the baker. You pay when you pick up."},
+            {"el": "div", "class": "flex flex-wrap items-center gap-4", "children": [
+              {"el": "a", "to": "sign-up", "class": "@collectButton bg-primary text-primary-foreground", "text": "Join and pre-order"},
+              {"el": "a", "to": "sign-in", "class": "text-sm underline underline-offset-4 text-foreground", "text": "Already ordering? Sign in"}
+            ]}
+          ]},
+          {"el": "div", "class": "md:col-span-2 @loafTicket space-y-2", "children": [
+            {"el": "p", "class": "@flourLabel", "text": "Tomorrow's bake"},
+            {"el": "p", "class": "@tallyFigure", "text": "Order by 19:00"},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Orders for tomorrow morning close at seven in the evening. After that, choose a later day."}
+          ]}
+        ]},
+        {"el": "section", "class": "@batchBreak", "children": [
+          {"el": "div", "class": "max-w-6xl mx-auto px-6 sm:px-10", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between gap-4 mb-8", "children": [
+              {"el": "h2", "class": "font-heading text-title font-bold tracking-tight", "text": "On the menu"},
+              {"el": "a", "to": "sign-up", "class": "text-sm underline underline-offset-4", "text": "Join to order"}
+            ]},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "grid gap-8 sm:grid-cols-2 lg:grid-cols-3",
+              "source": {"entity": "Product", "public": true, "filter": {"where": {"available": true}}, "sort": "name:asc", "limit": 24},
+              "as": "p",
+              "empty": [
+                {"el": "emptyState", "icon": "Wheat", "title": "The menu is being baked", "text": "Check back soon, or join to hear when bread is on."}
+              ],
+              "children": [
+                {"el": "article", "class": "@loafTicket space-y-4", "children": [
+                  {"el": "gallery", "cover": "$p.photo.url", "alt": "{$p.name}"},
+                  {"el": "div", "class": "flex items-baseline justify-between gap-4", "children": [
+                    {"el": "h3", "class": "font-heading text-xl font-bold", "text": "{$p.name}"},
+                    {"el": "span", "class": "@tallyFigure text-xl", "text": "{money:$p.price}"}
+                  ]},
+                  {"el": "p", "class": "text-sm text-muted-foreground", "text": "{$p.description}"}
+                ]}
+              ]
+            }
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "lg", "children": [
+          {"el": "div", "class": "max-w-6xl mx-auto px-6 sm:px-10 grid gap-8 md:grid-cols-2", "children": [
+            {"el": "div", "class": "space-y-3", "children": [
+              {"el": "p", "class": "@flourLabel", "text": "Collection"},
+              {"el": "h2", "class": "font-heading text-title font-bold tracking-tight", "text": "Collection and the 19:00 cut-off"},
+              {"el": "p", "class": "@ovenLead", "text": "Pick up from the bakery on the morning you chose. Pay at handover."}
+            ]},
+            {"el": "div", "children": [
+              {"el": "div", "class": "@orderRow", "children": [
+                {"el": "strong", "text": "Collect"},
+                {"el": "span", "text": "On your chosen morning, at the bakery"}
+              ]},
+              {"el": "div", "class": "@orderRow", "children": [
+                {"el": "strong", "text": "Pay"},
+                {"el": "span", "text": "On collection, when the baker hands over"}
+              ]},
+              {"el": "div", "class": "@orderRow", "children": [
+                {"el": "strong", "text": "Cut-off"},
+                {"el": "span", "text": "19:00 for next-morning orders"}
+              ]},
+              {"el": "div", "class": "@orderRow", "children": [
+                {"el": "strong", "text": "After 19:00"},
+                {"el": "span", "text": "Choose a later day"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "ctaBand", "variant": "split", "heading": "Pre-order your bread", "body": "Join in a minute, choose your loaves, and it will be waiting for you.", "cta": {"label": "Join Morning Loaf", "to": "sign-up"}},
+        {"el": "p", "class": "text-center text-sm pb-12 -mt-6", "children": [
+          "Back again? ",
+          {"el": "a", "to": "sign-in", "class": "underline underline-offset-4", "text": "Sign in"}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen flex items-center justify-center px-6 py-12", "children": [
+          {"el": "div", "class": "w-full max-w-sm space-y-6", "children": [
+            {"el": "div", "class": "flex items-center gap-3", "children": [{"el": "use", "view": "scoredLoaf"}, {"el": "brand", "variant": "name"}]},
+            {"el": "h1", "class": "font-heading text-title font-bold tracking-tight", "text": "Sign in to Morning Loaf"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Order tonight. Collect it warm."},
+            {"el": "form", "action": {"auth": "signIn"}, "children": [
+              {"el": "field", "name": "email", "label": "Email"},
+              {"el": "field", "name": "password", "label": "Password"},
+              {"el": "error"},
+              {"el": "button", "action": "submit", "class": "@collectButton bg-primary text-primary-foreground", "text": "Sign in", "pendingText": "Signing in…"}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+              "New to Morning Loaf? ",
+              {"el": "a", "to": "sign-up", "class": "underline underline-offset-4 text-foreground", "text": "Join to start pre-ordering bread"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-up", "surface": "entry", "path": "/join", "title": "Join Morning Loaf", "layout": "auth", "view": [
+        {"el": "main", "class": "mx-auto flex min-h-screen max-w-md flex-col justify-center gap-8 px-6 py-12", "children": [
+          {"el": "div", "class": "flex flex-col items-start gap-4", "children": [
+            {"el": "use", "view": "scoredLoaf"},
+            {"el": "h1", "class": "@proofHeadline", "text": "Join Morning Loaf"},
+            {"el": "p", "class": "@ovenLead", "text": "Make an account, choose your bread tonight and collect it warm in the morning. You pay at the counter."}
+          ]},
+          {"el": "form", "action": {"auth": "register"}, "onDone": {
+            "to": "public-menu",
+            "toast": "Check your email for the link that opens your account."
+          }},
+          {"el": "p", "class": "border-t border-dashed border-foreground/30 pt-6 text-sm text-muted-foreground", "children": [
+            "Already have an account? ",
+            {"el": "a", "to": "sign-in", "class": "font-semibold text-primary underline underline-offset-4", "text": "Sign in to your shelf"}
+          ]}
+        ]}
+      ]},
+      {"id": "bake-list", "surface": "bakery", "path": "/bakery", "title": "Bake list", "roles": "BAKER", "layout": "wide", "query": {"day": "date"}, "view": [
+        {"el": "pageHeader", "eyebrow": "Tonight's tally", "title": "What to bake", "lead": "Pick a collection morning and see what is waiting on the oven."},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-[1fr_20rem] items-start", "children": [
+          {"el": "div", "class": "@bakeSheet space-y-6", "children": [
+            {"el": "p", "class": "@flourLabel", "text": "Orders to bake for the chosen morning"},
+            {"el": "p", "class": "font-heading text-display font-bold text-primary", "children": [
+              {"el": "stat", "source": {
+                "entity": "Order",
+                "filter": {"state": ["PLACED"]},
+                "range": {"days": 1, "from": "$query.day"}
+              }}
+            ]},
+            {"el": "p", "class": "@ovenLead", "text": "Collection {date:$query.day}", "when": {"$query.day": {"isNull": false}}},
+            {"el": "p", "class": "@ovenLead", "text": "No morning picked yet: choose one on the right.", "when": {"$query.day": {"isNull": true}}},
+            {"el": "chart", "type": "bars", "source": {"entity": "OrderLine", "limit": 100}, "group": "product", "field": "quantity", "title": "Loaves on order, by bread"},
+            {"el": "a", "to": "baker-order-lines", "class": "@crustChip inline-block", "text": "See every order line"}
+          ]},
+          {"el": "form", "action": {"query": "bake-list"}, "class": "@loafTicket space-y-4", "children": [
+            {"el": "p", "class": "@flourLabel", "text": "Collection morning"},
+            {"el": "calendar", "mode": "picker", "name": "day", "months": 1},
+            {"el": "button", "action": "submit", "class": "@collectButton bg-primary text-primary-foreground", "text": "Show this morning"}
+          ]}
+        ]},
+        {"el": "figures", "variant": "inline", "class": "mt-10", "items": [
+          {"label": "Placed", "entity": "Order", "state": ["PLACED"], "to": "baker-orders"},
+          {"label": "Ready on the shelf", "entity": "Order", "state": ["READY"], "to": "baker-orders"},
+          {"label": "Handed over, 30 days", "entity": "Order", "state": ["COLLECTED"], "period": "30d", "compare": true}
+        ]},
+        {"el": "section", "class": "@batchBreak space-y-6", "children": [
+          {"el": "h2", "class": "font-heading text-title font-bold", "text": "Waiting to be marked ready"},
+          {
+            "el": "board",
+            "variant": "columns",
+            "source": {"entity": "Order", "filter": {"state": ["PLACED", "READY"]}, "range": {"days": 1, "from": "$query.day"}},
+            "as": "o",
+            "columns": ["PLACED", "READY"],
+            "title": "{$o.reference}",
+            "subtitle": "{$o.customer}",
+            "meta": "{date:$o.collectionDate} · {money:$o.total}",
+            "to": {"page": "baker-order", "params": {"id": "$o.id"}},
+            "live": 20
+          },
+          {"el": "a", "to": "baker-orders", "class": "@crustChip inline-block", "text": "All orders"}
+        ]}
+      ]},
+      {"id": "baker-orders", "surface": "bakery", "path": "/bakery/orders", "title": "Orders", "roles": "BAKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everything ordered for collection, ready to prepare and hand over"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Order",
+          "search": true,
+          "sort": "collectionDate:desc",
+          "rowLink": {"page": "baker-order"},
+          "empty": "No orders yet. They appear here as soon as a customer places one.",
+          "tabs": [
+            {"label": "All"},
+            {"label": "Placed", "state": ["PLACED"]},
+            {"label": "Ready", "state": ["READY"]},
+            {"label": "Collected", "state": ["COLLECTED"]},
+            {"label": "Cancelled", "state": ["CANCELLED"]}
+          ]
+        }}
+      ]},
+      {"id": "baker-order", "surface": "bakery", "path": "/bakery/orders/[id]", "title": "Order", "roles": "BAKER", "layout": "wide", "load": {"r": {"entity": "Order", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "baker-orders", "label": "Orders"}, "title": "{$page.r.reference}", "lead": "Prepare it, mark it ready, hand it over", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "orderFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "orderFlow", "title": "History"}},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "lines",
+                "columns": ["product", "quantity", "unitPrice"],
+                "title": "Lines"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "baker-bread", "surface": "bakery", "path": "/bakery/bread", "title": "Bread list", "roles": "BAKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What you bake and what it costs", "actions": [{"label": "New product", "to": "bread-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Product",
+          "search": true,
+          "empty": "No bread yet. Add your first loaf."
+        }}
+      ]},
+      {"id": "bread-new", "surface": "bakery", "path": "/bakery/bread/new", "title": "Add bread", "roles": "BAKER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "back": {"to": "baker-bread", "label": "Bread list"}, "lead": "Add a loaf to the menu"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Product",
+          "mode": "create",
+          "fields": ["name", "description", "price", "available", "photo"],
+          "layout": "single",
+          "onSuccess": {"page": "baker-bread"}
+        }}
+      ]},
+      {"id": "bread-edit", "surface": "bakery", "path": "/bakery/bread/[id]/edit", "title": "Edit bread", "roles": "BAKER", "layout": "narrow", "load": {"r": {"entity": "Product", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "baker-bread", "label": "Bread list"}, "lead": "Update this loaf"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Product",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["name", "description", "price", "available", "photo"],
+          "layout": "single",
+          "onSuccess": {"page": "baker-bread"}
+        }}
+      ]},
+      {"id": "baker-customers", "surface": "bakery", "path": "/bakery/customers", "title": "Customers", "roles": "BAKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Your regulars and newcomers"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "CustomerProfile",
+          "search": true,
+          "rowLink": {"page": "baker-customer"},
+          "empty": "No customers yet. They appear when people join."
+        }}
+      ]},
+      {"id": "baker-customer", "surface": "bakery", "path": "/bakery/customers/[id]", "title": "Customer", "roles": "BAKER", "layout": "wide", "load": {"r": {"entity": "CustomerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "baker-customers", "label": "Customers"}, "title": "{$page.r.displayName}", "lead": "Who they are and what they have ordered"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "orders",
+            "columns": ["reference", "collectionDate"],
+            "title": "Orders"
+          }}
+        ]}
+      ]},
+      {"id": "baker-order-lines", "surface": "bakery", "path": "/bakery/order-lines", "title": "Order lines", "roles": "BAKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Each loaf on each order"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "OrderLine",
+          "search": true,
+          "rowLink": {"page": "baker-order-line"},
+          "empty": "No order lines yet."
+        }}
+      ]},
+      {"id": "baker-order-line", "surface": "bakery", "path": "/bakery/order-lines/[id]", "title": "Order line", "roles": "BAKER", "layout": "wide", "load": {"r": {"entity": "OrderLine", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "baker-order-lines", "label": "Order lines"}, "title": "{$page.r.reference}", "lead": "One bread on one order"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "baker-notifications", "surface": "bakery", "path": "/bakery/notifications", "title": "Notifications", "roles": "BAKER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "baker-settings", "surface": "bakery", "path": "/bakery/settings", "title": "Your settings", "roles": "BAKER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Oven-side settings", "title": "Your settings", "lead": "Your sign-in, your devices, and the way out."},
+        {"el": "use", "view": "scoredLoaf"},
+        {"el": "h2", "class": "@flourLabel mt-10", "text": "Your account"},
+        {"el": "accountSettings", "sections": ["profile", "security"], "class": "mt-4"},
+        {"el": "h2", "class": "@flourLabel mt-12", "text": "Signed-in devices"},
+        {"el": "p", "class": "text-sm text-muted-foreground mt-2", "text": "Sign out any device you don't recognise."},
+        {"el": "sessions", "class": "mt-4"},
+        {"el": "h2", "class": "@flourLabel mt-12", "text": "Close your account"},
+        {"el": "div", "class": "@loafTicket mt-4", "children": [
+          {"el": "p", "class": "text-sm", "text": "Closing your account signs you out everywhere and you won't be able to sign in again. Orders already placed stay with the bakery."},
+          {"el": "div", "class": "mt-4", "children": [{"el": "accountSettings", "sections": ["data"]}]}
+        ]}
+      ]},
+      {"id": "baker-people", "surface": "bakery", "path": "/bakery/people", "title": "People", "roles": "BAKER", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Who can sign in", "title": "People", "lead": "Every account, baker accounts included.", "actions": [
+          {"label": "Customers", "to": "baker-customers", "icon": "Users"},
+          {"label": "Your settings", "to": "baker-settings", "icon": "Settings2", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "mt-8", "children": [{"el": "userAdmin"}]}
+      ]},
+      {"id": "bread-menu", "surface": "shelf", "path": "/my", "title": "Bread menu", "layout": "wide", "view": [
+        {"el": "use", "view": "scoredLoaf"},
+        {"el": "pageHeader", "title": "What's on your table", "lead": "Order before 19:00 for tomorrow morning. Pay when you collect."},
+        {"el": "figures", "variant": "lead", "items": [
+          {"label": "Ready to collect", "entity": "Order", "state": ["READY"], "to": "my-orders"},
+          {"label": "Placed, being baked", "entity": "Order", "state": ["PLACED"], "to": "my-orders"},
+          {"label": "Collected so far", "entity": "Order", "state": ["COLLECTED"]}
+        ]},
+        {"el": "chart", "type": "donut", "source": {"entity": "Order", "limit": 100}, "group": "state", "title": "Your orders by state"},
+        {"el": "section", "class": "@batchBreak", "children": [
+          {"el": "div", "class": "flex items-center justify-between gap-4 pb-6", "children": [
+            {"el": "h2", "class": "font-heading text-title font-bold", "text": "Bread on offer"},
+            {"el": "a", "to": "place-order", "class": "@collectButton bg-primary text-primary-foreground", "text": "Start an order"}
+          ]},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "grid gap-6 sm:grid-cols-2 lg:grid-cols-3",
+            "source": {"entity": "Product", "filter": {"where": {"available": true}}, "sort": "name:asc", "limit": 100},
+            "as": "p",
+            "empty": [
+              {"el": "emptyState", "icon": "Croissant", "title": "The oven is cooling", "text": "No bread is on the menu right now. Look again tomorrow."}
+            ],
+            "children": [
+              {"el": "card", "image": "$p.photo.url", "title": "{$p.name}", "subtitle": "{$p.description}", "price": "$p.price", "to": "place-order", "ratio": "landscape"}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "place-order", "surface": "shelf", "path": "/my/orders/new", "title": "Order bread", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Order bread", "lead": "Pick a collection morning. Tomorrow closes at 19:00."},
+        {"el": "section", "class": "pb-8", "children": [
+          {"el": "h2", "class": "@flourLabel", "text": "Bread you can order"},
+          {"el": "each", "tag": "div", "source": {"entity": "Product", "filter": {"where": {"available": true}}, "sort": "name:asc", "limit": 100}, "as": "p", "empty": [{"el": "p", "class": "text-muted-foreground", "text": "Nothing is on the menu today."}], "children": [
+            {"el": "div", "class": "@orderRow", "children": [
+              {"el": "strong", "text": "{$p.name}"},
+              {"el": "span", "class": "@tallyFigure", "text": "{money:$p.price}"}
+            ]}
+          ]}
+        ]},
+        {"el": "form", "create": "Order", "fields": ["collectionDate", "note"], "onDone": {"to": "my-orders", "toast": "Order placed. The baker will have it ready."}},
+        {"el": "p", "class": "text-sm text-muted-foreground pt-4", "text": "The baker will have it ready and you pay on collection."},
+        {"el": "a", "to": "bread-menu", "class": "text-sm underline", "text": "Back to the bread menu"}
+      ]},
+      {"id": "my-orders", "surface": "shelf", "path": "/my/orders", "title": "My orders", "roles": "CUSTOMER", "layout": "wide", "view": [
+        {"el": "use", "view": "scoredLoaf"},
+        {"el": "pageHeader", "eyebrow": "Your table", "lead": "Every pre-order you have placed, soonest collection first.", "actions": [{"label": "Order bread", "to": "place-order", "icon": "ShoppingBasket"}]},
+        {"el": "tabs", "param": "tab", "variant": "segmented", "tabs": [
+          {"id": "upcoming", "label": "Upcoming", "count": {"entity": "Order", "filter": {"state": ["PLACED", "READY"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Order", "filter": {"state": ["PLACED", "READY"]}, "sort": "collectionDate:asc", "limit": 50},
+              "as": "o",
+              "children": [
+                {"el": "div", "class": "@orderRow", "children": [
+                  {"el": "a", "class": "flex flex-col gap-1", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "children": [
+                    {"el": "strong", "class": "font-heading text-title", "text": "{$o.reference}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "Collect {date:$o.collectionDate} · {money:$o.total}"}
+                  ]},
+                  {"el": "status", "value": "$o.state", "audience": "customer"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Croissant", "title": "No orders waiting", "text": "Nothing is placed for collection. Pick your bread from the menu, or go straight to an order.", "action": {"label": "Order bread", "to": "place-order"}},
+                {"el": "a", "class": "text-sm underline", "to": "bread-menu", "text": "Look at the bread menu first"}
+              ]
+            }
+          ]},
+          {"id": "collected", "label": "Collected", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Order", "filter": {"state": ["COLLECTED"]}, "sort": "collectionDate:desc", "limit": 50},
+              "as": "o",
+              "children": [
+                {"el": "div", "class": "@orderRow", "children": [
+                  {"el": "a", "class": "flex flex-col gap-1", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "children": [
+                    {"el": "strong", "class": "font-heading text-title", "text": "{$o.reference}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "Collected for {date:$o.collectionDate} · {money:$o.total}"}
+                  ]},
+                  {"el": "status", "value": "$o.state", "audience": "customer"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "HandHeart", "title": "Nothing collected yet", "text": "Once you pick up a pre-order it will be kept here.", "action": {"label": "Order bread", "to": "place-order"}}
+              ]
+            }
+          ]},
+          {"id": "cancelled", "label": "Cancelled", "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Order", "filter": {"state": ["CANCELLED"]}, "sort": "collectionDate:desc", "limit": 50},
+              "as": "o",
+              "children": [
+                {"el": "div", "class": "@orderRow", "children": [
+                  {"el": "a", "class": "flex flex-col gap-1", "to": {"page": "my-order", "params": {"id": "$o.id"}}, "children": [
+                    {"el": "strong", "class": "font-heading text-title", "text": "{$o.reference}"},
+                    {"el": "span", "class": "text-sm text-muted-foreground", "text": "Was for {date:$o.collectionDate}"}
+                  ]},
+                  {"el": "status", "value": "$o.state", "audience": "customer"}
+                ]}
+              ],
+              "empty": [
+                {"el": "emptyState", "icon": "Ban", "title": "No cancelled orders", "text": "Orders you cancel before the cut-off will show here."}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "my-order", "surface": "shelf", "path": "/my/orders/[id]", "title": "Order {$page.o.reference}", "roles": "CUSTOMER", "layout": "wide", "load": {"o": {"entity": "Order", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "use", "view": "scoredLoaf"},
+        {"el": "pageHeader", "back": {"to": "my-orders", "label": "All orders"}, "eyebrow": "Your order", "title": "{$page.o.reference}", "lead": "Collect on {date:$page.o.collectionDate}. You pay at the bakery."},
+        {"el": "div", "class": "@loafTicket space-y-4", "children": [
+          {"el": "div", "class": "flex flex-wrap items-center justify-between gap-4", "children": [
+            {"el": "status", "value": "$page.o.state", "audience": "customer", "size": "lg"},
+            {"el": "p", "class": "@tallyFigure", "text": "{money:$page.o.total}"}
+          ]},
+          {"el": "facts", "record": "$page.o", "fields": ["collectionDate", "note", "readyAt", "paidAt", "cancelledAt"]},
+          {"el": "button", "action": {"transition": "orderFlow.cancel", "record": "$page.o"}, "class": "@collectButton", "text": "Cancel this order", "pendingText": "Cancelling…", "onDone": {"to": "my-orders", "toast": "Order cancelled."}},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "You can cancel while the order is still placed, before the 19:00 cut-off."}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "p", "class": "@flourLabel", "text": "Bread in this order"},
+          {
+            "el": "each",
+            "source": {"entity": "OrderLine", "filter": {"where": {"order": "$page.o"}}, "limit": 50},
+            "as": "l",
+            "children": [
+              {"el": "a", "class": "@orderRow", "to": {"page": "my-order-line", "params": {"id": "$l.id"}}, "children": [
+                {"el": "span", "class": "font-heading text-lg", "text": "{$l.product} × {$l.quantity}"},
+                {"el": "span", "class": "text-muted-foreground", "text": "{money:$l.unitPrice} each · {money:$l.amount}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "emptyState", "icon": "Croissant", "title": "No bread on this order", "text": "Start a new pre-order from the bread menu.", "action": {"label": "Order bread", "to": "place-order"}}
+            ]
+          },
+          {"el": "p", "class": "mt-4 text-right font-heading text-xl", "text": "Total {money:$page.o.total}"}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "activityLog", "record": "$page.o", "title": "Order progress", "comments": false}
+        ]},
+        {"el": "div", "class": "mt-12 flex flex-wrap gap-3", "children": [
+          {"el": "a", "to": "my-orders", "class": "@collectButton", "text": "All orders"},
+          {"el": "a", "to": "place-order", "class": "@collectButton bg-primary text-primary-foreground", "text": "Order more bread"}
+        ]}
+      ]},
+      {
+        "id": "my-order-line",
+        "surface": "shelf",
+        "path": "/my/order-lines/[id]",
+        "title": "Order line",
+        "roles": "CUSTOMER",
+        "layout": "narrow",
+        "load": {"line": {"entity": "OrderLine", "by": {"id": "$params.id"}}, "ord": {"entity": "Order", "by": {"id": "$page.line.order"}}},
+        "view": [
+          {"el": "use", "view": "scoredLoaf"},
+          {
+            "el": "pageHeader",
+            "back": {"to": {"page": "my-order", "params": {"id": "$page.ord.id"}}, "label": "Back to your order"},
+            "eyebrow": "{$page.line.reference}",
+            "title": "{$page.line.product.name}",
+            "lead": "{$page.line.quantity} ordered, paid for on collection."
+          },
+          {"el": "section", "class": "@loafTicket mt-8", "children": [
+            {"el": "h2", "class": "@flourLabel", "text": "Your bread"},
+            {"el": "facts", "record": "$page.line", "fields": ["product", "quantity", "unitPrice", "amount"]}
+          ]},
+          {"el": "section", "class": "@loafTicket mt-8", "children": [
+            {"el": "h2", "class": "@flourLabel", "text": "In this order"},
+            {"el": "facts", "record": "$page.ord", "fields": ["reference", "collectionDate", "total"]},
+            {"el": "div", "class": "mt-6", "children": [
+              {"el": "a", "to": {"page": "my-order", "params": {"id": "$page.ord.id"}}, "class": "@collectButton inline-block", "text": "Open the order"}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "my-details", "surface": "shelf", "path": "/my/details", "title": "Your details", "roles": "CUSTOMER", "layout": "narrow", "load": {"me": {"principal": "CustomerProfile"}}, "view": [
+        {"el": "use", "view": "scoredLoaf"},
+        {"el": "pageHeader", "eyebrow": "Your table", "lead": "The name and contact details the baker sees on your orders."},
+        {"el": "form", "edit": "$page.me", "fields": ["displayName", "email", "phone"], "submit": "Save details", "onDone": {"to": "my-details", "toast": "Your details are saved."}},
+        {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+          "Saving updates the details on your orders. Looking for your password or two-step sign-in? ",
+          {"el": "a", "class": "underline", "to": "my-settings", "text": "Open account settings"}
+        ]}
+      ]},
+      {"id": "my-notifications", "surface": "shelf", "path": "/my/notifications", "title": "Notifications", "roles": "CUSTOMER", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "my-settings", "surface": "shelf", "path": "/my/settings", "title": "Account settings", "roles": "CUSTOMER", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Your shelf", "title": "Account settings", "lead": "Password, sign-in email and the devices that can open your orders."},
+        {"el": "section", "class": "space-y-12", "children": [
+          {"el": "section", "class": "space-y-4", "children": [
+            {"el": "h2", "class": "@flourLabel", "text": "Your sign-in details"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Change your password or sign-in email, and turn two-step sign-in on or off."},
+            {"el": "accountSettings", "sections": ["profile", "security"], "variant": "stacked"},
+            {"el": "a", "to": "my-details", "class": "@crustChip inline-block", "text": "Change your name and phone"}
+          ]},
+          {"el": "section", "class": "@batchBreak space-y-4 !py-8", "children": [
+            {"el": "h2", "class": "@flourLabel", "text": "Where you're signed in"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Sign out any device you don't recognise."},
+            {"el": "sessions", "variant": "list"}
+          ]},
+          {"el": "section", "class": "@batchBreak space-y-4 !py-8", "children": [
+            {"el": "h2", "class": "@flourLabel", "text": "Close your account"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Closing asks you to confirm first. You can also download your data here."},
+            {"el": "accountSettings", "sections": ["data"], "variant": "stacked"}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "scoredLoaf": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "ellipse", "cx": 48, "cy": 52, "rx": 34, "ry": 22, "fill": "none", "stroke": "foreground", "strokeWidth": 3, "round": true},
+          {"kind": "path", "d": "M32 44 Q38 52 34 62", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "path", "d": "M48 40 Q54 52 48 66", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "path", "d": "M64 44 Q70 52 66 62", "fill": "none", "stroke": "primary", "strokeWidth": 3, "round": true}
+        ]}
+      ],
+      "tallyStamp": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "rect", "x": 14, "y": 22, "width": 68, "height": 52, "rx": 10, "fill": "none", "stroke": "foreground", "strokeWidth": 2, "strokeDasharray": "4 4"},
+          {"kind": "line", "x1": 32, "y1": 36, "x2": 32, "y2": 60, "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 44, "y1": 36, "x2": 44, "y2": 60, "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 56, "y1": 36, "x2": 56, "y2": 60, "stroke": "primary", "strokeWidth": 3, "round": true},
+          {"kind": "line", "x1": 24, "y1": 56, "x2": 66, "y2": 40, "stroke": "primary", "strokeWidth": 3, "round": true}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "mx-auto max-w-xl px-6 py-24 text-center flex flex-col items-center gap-6", "children": [
+        {"el": "use", "view": "scoredLoaf"},
+        {"el": "h1", "class": "@proofHeadline", "text": "This loaf isn't on the shelf"},
+        {"el": "p", "class": "@ovenLead", "text": "The page you wanted has sold out or never been baked. The bread menu is a good place to start."},
+        {"el": "a", "to": "public-menu", "class": "@collectButton", "text": "Back to the menu"}
+      ]}
+    ]
+  }
+}

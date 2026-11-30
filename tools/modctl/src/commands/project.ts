@@ -18,6 +18,7 @@ import { APPS, REPO, installedModules, resolveManifest } from '../manifests';
 import { deleteFiles } from '../copy';
 import { revertPins } from '../codemod';
 import { runInstall } from './install';
+import { projectDbName } from '../db-name';
 
 export interface ProjectOpts {
   modules: string[];
@@ -166,7 +167,8 @@ export async function createProjectShell(
     console.error(`✗ ${root} already exists.`);
     return 1;
   }
-  const dbName = `${name.replace(/-/g, '_')}_db`;
+  // `<name>_db`; in a worktree replica `<name>_db_wt_<replica>`, so two checkouts' apps of one name never share a database
+  const dbName = projectDbName(name);
 
   console.log(`project ${name} → gen-projects/${name}\n`);
 

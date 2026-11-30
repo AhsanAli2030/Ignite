@@ -1,0 +1,1602 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Clinic staff sign in with email and password; no sign-up, no public pages.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to ChairSide Ledger",
+            "intent": "Clinic staff enter their email and password to reach their dentist day or front desk today page; there is no sign-up and no public page.",
+            "actions": [],
+            "links": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "clinic-home",
+      "surface": "clinic",
+      "path": "/clinic",
+      "title": "Clinic",
+      "kind": "home",
+      "about": "Launcher of section tiles: Patients, Treatment plans, Appointments, Charges and payments, Reports, with live counts of today's visits, plans awaiting signature and open charges.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-numbers",
+            "title": "Today at the clinic",
+            "intent": "Live counts of today's visits, plans awaiting signature and open charges, so staff see what needs attention first.",
+            "links": [
+              "appointment-list",
+              "treatment-plans",
+              "charges"
+            ],
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "clinic-sections",
+            "title": "Where to go",
+            "intent": "Launcher tiles into each section of the clinic; the person picks one to open.",
+            "links": [
+              "patients",
+              "treatment-plans",
+              "appointments",
+              "charges",
+              "money-report",
+              "acceptance-report"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-day",
+      "surface": "clinic",
+      "path": "/clinic/my-day",
+      "title": "My day",
+      "roles": "DENTIST",
+      "kind": "dashboard",
+      "about": "The dentist's visits today as a schedule (schedule element) with check-in state, plus plans awaiting action (drafts to offer, accepted to start); open a patient or plan from a visit.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-visits",
+            "title": "Today's visits",
+            "intent": "The dentist's visits today laid out on a schedule with each visit's check-in state; open a visit to reach the patient or plan.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "patient.fullName",
+                "reason",
+                "plan.title",
+                "checkedInAt",
+                "completedAt"
+              ],
+              "filter": "today's appointments for the signed-in dentist, by start time"
+            },
+            "actions": [
+              "appointmentFlow.finish"
+            ],
+            "links": [
+              "appointment",
+              "patient-detail",
+              "treatment-plan",
+              "appointment-new"
+            ],
+            "uses": [
+              "schedule"
+            ]
+          },
+          {
+            "id": "plans-to-offer",
+            "title": "Drafts to offer",
+            "intent": "Draft plans waiting for the dentist to offer them to the patient.",
+            "shows": {
+              "entity": "TreatmentPlan",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "title",
+                "total",
+                "depositAmount"
+              ],
+              "filter": "plans in DRAFT, newest first"
+            },
+            "actions": [
+              "treatmentPlanFlow.offer"
+            ],
+            "links": [
+              "treatment-plan",
+              "treatment-plan-new"
+            ]
+          },
+          {
+            "id": "plans-to-start",
+            "title": "Accepted plans to start",
+            "intent": "Plans the patient has accepted that the dentist can start work on.",
+            "shows": {
+              "entity": "TreatmentPlan",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "title",
+                "total",
+                "acceptedAt"
+              ],
+              "filter": "plans in ACCEPTED, oldest acceptance first"
+            },
+            "actions": [
+              "treatmentPlanFlow.start"
+            ],
+            "links": [
+              "treatment-plan"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-today",
+      "surface": "clinic",
+      "path": "/clinic/today",
+      "title": "Today at the desk",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Today's arrivals with check-in, no-show and cancel actions, open charges to collect, and offered plans waiting for a signature.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-arrivals",
+            "title": "Today's arrivals",
+            "intent": "Front desk sees today's visits by start time and checks patients in, marks no-shows or cancels.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "patient.fullName",
+                "dentist",
+                "reason",
+                "durationMinutes"
+              ],
+              "filter": "today's visits that are booked or checked in, by start time"
+            },
+            "actions": [
+              "appointmentFlow.checkIn",
+              "appointmentFlow.noShow",
+              "appointmentFlow.cancel"
+            ],
+            "links": [
+              "appointment",
+              "appointment-new",
+              "appointments"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "charges-to-collect",
+            "title": "Charges to collect",
+            "intent": "Front desk sees open charges and goes to record a payment or settle them.",
+            "shows": {
+              "entity": "Charge",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "description",
+                "amount",
+                "paid",
+                "balance"
+              ],
+              "filter": "open charges, oldest first"
+            },
+            "actions": [
+              "chargeFlow.settle",
+              "recordPayment"
+            ],
+            "links": [
+              "charge",
+              "charges"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "plans-awaiting-signature",
+            "title": "Plans awaiting signature",
+            "intent": "Front desk sees offered plans waiting for the patient's signature and opens one to record acceptance.",
+            "shows": {
+              "entity": "TreatmentPlan",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "title",
+                "total",
+                "depositAmount",
+                "offeredAt"
+              ],
+              "filter": "plans in the offered stage, oldest offer first"
+            },
+            "links": [
+              "treatment-plan",
+              "treatment-plans"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patients",
+      "surface": "clinic",
+      "path": "/clinic/patients",
+      "title": "Patients",
+      "kind": "list",
+      "entity": "Patient",
+      "about": "All patient files: search by name, reference or phone; open one or add a new patient.",
+      "lead": "Every patient file kept by the clinic",
+      "empty": "No patients yet. Add the first patient file to begin."
+    },
+    {
+      "id": "patient-new",
+      "surface": "clinic",
+      "path": "/clinic/patients/new",
+      "title": "New patient",
+      "kind": "form",
+      "entity": "Patient",
+      "about": "Create a patient file with contact details, allergies, medical history and insurer.",
+      "lead": "Start a new patient file"
+    },
+    {
+      "id": "patient-detail",
+      "surface": "clinic",
+      "path": "/clinic/patients/[id]",
+      "title": "Patient file",
+      "kind": "record",
+      "entity": "Patient",
+      "about": "One patient's file: details, allergies and history, clinical notes (dentist adds via Add clinical note), plans, visits and charges, with attached files.",
+      "lead": "Details, notes, plans, visits and charges for one patient",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "patient-summary",
+            "title": "Patient file",
+            "intent": "Read the patient's details, allergies, medical history and insurer at a glance; edit or book a visit.",
+            "shows": {
+              "entity": "Patient",
+              "fields": [
+                "reference",
+                "fullName",
+                "dateOfBirth",
+                "phone",
+                "email",
+                "address",
+                "insurer",
+                "allergies",
+                "medicalHistory"
+              ]
+            },
+            "links": [
+              "patient-edit",
+              "appointment-new",
+              "patients"
+            ]
+          },
+          {
+            "id": "clinical-notes",
+            "title": "Clinical notes",
+            "intent": "Read the patient's notes, newest first; the dentist adds a new note.",
+            "shows": {
+              "entity": "ClinicalNote",
+              "fields": [
+                "writtenAt",
+                "note"
+              ],
+              "filter": "this patient's notes, newest first"
+            },
+            "actions": [
+              "addClinicalNote"
+            ],
+            "links": [
+              "clinical-note",
+              "clinical-notes"
+            ],
+            "uses": [
+              "richText"
+            ]
+          },
+          {
+            "id": "patient-plans",
+            "title": "Treatment plans",
+            "intent": "See this patient's plans and their stage; open one.",
+            "shows": {
+              "entity": "TreatmentPlan",
+              "fields": [
+                "reference",
+                "title",
+                "total",
+                "depositAmount",
+                "offeredAt",
+                "acceptedAt",
+                "completedAt"
+              ],
+              "filter": "this patient's plans, newest first"
+            },
+            "links": [
+              "treatment-plan",
+              "treatment-plan-new"
+            ]
+          },
+          {
+            "id": "patient-visits",
+            "title": "Visits",
+            "intent": "See past and upcoming visits and open one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "dentist",
+                "reason",
+                "checkedInAt",
+                "completedAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "this patient's visits, newest first"
+            },
+            "links": [
+              "appointment",
+              "appointment-new"
+            ]
+          },
+          {
+            "id": "patient-charges",
+            "title": "Charges",
+            "intent": "See what this patient has been charged and what is still owed.",
+            "shows": {
+              "entity": "Charge",
+              "fields": [
+                "reference",
+                "description",
+                "kind",
+                "amount",
+                "paid",
+                "balance",
+                "paidAt",
+                "voidAt"
+              ],
+              "filter": "this patient's charges, open first"
+            },
+            "links": [
+              "charge"
+            ]
+          },
+          {
+            "id": "patient-files",
+            "title": "Files",
+            "intent": "View and add files for the patient, such as x-rays and consent forms.",
+            "uses": [
+              "attachments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-edit",
+      "surface": "clinic",
+      "path": "/clinic/patients/[id]/edit",
+      "title": "Edit patient",
+      "kind": "form",
+      "entity": "Patient",
+      "about": "Edit a patient's contact details, allergies, medical history and insurer.",
+      "lead": "Update this patient's details"
+    },
+    {
+      "id": "clinical-notes",
+      "surface": "clinic",
+      "path": "/clinic/notes",
+      "title": "Clinical notes",
+      "kind": "list",
+      "entity": "ClinicalNote",
+      "about": "Every clinical note with patient and date; open one.",
+      "lead": "Notes written on patient files, newest first",
+      "empty": "No notes yet. Dentists add notes from a patient's file."
+    },
+    {
+      "id": "clinical-note",
+      "surface": "clinic",
+      "path": "/clinic/notes/[id]",
+      "title": "Clinical note",
+      "kind": "record",
+      "entity": "ClinicalNote",
+      "about": "One note in full with its patient and when it was written.",
+      "lead": "A dated note on a patient's file"
+    },
+    {
+      "id": "clinical-note-new",
+      "surface": "clinic",
+      "path": "/clinic/notes/new",
+      "title": "Write a note",
+      "roles": "DENTIST",
+      "kind": "form",
+      "entity": "ClinicalNote",
+      "about": "A dentist picks a patient and writes a rich-text note.",
+      "lead": "Add a note to a patient's file"
+    },
+    {
+      "id": "treatment-plans",
+      "surface": "clinic",
+      "path": "/clinic/plans",
+      "title": "Treatment plans",
+      "kind": "list",
+      "entity": "TreatmentPlan",
+      "about": "All plans filtered by stage, with patient, total and deposit; open one.",
+      "lead": "Every plan by stage, from draft to completed",
+      "empty": "No plans yet. Dentists build plans from an examination."
+    },
+    {
+      "id": "treatment-plan-new",
+      "surface": "clinic",
+      "path": "/clinic/plans/new",
+      "title": "New plan",
+      "roles": "DENTIST",
+      "kind": "form",
+      "entity": "TreatmentPlan",
+      "about": "A dentist picks the patient, titles the plan and may set a deposit; treatments are added on the plan.",
+      "lead": "Start a priced plan for a patient"
+    },
+    {
+      "id": "treatment-plan",
+      "surface": "clinic",
+      "path": "/clinic/plans/[id]",
+      "title": "Treatment plan",
+      "kind": "record",
+      "entity": "TreatmentPlan",
+      "about": "Priced treatments with the computed total, stage moves (offer, record signed acceptance, decline, start, complete, cancel), Ask for a deposit, and the signaturePad where the patient signs on screen with their name; shows linked charges and files.",
+      "lead": "Priced items, signature and next steps for one plan",
+      "custom": true,
+      "components": [
+        "signaturePad"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "plan-summary",
+            "title": "Plan overview",
+            "intent": "See the plan's patient, title, stage, dentist, deposit asked and notes at a glance, and move it through its stages.",
+            "shows": {
+              "entity": "TreatmentPlan",
+              "fields": [
+                "reference",
+                "title",
+                "patient.fullName",
+                "dentist",
+                "total",
+                "depositAmount",
+                "offeredAt",
+                "acceptedAt",
+                "inProgressAt",
+                "completedAt",
+                "declinedAt",
+                "cancelledAt",
+                "stateNote",
+                "notes"
+              ],
+              "filter": "this plan"
+            },
+            "actions": [
+              "treatmentPlanFlow.offer",
+              "treatmentPlanFlow.decline",
+              "treatmentPlanFlow.start",
+              "treatmentPlanFlow.complete",
+              "treatmentPlanFlow.cancel",
+              "requestDeposit"
+            ],
+            "links": [
+              "patient-detail",
+              "treatment-plan-edit",
+              "treatment-plans"
+            ]
+          },
+          {
+            "id": "plan-treatments",
+            "title": "Priced treatments",
+            "intent": "Review each treatment with its tooth and price and the plan total worked out line by line; the dentist adds treatments and marks one done and charged.",
+            "shows": {
+              "entity": "PlanItem",
+              "fields": [
+                "procedure",
+                "tooth",
+                "price",
+                "completedAt"
+              ],
+              "filter": "treatments on this plan, in the order added"
+            },
+            "actions": [
+              "completeTreatment"
+            ],
+            "links": [
+              "plan-item-new",
+              "plan-item"
+            ],
+            "uses": [
+              "priceSummary"
+            ]
+          },
+          {
+            "id": "plan-acceptance",
+            "title": "Patient acceptance",
+            "intent": "When the plan is offered, the patient signs on screen and types their name, then the signed acceptance is recorded with its time.",
+            "shows": {
+              "entity": "TreatmentPlan",
+              "fields": [
+                "signedByName",
+                "signature",
+                "acceptedAt"
+              ],
+              "filter": "this plan"
+            },
+            "actions": [
+              "treatmentPlanFlow.accept"
+            ],
+            "uses": [
+              "signaturePad"
+            ]
+          },
+          {
+            "id": "plan-charges",
+            "title": "Charges on this plan",
+            "intent": "See the deposit and visit charges raised for this plan and open one to collect payment.",
+            "shows": {
+              "entity": "Charge",
+              "fields": [
+                "reference",
+                "description",
+                "kind",
+                "amount",
+                "paid",
+                "balance",
+                "paidAt",
+                "voidAt"
+              ],
+              "filter": "charges linked to this plan, newest first"
+            },
+            "links": [
+              "charge"
+            ]
+          },
+          {
+            "id": "plan-files",
+            "title": "Files",
+            "intent": "Keep the plan's files, such as x-rays and consent papers, on the record.",
+            "uses": [
+              "attachments"
+            ]
+          },
+          {
+            "id": "plan-history",
+            "title": "Plan history",
+            "intent": "Follow the plan's trail from draft to offered, accepted, in progress and completed.",
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "treatment-plan-edit",
+      "surface": "clinic",
+      "path": "/clinic/plans/[id]/edit",
+      "title": "Edit plan",
+      "roles": "DENTIST",
+      "kind": "form",
+      "entity": "TreatmentPlan",
+      "about": "Edit a plan's title, deposit asked and notes.",
+      "lead": "Change the plan's title, deposit or notes"
+    },
+    {
+      "id": "plan-items",
+      "surface": "clinic",
+      "path": "/clinic/treatments",
+      "title": "Planned treatments",
+      "kind": "list",
+      "entity": "PlanItem",
+      "about": "Every planned treatment with tooth, price and done state; the dentist marks one done and charged.",
+      "lead": "Treatments across plans and what is done",
+      "empty": "No treatments planned yet."
+    },
+    {
+      "id": "plan-item-new",
+      "surface": "clinic",
+      "path": "/clinic/treatments/new",
+      "title": "Add treatment",
+      "roles": "DENTIST",
+      "kind": "form",
+      "entity": "PlanItem",
+      "about": "A dentist adds a procedure, tooth and price to a plan.",
+      "lead": "Add a priced treatment to a plan"
+    },
+    {
+      "id": "plan-item",
+      "surface": "clinic",
+      "path": "/clinic/treatments/[id]",
+      "title": "Planned treatment",
+      "kind": "record",
+      "entity": "PlanItem",
+      "about": "A treatment's procedure, tooth, price and done time, with Mark done and charge for the dentist.",
+      "lead": "One treatment in a plan"
+    },
+    {
+      "id": "appointments",
+      "surface": "clinic",
+      "path": "/clinic/appointments",
+      "title": "Appointments",
+      "kind": "dashboard",
+      "entity": "Appointment",
+      "about": "Visits by dentist across the day or week on a schedule element; click a free time to book, click a visit to open it.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "visits-schedule",
+            "title": "Visits by dentist",
+            "intent": "See the day or week of visits with a row per dentist; click a free time to book, click a visit to open it.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "dentist",
+                "patient.fullName",
+                "reason",
+                "checkedInAt",
+                "completedAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "visits in the chosen day or week, grouped by dentist, excluding none"
+            },
+            "links": [
+              "appointment-new",
+              "appointment",
+              "appointment-list"
+            ],
+            "uses": [
+              "schedule",
+              "calendar"
+            ]
+          },
+          {
+            "id": "visits-summary",
+            "title": "Today at a glance",
+            "intent": "Show how many visits are booked, checked in and finished today.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "dentist",
+                "startsAt",
+                "reason"
+              ],
+              "filter": "today's visits, by start time"
+            },
+            "links": [
+              "appointment-list"
+            ],
+            "uses": [
+              "figures"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointment-list",
+      "surface": "clinic",
+      "path": "/clinic/appointments/list",
+      "title": "Appointment list",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All visits filtered by state with patient, dentist and time; check in, cancel or mark no-show.",
+      "lead": "Visits with check-in and outcomes",
+      "empty": "No visits booked yet."
+    },
+    {
+      "id": "appointment-new",
+      "surface": "clinic",
+      "path": "/clinic/appointments/new",
+      "title": "Book a visit",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Pick patient, dentist, start time, length and reason; clashes with the dentist's other visits are refused.",
+      "lead": "Book a patient with a dentist"
+    },
+    {
+      "id": "appointment",
+      "surface": "clinic",
+      "path": "/clinic/appointments/[id]",
+      "title": "Appointment",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "A visit's patient, dentist, time and plan, with check in, finish, cancel and no-show moves.",
+      "lead": "One visit and its outcome"
+    },
+    {
+      "id": "charges",
+      "surface": "clinic",
+      "path": "/clinic/charges",
+      "title": "Charges",
+      "kind": "list",
+      "entity": "Charge",
+      "about": "Charges with amount, paid and balance; filter by open, paid or voided.",
+      "lead": "What patients owe and have paid",
+      "empty": "No charges yet. They appear when treatment is marked done or a deposit is asked."
+    },
+    {
+      "id": "charge",
+      "surface": "clinic",
+      "path": "/clinic/charges/[id]",
+      "title": "Charge",
+      "kind": "record",
+      "entity": "Charge",
+      "about": "A charge with balance, its payments, Record payment, Mark paid and Void charge for the front desk.",
+      "lead": "One charge and its payments"
+    },
+    {
+      "id": "payments",
+      "surface": "clinic",
+      "path": "/clinic/payments",
+      "title": "Payments",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Every payment with charge, method and time.",
+      "lead": "Money received against charges",
+      "empty": "No payments received yet."
+    },
+    {
+      "id": "payment",
+      "surface": "clinic",
+      "path": "/clinic/payments/[id]",
+      "title": "Payment",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "A payment's amount, method, time and the charge it settles.",
+      "lead": "One payment received"
+    },
+    {
+      "id": "money-report",
+      "surface": "clinic",
+      "path": "/clinic/reports/money",
+      "title": "Money owed and received",
+      "roles": "FRONT_DESK",
+      "kind": "dashboard",
+      "about": "Figures and charts of open balances and payments taken per week.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "money-figures",
+            "title": "Money at a glance",
+            "intent": "Front desk reads open balances, voided charges and payments taken this week at a glance.",
+            "shows": {
+              "entity": "Charge",
+              "fields": [
+                "reference",
+                "amount",
+                "balance",
+                "paidAt",
+                "voidAt"
+              ],
+              "filter": "open charges for the total owed, with payments taken this week"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "payments-per-week",
+            "title": "Payments taken per week",
+            "intent": "See how much the clinic received each week, to spot slow weeks.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "receivedAt",
+                "amount",
+                "method"
+              ],
+              "filter": "all payments grouped by week, split by method"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "open-balances",
+            "title": "Open balances to collect",
+            "intent": "Pick out the biggest unpaid charges and open them to record payment.",
+            "shows": {
+              "entity": "Charge",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "description",
+                "kind",
+                "balance"
+              ],
+              "filter": "open charges, largest balance first"
+            },
+            "links": [
+              "charge",
+              "charges"
+            ]
+          },
+          {
+            "id": "recent-payments",
+            "title": "Latest payments",
+            "intent": "Check the most recent payments and open one or the full list.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "receivedAt",
+                "charge.reference",
+                "charge.patient.fullName",
+                "method",
+                "amount"
+              ],
+              "filter": "most recent payments first"
+            },
+            "links": [
+              "payment",
+              "payments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "acceptance-report",
+      "surface": "clinic",
+      "path": "/clinic/reports/acceptance",
+      "title": "Plan acceptance",
+      "roles": "DENTIST",
+      "kind": "dashboard",
+      "about": "Figures and a chart of plans offered, accepted and declined per month.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "acceptance-figures",
+            "title": "Plans this month",
+            "intent": "Dentist sees how many plans were offered, accepted and declined, and the acceptance rate.",
+            "shows": {
+              "entity": "TreatmentPlan",
+              "fields": [
+                "offeredAt",
+                "acceptedAt",
+                "declinedAt",
+                "total"
+              ],
+              "filter": "plans offered this month"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "acceptance-per-month",
+            "title": "Offered, accepted and declined per month",
+            "intent": "Compare plans offered, accepted and declined month by month to see the trend.",
+            "shows": {
+              "entity": "TreatmentPlan",
+              "fields": [
+                "offeredAt",
+                "acceptedAt",
+                "declinedAt"
+              ],
+              "filter": "all plans grouped by month"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "awaiting-answer",
+            "title": "Offered plans awaiting an answer",
+            "intent": "Follow up on plans still offered but neither accepted nor declined, and open one.",
+            "shows": {
+              "entity": "TreatmentPlan",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "title",
+                "total",
+                "offeredAt"
+              ],
+              "filter": "plans in the offered stage, oldest first"
+            },
+            "links": [
+              "treatment-plan",
+              "treatment-plans"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "notifications",
+      "surface": "clinic",
+      "path": "/clinic/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Your notifications, such as a plan being accepted."
+    },
+    {
+      "id": "settings",
+      "surface": "clinic",
+      "path": "/clinic/settings",
+      "title": "Your account",
+      "kind": "settings",
+      "about": "Account settings (accountSettings: password, email, two-step sign-in, close account) and sessions.",
+      "lead": "Your password, two-step sign-in and devices",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your name, email and password, set up two-step sign-in, or close your account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "Review the devices signed in to your account and sign out any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "clinic",
+      "path": "/clinic/people",
+      "title": "Clinic team",
+      "roles": "FRONT_DESK",
+      "kind": "settings",
+      "about": "userAdmin: staff accounts, and inviting dentists.",
+      "lead": "Staff accounts and invitations",
+      "map": {
+        "sections": [
+          {
+            "id": "staff-accounts",
+            "title": "Staff accounts",
+            "intent": "Front desk searches the clinic's staff accounts, dentists and front desk, and manages who can sign in.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "invite-dentist",
+            "title": "Invite a dentist",
+            "intent": "Front desk invites a new dentist to the clinic by email so they can sign in and write treatment plans.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "clinic": {
+      "layout": "console",
+      "access": "DENTIST|FRONT_DESK",
+      "basePath": "/clinic",
+      "home": "clinic-home",
+      "menu": "clinic"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "DENTIST|FRONT_DESK",
+      "page": "notifications"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to the clinic",
+          "page": "sign-in",
+          "icon": "Stethoscope"
+        }
+      ],
+      "byRole": {
+        "DENTIST": [
+          {
+            "label": "Your account",
+            "page": "settings",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "BellRing"
+          }
+        ],
+        "FRONT_DESK": [
+          {
+            "label": "Your account",
+            "page": "settings",
+            "icon": "ShieldCheck"
+          },
+          {
+            "label": "Clinic team",
+            "page": "people",
+            "icon": "Users"
+          },
+          {
+            "label": "Notifications",
+            "page": "notifications",
+            "icon": "BellRing"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "ChairSide Ledger — patient files, plans, visits and payments in one place"
+  },
+  "menus": {
+    "clinic": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "Clinic home",
+            "page": "clinic-home",
+            "icon": "LayoutGrid"
+          },
+          {
+            "label": "My day",
+            "page": "my-day",
+            "icon": "CalendarClock",
+            "roles": "DENTIST"
+          },
+          {
+            "label": "Today at the desk",
+            "page": "desk-today",
+            "icon": "ConciergeBell",
+            "roles": "FRONT_DESK"
+          }
+        ]
+      },
+      {
+        "label": "Patients",
+        "items": [
+          {
+            "label": "Patients",
+            "page": "patients",
+            "icon": "Contact"
+          },
+          {
+            "label": "Clinical notes",
+            "page": "clinical-notes",
+            "icon": "NotebookPen"
+          }
+        ]
+      },
+      {
+        "label": "Treatment",
+        "items": [
+          {
+            "label": "Treatment plans",
+            "page": "treatment-plans",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "TreatmentPlan",
+              "states": [
+                "OFFERED"
+              ]
+            }
+          },
+          {
+            "label": "Planned treatments",
+            "page": "plan-items",
+            "icon": "Syringe"
+          }
+        ]
+      },
+      {
+        "label": "Visits",
+        "items": [
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Appointment list",
+            "page": "appointment-list",
+            "icon": "ListChecks"
+          }
+        ]
+      },
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "Charges",
+            "page": "charges",
+            "icon": "Receipt",
+            "badge": {
+              "entity": "Charge",
+              "states": [
+                "OPEN"
+              ]
+            }
+          },
+          {
+            "label": "Payments",
+            "page": "payments",
+            "icon": "Banknote"
+          },
+          {
+            "label": "Money owed and received",
+            "page": "money-report",
+            "icon": "ChartColumn",
+            "roles": "FRONT_DESK"
+          },
+          {
+            "label": "Plan acceptance",
+            "page": "acceptance-report",
+            "icon": "ChartPie",
+            "roles": "DENTIST"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Patient": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "Contact"
+      },
+      "ClinicalNote": {
+        "name": "Clinical note",
+        "plural": "Clinical notes",
+        "icon": "NotebookPen"
+      },
+      "TreatmentPlan": {
+        "name": "Treatment plan",
+        "plural": "Treatment plans",
+        "icon": "ClipboardList"
+      },
+      "PlanItem": {
+        "name": "Planned treatment",
+        "plural": "Planned treatments",
+        "icon": "Syringe"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarDays"
+      },
+      "Charge": {
+        "name": "Charge",
+        "plural": "Charges",
+        "icon": "Receipt"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "Banknote"
+      }
+    },
+    "states": {
+      "treatmentPlanFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "PencilLine"
+        },
+        "OFFERED": {
+          "text": "Offered",
+          "tone": "info",
+          "icon": "Send"
+        },
+        "ACCEPTED": {
+          "text": "Accepted",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "IN_PROGRESS": {
+          "text": "In progress",
+          "tone": "primary",
+          "icon": "Hammer"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "DECLINED": {
+          "text": "Declined",
+          "tone": "danger",
+          "icon": "ThumbsDown"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "Ban"
+        }
+      },
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "icon": "UserCheck"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "neutral",
+          "icon": "Ban"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "warning",
+          "icon": "UserX"
+        }
+      },
+      "chargeFlow": {
+        "OPEN": {
+          "text": "Open",
+          "tone": "warning",
+          "icon": "CircleDollarSign"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "VOID": {
+          "text": "Voided",
+          "tone": "neutral",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Charge.kind": {
+        "VISIT": {
+          "text": "Visit"
+        },
+        "DEPOSIT": {
+          "text": "Deposit"
+        }
+      },
+      "Payment.method": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "CASH": {
+          "text": "Cash",
+          "icon": "Banknote"
+        },
+        "BANK_TRANSFER": {
+          "text": "Bank transfer",
+          "icon": "Landmark"
+        },
+        "INSURANCE": {
+          "text": "Insurance",
+          "icon": "ShieldPlus"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "DENTIST": "my-day",
+      "FRONT_DESK": "desk-today"
+    }
+  },
+  "entities": {
+    "Patient": {
+      "api": {
+        "list": "DENTIST|FRONT_DESK",
+        "detail": "DENTIST|FRONT_DESK",
+        "create": "DENTIST|FRONT_DESK",
+        "update": "DENTIST|FRONT_DESK",
+        "delete": "DENTIST|FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "dateOfBirth",
+          "phone",
+          "insurer"
+        ],
+        "form": [
+          "fullName",
+          "dateOfBirth",
+          "phone",
+          "email",
+          "address",
+          "allergies",
+          "medicalHistory",
+          "insurer"
+        ],
+        "search": [
+          "fullName",
+          "reference",
+          "phone"
+        ]
+      },
+      "detail": {
+        "include": {
+          "notes": [
+            "writtenAt",
+            "note"
+          ],
+          "plans": [
+            "reference",
+            "title",
+            "state",
+            "total"
+          ],
+          "appointments": [
+            "reference",
+            "startsAt",
+            "reason",
+            "state"
+          ],
+          "charges": [
+            "reference",
+            "description",
+            "amount",
+            "balance",
+            "state"
+          ]
+        }
+      }
+    },
+    "ClinicalNote": {
+      "api": {
+        "list": "DENTIST|FRONT_DESK",
+        "detail": "DENTIST|FRONT_DESK",
+        "create": "DENTIST",
+        "update": "DENTIST",
+        "delete": "DENTIST"
+      },
+      "ui": {
+        "list": [
+          "patient",
+          "writtenAt",
+          "note"
+        ],
+        "form": [
+          "patient",
+          "note"
+        ],
+        "search": [
+          "note"
+        ]
+      }
+    },
+    "TreatmentPlan": {
+      "api": {
+        "list": "DENTIST|FRONT_DESK",
+        "detail": "DENTIST|FRONT_DESK",
+        "create": "DENTIST",
+        "update": "DENTIST",
+        "delete": "DENTIST"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "title",
+          "state",
+          "total",
+          "depositAmount"
+        ],
+        "form": [
+          "patient",
+          "title",
+          "depositAmount",
+          "notes"
+        ],
+        "search": [
+          "title",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "items": [
+            "procedure",
+            "tooth",
+            "price",
+            "completedAt"
+          ],
+          "charges": [
+            "reference",
+            "description",
+            "amount",
+            "state"
+          ],
+          "appointments": [
+            "reference",
+            "startsAt",
+            "reason"
+          ]
+        }
+      }
+    },
+    "PlanItem": {
+      "api": {
+        "list": "DENTIST|FRONT_DESK",
+        "detail": "DENTIST|FRONT_DESK",
+        "create": "DENTIST",
+        "update": "DENTIST",
+        "delete": "DENTIST"
+      },
+      "ui": {
+        "list": [
+          "plan",
+          "procedure",
+          "tooth",
+          "price",
+          "completedAt"
+        ],
+        "form": [
+          "plan",
+          "procedure",
+          "tooth",
+          "price"
+        ],
+        "search": [
+          "procedure",
+          "tooth"
+        ]
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "DENTIST|FRONT_DESK",
+        "detail": "DENTIST|FRONT_DESK",
+        "create": "DENTIST|FRONT_DESK",
+        "update": "DENTIST|FRONT_DESK",
+        "delete": "DENTIST|FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "dentist",
+          "startsAt",
+          "reason",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "dentist",
+          "startsAt",
+          "durationMinutes",
+          "reason",
+          "plan"
+        ],
+        "search": [
+          "reason",
+          "dentist",
+          "reference"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "Charge": {
+      "api": {
+        "list": "FRONT_DESK|DENTIST",
+        "detail": "FRONT_DESK|DENTIST",
+        "update": "FRONT_DESK",
+        "delete": "DENTIST|FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "description",
+          "kind",
+          "amount",
+          "paid",
+          "balance",
+          "state"
+        ],
+        "form": [
+          "description",
+          "kind"
+        ],
+        "search": [
+          "description",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "payments": [
+            "amount",
+            "method",
+            "receivedAt"
+          ]
+        }
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "FRONT_DESK|DENTIST",
+        "detail": "FRONT_DESK|DENTIST",
+        "create": "FRONT_DESK",
+        "update": "FRONT_DESK",
+        "delete": "FRONT_DESK"
+      },
+      "ui": {
+        "list": [
+          "charge",
+          "amount",
+          "method",
+          "receivedAt"
+        ],
+        "form": [
+          "charge",
+          "amount",
+          "method"
+        ],
+        "search": [],
+        "dateField": "receivedAt"
+      }
+    }
+  },
+  "lead": {
+    "page": "desk-today",
+    "because": "because the front desk opens it first each morning; default: one shared clinic area"
+  }
+}

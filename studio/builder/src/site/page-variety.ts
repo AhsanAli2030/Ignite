@@ -12,7 +12,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { allSpecRoots, hiddenFromHistory } from './common.ts';
+import { allSpecRoots, entryTime, hiddenFromHistory } from './common.ts';
 
 export const variety2 = () => process.env.STUDIO_VARIETY2 !== 'off';
 
@@ -73,8 +73,9 @@ export function recentHeadings(slug: string, sites = 12, max = 60): string[] {
   const plans: { at: number; file: string }[] = [];
   for (const root of allSpecRoots()) {
     for (const s of readdirSync(root)) {
-      if (s === slug || hiddenFromHistory(s)) continue;
+      if (s === slug) continue;
       const f = path.join(root, s, 'plan.json');
+      if (hiddenFromHistory(s, () => entryTime(f))) continue;
       if (existsSync(f)) plans.push({ at: statSync(f).mtimeMs, file: f });
     }
   }

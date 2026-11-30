@@ -7,7 +7,7 @@
  * - kitWords: what a person's words ask for or rule out ("a film of the kitchen", "no 3D", "keep it simple"), clause by
  *   clause. English only: in another language the interviewer's own judgement stands.
  * - hearKit: those words applied to what was heard before, the latest word on each part winning.
- * - kitFit: the usual parts for this kind of organisation (the Premium recipes), when Studio has nothing better.
+ * - kitFit: the usual parts for this kind of organisation (the Premium recipes), when Studio has nothing better; none for a kind no recipe names.
  * - settleKit: the parts a site ends with: Studio's choice, plus what the person asked for, minus what they ruled
  *   out; only what they asked for when they asked for a plain site.
  * - lateAsk: a change asked for after the plan that needs a part the plan was made without.
@@ -344,14 +344,18 @@ const FIT: { kind: KitFitKind; parts: Style[]; words: string[]; types: SiteBrief
     words: ['charit(?:y|ies)', 'non-?profits?', 'not-for-profit', 'foundations?', 'ngos?', 'campaigns?', 'communit(?:y|ies)', 'co-?ops?', 'cooperatives?', 'trusts?', 'volunteer\\w*', 'conservation', 'rewilding', 'appeals?', 'causes?', 'movements?', 'unions?', 'associations?', 'societ(?:y|ies)'] },
 ];
 const FIT_RE = FIT.map((f) => rx(f.words));
-const DEFAULT_FIT: KitFit = { kind: 'default', parts: ['cinematic', 'depth'], why: 'film for atmosphere and depth as you scroll, the way a studio would make it' };
+/**
+ * A kind of organisation none of the recipes name gets no heavy part by rule (2026-11-30: every unmatched site came out with film and depth):
+ * it gets what the person's words ask for (`hearKit`, the interviewer's `experience`), else the plain kit, whose pieces its asks choose.
+ */
+const DEFAULT_FIT: KitFit = { kind: 'default', parts: [], why: 'the plain kit, with the pieces that do what the person asked for' };
 
 /** How often a kind's words appear in a text (each place counts once). */
 const countIn = (re: RegExp, text: string) => { re.lastIndex = 0; return [...text.toLowerCase().matchAll(re)].length; };
 
 /**
  * The usual parts for this kind of organisation: its industry counts twice, its one-liner, its offerings and `extra`
- * (the person's description, while the brief is still empty) once. Never empty.
+ * (the person's description, while the brief is still empty) once. No parts for a kind none of the recipes name.
  */
 export function kitFit(b: Pick<SiteBrief, 'site' | 'context' | 'content'>, extra = ''): KitFit {
   const others = [b.site.oneLiner, ...b.content.offerings.map((o) => o.title), extra].join(' \n ');

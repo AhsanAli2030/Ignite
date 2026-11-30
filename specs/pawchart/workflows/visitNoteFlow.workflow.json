@@ -1,0 +1,6 @@
+{"kind": "stateMachine", "name": "visitNoteFlow", "label": "Visit note lifecycle", "subject": "VisitNote", "initial": "DRAFT", "states": ["DRAFT", "SHARED"], "final": ["SHARED"], "transitions": [
+  {"action": "share", "label": "Share summary with owner", "from": ["DRAFT"], "to": "SHARED", "roles": "VET", "pre": {"requireFields": ["ownerSummary"]}, "effects": [
+    {"set": {"sharedAt": "$now"}},
+    {"notify": {"to": {"roles": ["OWNER"]}, "title": "A visit summary for your animal is ready", "kind": "visitNotes"}}
+  ]}
+]}

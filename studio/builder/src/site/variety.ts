@@ -9,19 +9,28 @@
  *   mood    the motion's personality: calm, editorial, kinetic
  *   lead    the one move the site leads with (not reveal), and whether sections fade in at all (`reveal`)
  *   worlds  for a depth site: the worlds it may be, and the landscape kinds it may not draw
+ *   footer  the footer's form (kit `SiteFooter`), named as axes.ts names its footer axis; the card decides it, and the site's
+ *           fingerprint is read with it (seed.ts `underCard`), so the two never disagree
  *
  * The person's own words win: a page colour they named leaves the ground to them (seed.ts `canvasAsked`), and their motion level bounds the mood.
  *
  *   bun studio/builder/src/site/variety.ts --check
  *   bun studio/builder/src/site/variety.ts --simulate [--n=40]   draws a card for the briefs on disk, one after another
+ *   bun studio/builder/src/site/variety.ts --replay=slug1,slug2,… [--without=slugA,slugB]
+ *       draws again, at no cost, for sites that exist in site-specs/, in the order given: each sees the real record (less
+ *       the --without sites and the replayed sites' own earlier cards) plus the cards drawn before it in this replay. One
+ *       line per site with every field of its card, then how many different values each field took. Nothing is written:
+ *       not the record, not site-specs. Every site is drawn with all the motion moves and pictures taken as full-bleed
+ *       (a real run takes both from the site's design), so an opening or a lead may differ from the real draw.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DEPTH_WORLDS, LANDSCAPE_KINDS, stylesOf, type SiteBrief } from 'studio-shared';
 import { canvasTemperature } from '../design-seed.ts';
+import { AXES } from './axes.ts';
 import { hiddenFromHistory, specDir } from './common.ts';
 import { recentDepthWorlds } from './depth-worlds.ts';
-import { canvasAsked } from './seed.ts';
+import { canvasAsked, fingerprintOf, readFullDirection } from './seed.ts';
 
 export const MARKS = {
   none: 'no drawn mark at all: the type, the pictures and the colour carry the identity',
@@ -87,6 +96,22 @@ export const FORM_LOOKS = {
 } as const;
 export type FormLook = keyof typeof FORM_LOOKS;
 
+/**
+ * The footer's form (kit `SiteFooter`), 2026-11-30: every site's footer was the same two columns with the right side empty. Named as
+ * axes.ts names its footer axis, so a card and a fingerprint say the same thing in the same word.
+ */
+export const FOOTERS = {
+  columns: 'the mark and a line about them, then a column for each group of links and one for the contact details and hours, small print under a rule',
+  'one-line': 'a single slim row: the mark, a few links, one way to reach them, the year',
+  'giant-type': 'a short row of links and the contact details, then the name set enormous, as wide as the page',
+  panels: 'two or three tinted panels side by side: how to visit or reach them, the pages, the main action',
+  colophon: 'a quiet centred block: the mark, a line about them, the links inline, the details, small print',
+} as const;
+export type FooterForm = keyof typeof FOOTERS;
+/** Giant type in the footer file (axes.ts `rulesFrom` has the same pattern for its footer axis): only a giant-type footer has it. */
+const GIANT_TYPE = String.raw`\btext-display\b|\btext-\[[^\]]*vw|\btext-[6-9]xl\b`;
+const FOOTER_FILE = String.raw`^src/site/chrome/footer\.tsx$`;
+
 export type VarietyCard = {
   v: 1;
   slug: string;
@@ -103,6 +128,8 @@ export type VarietyCard = {
   header?: HeaderForm;
   /** 2026-11-29 (absent on older cards). */
   form?: FormLook;
+  /** 2026-11-30 (absent on older cards, and with STUDIO_VARIETY2=off: the footer is then the writer's own, as before). */
+  footer?: FooterForm;
 };
 
 /* ---------- the record: every card drawn on this machine, newest last (main checkout and replicas share it) ---------- */
@@ -119,7 +146,7 @@ export function recentCards(slug: string, n = 20): VarietyCard[] {
   for (let i = lines.length - 1; i >= 0 && out.length < n; i--) {
     try {
       const c = JSON.parse(lines[i]) as VarietyCard;
-      if (!c?.slug || seen.has(c.slug) || hiddenFromHistory(c.slug)) continue;
+      if (!c?.slug || seen.has(c.slug) || hiddenFromHistory(c.slug, c.at)) continue;
       seen.add(c.slug);
       out.push(c);
     } catch { /* a blank or broken line */ }
@@ -148,10 +175,12 @@ function seeded(s: string): () => number {
 
 type Rule = { notLast: number; cap: [number, number] };
 /** How often a value may come back: never in the last `notLast` sites, at most `cap[0]` times in the last `cap[1]`. */
-export const AXIS_RULES: Record<'mark' | 'ground' | 'mood' | 'lead' | 'opening' | 'header', Rule> = {
+export const AXIS_RULES: Record<'mark' | 'ground' | 'mood' | 'lead' | 'opening' | 'header' | 'footer', Rule> = {
   // round 2 (2026-11-28): a repeated opening or a repeated rail read as the same template to the blind judge even with all else different
   opening: { notLast: 6, cap: [1, 8] },
   header: { notLast: 3, cap: [2, 10] },
+  // five forms: "twice in ten" would leave nothing to draw once each had come up twice, so the window is eight (at most two in any nine sites)
+  footer: { notLast: 3, cap: [2, 8] },
   mark: { notLast: 2, cap: [2, 10] },
   ground: { notLast: 1, cap: [3, 8] },
   mood: { notLast: 0, cap: [3, 6] },
@@ -168,7 +197,13 @@ export function drawAxis<T extends string>(values: readonly T[], past: (T | null
     return past.slice(0, cap[1]).filter((p) => p === v).length < cap[0];
   });
   let pool = allowed(rule);
-  if (!pool.length) pool = allowed({ notLast: 1, cap: [99, 1] });
+  // nothing the rule allows (a short list of values, each used lately): the one used longest ago, never just "any but the last"
+  // (2026-11-30: two sites seven apart drew the same opening that way, and the judge called them one product)
+  if (!pool.length && values.length) {
+    const last = (v: T) => { const i = past.indexOf(v); return i === -1 ? Infinity : i; };
+    const oldest = Math.max(...values.map(last));
+    pool = values.filter((v) => last(v) === oldest);
+  }
   if (!pool.length) pool = [...values];
   const age = (v: T) => { const i = past.indexOf(v); return i === -1 ? past.length + 2 : i + 1; };
   const w = pool.map((v) => (weights[v] ?? 1) * Math.min(age(v), 8));
@@ -183,9 +218,10 @@ const moodsFor = (level: string): Mood[] => (level === 'calm' ? ['calm', 'editor
 /**
  * Draws this site's card. `moves`: the design family's moves (the lead is one of them). A page colour the person named leaves the ground
  * to them (the interviewer marks nearly every look as theirs, so `fromPerson` alone says too little); their motion level bounds the mood.
- * `worldsPast`: the depth worlds the last sites really drew, newest first.
+ * `worldsPast`: the depth worlds the last sites really drew, newest first. `align`: the design's alignment (axes.ts), when it is known:
+ * a site where nothing is centred gets no centred footer.
  */
-export function drawCard(slug: string, brief: SiteBrief, moves: readonly string[], past: VarietyCard[] = recentCards(slug), worldsPast: { world: string; landscape?: string }[] = safeWorlds(slug), pictures = 'full-bleed'): VarietyCard {
+export function drawCard(slug: string, brief: SiteBrief, moves: readonly string[], past: VarietyCard[] = recentCards(slug), worldsPast: { world: string; landscape?: string }[] = safeWorlds(slug), pictures = 'full-bleed', align: string | null = safeAlign(slug)): VarietyCard {
   const rand = seeded(`${slug}:${past.length}`);
   const own = !!(brief.design.fromPerson && canvasAsked(brief.design.direction ?? ''));
   const mark = drawAxis(Object.keys(MARKS) as Mark[], past.map((c) => c.mark), AXIS_RULES.mark, rand);
@@ -214,10 +250,20 @@ export function drawCard(slug: string, brief: SiteBrief, moves: readonly string[
   const v2 = process.env.STUDIO_VARIETY2 !== 'off';
   const headers = (Object.keys(HEADERS) as HeaderForm[]).filter((h) => (h !== 'rail' || (brief.pages ?? []).length >= 3) && (v2 || (h !== 'stacked' && h !== 'ledger')));
   // bar, strip and bottom all read "mark left, links, button right" on a desktop (2026-11-29): drawn less often
-  const header = drawAxis(headers, past.map((c) => c.header), AXIS_RULES.header, rand, v2 ? { bar: 0.4, strip: 0.5, bottom: 0.6 } : { bar: 0.6, strip: 0.8 });
+  // never the header a recent site wore with this same opening: the pair is what reads as one product (2026-11-30)
+  const worn = v2 ? new Set(past.filter((c) => c.opening === opening).map((c) => c.header)) : new Set<HeaderForm | undefined>();
+  const fresh = headers.filter((h) => !worn.has(h));
+  const header = drawAxis(fresh.length ? fresh : headers, past.map((c) => c.header), AXIS_RULES.header, rand, v2 ? { bar: 0.4, strip: 0.5, bottom: 0.6 } : { bar: 0.6, strip: 0.8 });
   const form = v2 ? drawAxis(Object.keys(FORM_LOOKS) as FormLook[], past.map((c) => c.form), { notLast: 1, cap: [3, 10] }, rand, { boxed: 0.6 }) : undefined;
-  return { v: 1, slug, at: Date.now(), mark, ground, mood, lead, reveal, worlds, notKinds, opening, header, ...(form ? { form } : {}) };
+  // the footer's form (drawn last, so the fields before it come out as they did): no centred block where the design centres nothing, and no
+  // name as wide as the page when the name is a sentence
+  const footers = (Object.keys(FOOTERS) as FooterForm[]).filter((f) => (f !== 'colophon' || (align !== 'flush-left' && align !== 'asymmetric')) && (f !== 'giant-type' || (brief.site?.name ?? '').trim().length <= 30));
+  const footer = v2 ? drawAxis(footers, past.map((c) => c.footer), AXIS_RULES.footer, rand, { columns: 0.7 }) : undefined;
+  return { v: 1, slug, at: Date.now(), mark, ground, mood, lead, reveal, worlds, notKinds, opening, header, ...(form ? { form } : {}), ...(footer ? { footer } : {}) };
 }
+
+/** The alignment of the design already drawn for this site, if one is on disk. */
+function safeAlign(slug: string): string | null { try { const d = readFullDirection(slug); return d && d.from !== 'site' ? String(fingerprintOf(d).align) : null; } catch { return null; } }
 
 function safeWorlds(slug: string) { try { return recentDepthWorlds(slug, 6); } catch { return []; } }
 
@@ -235,6 +281,7 @@ export function cardText(c: VarietyCard): string {
     c.opening ? `- The home page opens with the kit's \`HomeOpening\` in layout="${c.opening}": ${OPENINGS[c.opening]}. Its first section's kit names HomeOpening (a section component named Opening must not clash with it: call yours something else); a film, depth or 3D opening goes in as its \`media\` (BackgroundVideo, a depth scene, a model), or stands as the section itself where the plan makes the opening that style's own moment.` : '',
     c.header ? `- The header is the kit's \`SiteHeader\` with form="${c.header}": ${HEADERS[c.header]}. The design's header direction styles it (className, linkClassName, the type); it does not change its form.` : '',
     c.form ? `- Every form is the kit's \`SiteForm\` with look="${c.form}": ${FORM_LOOKS[c.form]}. Beside or after it, never a band of "what happens after you send it" steps; one plain sentence is enough.` : '',
+    c.footer ? `- The footer is the kit's \`SiteFooter\` with form="${c.footer}": ${FOOTERS[c.footer]}. The form is fixed; the design's footer direction gives only its mood (its tone, its type, what it makes most of), never another arrangement${c.footer === 'giant-type' ? '' : ', and no giant type in it'}.` : '',
     '</variety_card>',
   ].filter(Boolean).join('\n');
 }
@@ -282,6 +329,10 @@ const STYLE_OPENINGS = ['Showreel', 'VideoBand', 'TitleKnockout', 'Landscape', '
 export function cardFileRules(c: VarietyCard, firstSections: string[], homeFirst?: () => string | null): CardRule[] {
   const out: CardRule[] = [];
   if (c.header) out.push({ regex: String.raw`<SiteHeader\b[^]*?\bform=\{?["']${c.header}["']`, files: String.raw`^src/site/chrome/header\.tsx$`, must: true, why: `This site's header is the kit's SiteHeader with form="${c.header}" (${HEADERS[c.header]}): style it with className and linkClassName, keep the form.` });
+  if (c.footer) {
+    out.push({ regex: String.raw`<SiteFooter\b[^]*?\bform=\{?["']${c.footer}["']`, files: FOOTER_FILE, must: true, why: `This site's footer is the kit's SiteFooter with form="${c.footer}" (${FOOTERS[c.footer]}): style it with tone, className and linkClassName, keep the form.` });
+    if (c.footer !== 'giant-type') out.push({ regex: GIANT_TYPE, files: FOOTER_FILE, why: `This site's footer is ${c.footer}: no giant type in it.` });
+  }
   if (c.opening && homeFirst) out.push({ regex: String.raw`<HomeOpening\b[^]*?\blayout=\{?["']${c.opening}["']|<(?:${STYLE_OPENINGS.join('|')})\b`, at: homeFirst, must: true, why: `This home page opens with the kit's HomeOpening in layout="${c.opening}" (${OPENINGS[c.opening]}); a film, depth or 3D opening piece may stand in its place.` });
   const firsts = firstSections.map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   if (c.mark === 'none' || c.mark === 'logo') out.push({ regex: String.raw`<IdeaMark\b`, files: 'src/sections/', why: `This site's drawn mark ${c.mark === 'none' ? 'is not used' : 'lives only in the logo'}: no IdeaMark in sections.` });
@@ -289,6 +340,16 @@ export function cardFileRules(c: VarietyCard, firstSections: string[], homeFirst
   if (c.form) out.push({ regex: String.raw`<SiteForm\b(?:(?!\blook=["']${c.form}["'])(?!/>)[^])*/>`, files: 'src/sections/', why: `This site's forms are the kit's SiteForm with look="${c.form}" (${FORM_LOOKS[c.form]}): add look="${c.form}".` });
   if (!c.reveal) out.push({ regex: String.raw`<(?:Reveal|Stagger|StaggerItem)\b`, files: 'src/sections/', why: 'This site\'s sections don\'t fade in as they scroll: no Reveal or Stagger. Let the content simply be there; use the site\'s lead move where motion helps.' });
   return out;
+}
+
+/**
+ * The design family's rules under the card. A family bans giant type in its footer unless its own footer axis is giant-type (axes.ts
+ * `rulesFrom`, families.ts); once the card names the footer's form that ban is the card's to give (`cardFileRules`), so a giant-type card
+ * on a tidy family may set its name large, and a columns card on a giant family may not.
+ */
+export function familyRulesUnderCard<R extends { re: RegExp; files?: RegExp; must?: boolean }>(c: VarietyCard | null, rules: R[]): R[] {
+  if (!c?.footer) return rules;
+  return rules.filter((r) => !(!r.must && r.files?.test('src/site/chrome/footer.tsx') && !r.files.test('src/sections/home/opening.tsx') && r.re.test('text-display')));
 }
 
 /* ---------- self-check and simulation ---------- */
@@ -330,6 +391,28 @@ if (import.meta.main && process.argv.includes('--check')) {
   ok('the old name is not the piece', !must('src/sections/home/opening.tsx', '<Opening layout="caption" />'));
   ok('a film opening may stand in', must('src/sections/home/opening.tsx', '<VideoBand clip="video:hero" />'));
   ok('other sections are free', must('src/sections/home/menu.tsx', '<PriceTable />'));
+  // the footer's form
+  const foot = (footer: FooterForm) => cardFileRules({ ...card, mark: 'closing', footer }, []);
+  const footOk = (footer: FooterForm, code: string) => foot(footer).filter((r) => r.files && new RegExp(r.files).test('src/site/chrome/footer.tsx')).every((r) => (r.must ? new RegExp(r.regex).test(code) : !new RegExp(r.regex).test(code)));
+  ok('the footer must take its form', !footOk('panels', '<SiteFooter form="columns" />') && footOk('panels', '<SiteFooter tone="ink" form="panels" />') && footOk('one-line', "<SiteFooter\n  form={'one-line'}\n/>"));
+  ok('a hand-made footer is not the piece', !footOk('columns', '<footer><Container>columns</Container></footer>'));
+  ok('giant type only in a giant-type footer', !footOk('columns', '<SiteFooter form="columns" nameClassName="text-[14vw]" />') && footOk('giant-type', '<SiteFooter form="giant-type" nameClassName="text-[14vw] uppercase" />'));
+  ok('the footer rules stay in the footer file', foot('panels').filter((r) => /SiteFooter|vw/.test(r.regex)).every((r) => !!r.files && !new RegExp(r.files).test('src/sections/home/closing.tsx') && !new RegExp(r.files).test('src/site/chrome/header.tsx')));
+  ok('a card without a footer asks nothing of the footer file', !cardFileRules({ ...card, mark: 'closing', footer: undefined }, []).some((r) => r.files === FOOTER_FILE));
+  const familyBan = [{ re: new RegExp(GIANT_TYPE), files: /chrome\/footer/, must: false }, { re: /text-center/, must: false }];
+  ok('the family\'s footer ban gives way to the card', familyRulesUnderCard({ ...card, footer: 'giant-type' }, familyBan).length === 1 && familyRulesUnderCard({ ...card, footer: 'columns' }, familyBan).length === 1 && familyRulesUnderCard({ ...card, footer: undefined }, familyBan).length === 2 && familyRulesUnderCard(null, familyBan).length === 2);
+  ok('every footer form is a value of the footer axis', Object.keys(FOOTERS).sort().join() === Object.keys(AXES.footer.values).sort().join());
+  ok('the footer is told to the agents', cardText({ ...card, footer: 'panels' }).includes('SiteFooter` with form="panels"') && !cardText({ ...card, footer: undefined }).includes('SiteFooter'));
+  ok('every drawn card has a footer form', past.every((c) => !!c.footer && c.footer in FOOTERS));
+  ok('no footer form more than twice in nine', past.every((c, i) => past.slice(i, i + 9).filter((o) => o.footer === c.footer).length <= 2));
+  ok('no footer form within three sites of itself', past.every((c, i) => !past.slice(i + 1, i + 4).some((o) => o.footer === c.footer)));
+  ok('all five footer forms come up', new Set(past.map((c) => c.footer)).size === 5);
+  ok('a design that centres nothing gets no centred footer', Array.from({ length: 12 }, (_, i) => drawCard(`fl${i}`, brief, ['reveal'], [], [], 'full-bleed', 'flush-left').footer).every((f) => f !== 'colophon'));
+  ok('a long name is not set giant', Array.from({ length: 12 }, (_, i) => drawCard(`ln${i}`, { ...brief, site: { name: 'The Worshipful Company of Example Makers' } } as SiteBrief, ['reveal'], [], []).footer).every((f) => f !== 'giant-type'));
+  const v2was = process.env.STUDIO_VARIETY2;
+  process.env.STUDIO_VARIETY2 = 'off';
+  ok('with variety 2 off the card has no footer', drawCard('off', brief, ['reveal'], [], []).footer === undefined);
+  if (v2was === undefined) delete process.env.STUDIO_VARIETY2; else process.env.STUDIO_VARIETY2 = v2was;
   const many: VarietyCard[] = [];
   const b2 = { ...brief, pages: [1, 2, 3, 4, 5].map((i) => ({ key: `p${i}` })), contact: { forms: [{}] } } as unknown as SiteBrief;
   for (let i = 0; i < 20; i++) many.unshift(drawCard(`o${i}`, b2, ['reveal', 'marquee'], [...many], []));
@@ -353,6 +436,35 @@ if (import.meta.main && process.argv.includes('--simulate')) {
   for (const { s, b } of briefs) past.unshift(drawCard(s, { ...b, motion: b.motion ?? { level: 'lively' }, design: b.design ?? { fromPerson: false } } as SiteBrief, ['reveal', 'stagger', 'split-text', 'image-reveal', 'parallax', 'marquee', 'count-up', 'scroll-progress'], [...past]));
   const tally = (k: keyof VarietyCard) => Object.entries(past.reduce<Record<string, number>>((m, c) => { const v = String(c[k]); m[v] = (m[v] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([v, c]) => `${v} ${c}`).join(', ');
   console.log(`${past.length} briefs`);
-  for (const k of ['mark', 'ground', 'mood', 'lead', 'reveal'] as const) console.log(`${k}: ${tally(k)}`);
+  for (const k of ['mark', 'ground', 'mood', 'lead', 'reveal', 'header', 'footer'] as const) console.log(`${k}: ${tally(k)}`);
+  // the footer's rules over the whole run, oldest first: never within three sites of itself, at most twice in any nine (a site whose
+  // design or name rules a form out draws from fewer, and may have to repeat)
+  const feet = [...past].reverse().map((c) => c.footer);
+  const near = feet.filter((f, i) => f && feet.slice(Math.max(0, i - 3), i).includes(f)).length;
+  const crowded = feet.filter((f, i) => f && feet.slice(Math.max(0, i - 8), i + 1).filter((x) => x === f).length > 2).length;
+  console.log(`footer rules: ${near} repeats within three sites, ${crowded} over two in nine`);
   console.log(`depth worlds: ${past.flatMap((c) => c.worlds ?? []).join(', ') || 'none'}`);
+}
+
+if (import.meta.main && process.argv.some((a) => a.startsWith('--replay'))) {
+  const list = (name: string) => (process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  const slugs = list('replay');
+  if (!slugs.length) { console.error('usage: --replay=slug1,slug2,… [--without=slugA,slugB]'); process.exit(1); }
+  const { MOTION_EFFECTS } = await import('studio-shared');
+  const left = new Set([...slugs, ...list('without')]);
+  // 'x' is no site's name: the record as any new site would see it
+  const history = recentCards('x', 40).filter((c) => !left.has(c.slug));
+  const drawn: VarietyCard[] = [];
+  const show = (v: unknown) => (v === null || v === undefined ? '-' : Array.isArray(v) ? v.join('+') || '-' : String(v));
+  const fields = (c: VarietyCard) => Object.entries(c).filter(([k]) => !['v', 'slug', 'at'].includes(k));
+  console.log(`${history.length} cards of history, ${slugs.length} to draw`);
+  for (const slug of slugs) {
+    let brief: SiteBrief;
+    try { brief = JSON.parse(readFileSync(path.join(process.cwd(), 'site-specs', slug, 'brief.json'), 'utf8')) as SiteBrief; } catch { console.log(`${slug}: no brief.json in site-specs/${slug}, skipped`); continue; }
+    const card = drawCard(slug, { ...brief, motion: brief.motion ?? { level: 'lively' }, design: brief.design ?? { fromPerson: false } } as SiteBrief, [...MOTION_EFFECTS], [...drawn, ...history]);
+    drawn.unshift(card);
+    console.log(`${slug}: ${fields(card).map(([k, v]) => `${k}=${show(v)}`).join(' ')}`);
+  }
+  const keys = [...new Set(drawn.flatMap((c) => fields(c).map(([k]) => k)))];
+  console.log(`distinct over ${drawn.length}: ${keys.map((k) => `${k} ${new Set(drawn.map((c) => show((c as Record<string, unknown>)[k]))).size}`).join(', ')}`);
 }

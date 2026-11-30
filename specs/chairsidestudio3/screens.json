@@ -1,0 +1,1267 @@
+{
+  "pages": [
+    {
+      "id": "welcome",
+      "surface": "entry",
+      "path": "/",
+      "title": "Welcome",
+      "kind": "home",
+      "about": "Public welcome page: the salon's bookable services with price and length, the team with specialties, and a join button to book",
+      "map": {
+        "sections": [
+          {
+            "id": "intro",
+            "title": "Book your next hair or nail appointment",
+            "intent": "Opening band telling visitors what the salon offers, with a join button to start booking.",
+            "links": [
+              "join",
+              "sign-in"
+            ]
+          },
+          {
+            "id": "services-menu",
+            "title": "Treatments and prices",
+            "intent": "Visitors read the bookable hair and nail treatments with price and length.",
+            "shows": {
+              "entity": "Service",
+              "fields": [
+                "name",
+                "category",
+                "durationMinutes",
+                "price",
+                "description",
+                "photo"
+              ],
+              "filter": "active services only, grouped by category"
+            },
+            "links": [
+              "join"
+            ],
+            "uses": [
+              "priceTable"
+            ]
+          },
+          {
+            "id": "the-team",
+            "title": "Meet the team",
+            "intent": "Visitors see who works at the salon and what each person specialises in.",
+            "shows": {
+              "entity": "Stylist",
+              "fields": [
+                "name",
+                "photo",
+                "specialty",
+                "bio"
+              ],
+              "filter": "all team members by name"
+            },
+            "uses": [
+              "teamGrid"
+            ]
+          },
+          {
+            "id": "join-cta",
+            "title": "Ready to book?",
+            "intent": "Closing call to join and book an appointment online.",
+            "links": [
+              "join",
+              "sign-in"
+            ],
+            "uses": [
+              "ctaBand"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in for clients, stylists and the owner, with a link to join for new clients",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Chairside",
+            "intent": "Clients, stylists and the owner enter their email and password to reach their diary or booking page.",
+            "links": [
+              "join"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "join",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join Chairside",
+      "kind": "auth",
+      "about": "Clients create their own account with name, email, phone and password so they can book",
+      "map": {
+        "sections": [
+          {
+            "id": "join-form",
+            "title": "Join Chairside",
+            "intent": "A new client creates their account with name, email, phone and password so they can book.",
+            "shows": {
+              "entity": "ClientProfile",
+              "fields": [
+                "name",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "welcome"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "book-now",
+      "surface": "client",
+      "path": "/book",
+      "title": "Book an appointment",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Client picks a service, a team member and a free time with the slotPicker element, adds a note and books; runs the book-an-appointment action",
+      "lead": "Choose a treatment, who you'd like to see and a time that suits you",
+      "custom": true,
+      "components": [
+        "timeSlotPicker"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "booking-wizard",
+            "title": "Book an appointment",
+            "intent": "Client moves through choosing a treatment, a team member, a time and a note, with their place shown.",
+            "uses": [
+              "wizard",
+              "steps"
+            ]
+          },
+          {
+            "id": "choose-service",
+            "title": "Choose a treatment",
+            "intent": "Client picks one active treatment and sees its price and length.",
+            "shows": {
+              "entity": "Service",
+              "fields": [
+                "name",
+                "category",
+                "durationMinutes",
+                "price",
+                "photo"
+              ],
+              "filter": "active services, by category"
+            },
+            "links": [
+              "client-services"
+            ]
+          },
+          {
+            "id": "choose-stylist",
+            "title": "Choose a team member",
+            "intent": "Client picks a stylist whose specialty suits the chosen treatment.",
+            "shows": {
+              "entity": "Stylist",
+              "fields": [
+                "name",
+                "photo",
+                "specialty",
+                "workingDays",
+                "startTime",
+                "endTime"
+              ],
+              "filter": "team members whose specialty covers the chosen service category"
+            },
+            "links": [
+              "client-team"
+            ]
+          },
+          {
+            "id": "choose-time",
+            "title": "Pick a free time",
+            "intent": "Client picks a day and a free start time for the chosen stylist and treatment length.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "stylist.name",
+                "service.durationMinutes"
+              ],
+              "filter": "the chosen stylist's existing bookings, used to hide taken times"
+            },
+            "uses": [
+              "slotPicker",
+              "calendar"
+            ]
+          },
+          {
+            "id": "confirm-booking",
+            "title": "Add a note and confirm",
+            "intent": "Client adds an optional note, reviews treatment, person, time and price, and books.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "service.name",
+                "stylist.name",
+                "startsAt",
+                "service.price",
+                "note"
+              ]
+            },
+            "actions": [
+              "bookAppointment"
+            ],
+            "links": [
+              "my-appointments"
+            ],
+            "uses": [
+              "priceSummary"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointments",
+      "surface": "client",
+      "path": "/book/appointments",
+      "title": "My appointments",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "The client's own appointments, soonest first, filter by state, open one to cancel",
+      "lead": "Everything you've booked with us",
+      "empty": "You haven't booked anything yet. Pick a treatment and a time to get started.",
+      "map": {
+        "sections": [
+          {
+            "id": "appointment-filters",
+            "title": "Your appointments",
+            "intent": "Pick which appointments to see by state: booked, completed, cancelled or no-show.",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "appointment-list",
+            "title": "Appointments",
+            "intent": "The client's own appointments, soonest first; open one to see it or cancel it.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "service.name",
+                "stylist.name",
+                "startsAt",
+                "price"
+              ],
+              "filter": "only this client's own bookings, soonest first, narrowed by the chosen state"
+            },
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "my-appointment"
+            ]
+          },
+          {
+            "id": "no-appointments",
+            "title": "Nothing booked yet",
+            "intent": "When there are no appointments, invite the client to book one.",
+            "links": [
+              "book-now"
+            ],
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-appointment",
+      "surface": "client",
+      "path": "/book/appointments/[id]",
+      "title": "Appointment",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One appointment with service, team member, time, price and a cancel move (until 24 hours before)",
+      "lead": "Your appointment details and what you can change",
+      "map": {
+        "sections": [
+          {
+            "id": "appointment-summary",
+            "title": "Your appointment",
+            "intent": "See at a glance what is booked, with whom, when and for how much, and its current state.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "service.name",
+                "stylist.name",
+                "startsAt",
+                "durationMinutes",
+                "price",
+                "note",
+                "cancelledAt",
+                "completedAt",
+                "noShowAt"
+              ],
+              "filter": "this client's own booking"
+            },
+            "uses": [
+              "facts",
+              "status"
+            ]
+          },
+          {
+            "id": "cost",
+            "title": "Price",
+            "intent": "Show the price copied from the service when booked.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "service.name",
+                "durationMinutes",
+                "price"
+              ],
+              "filter": "this booking"
+            },
+            "uses": [
+              "priceSummary"
+            ]
+          },
+          {
+            "id": "cancel-appointment",
+            "title": "Change of plans?",
+            "intent": "Cancel the appointment, allowed only until 24 hours before it starts; after that explain the salon must be contacted. Hidden once not booked.",
+            "actions": [
+              "bookingFlow.cancel",
+              "cancel"
+            ],
+            "links": [
+              "my-appointments"
+            ],
+            "uses": [
+              "dialog"
+            ]
+          },
+          {
+            "id": "appointment-history",
+            "title": "History",
+            "intent": "Show the appointment's trail from booked to its outcome.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "cancelledAt",
+                "completedAt",
+                "noShowAt"
+              ],
+              "filter": "this booking"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          },
+          {
+            "id": "book-again",
+            "title": "Book again",
+            "intent": "Lead back to the booking form or the appointment list.",
+            "links": [
+              "book-now",
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "client-services",
+      "surface": "client",
+      "path": "/book/services",
+      "title": "Treatments",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Bookable hair and nail treatments with price and length, filter by category",
+      "lead": "What we offer, with prices and how long each takes",
+      "empty": "No treatments are listed right now.",
+      "map": {
+        "sections": [
+          {
+            "id": "category-filter",
+            "title": "Hair or nails",
+            "intent": "Narrow the treatments by category.",
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "treatments",
+            "title": "Treatments",
+            "intent": "Browse bookable treatments with price and length, and choose one to book.",
+            "shows": {
+              "entity": "Service",
+              "fields": [
+                "photo",
+                "name",
+                "category",
+                "description",
+                "durationMinutes",
+                "price"
+              ],
+              "filter": "active services only, by category then name, narrowed by the category tab"
+            },
+            "links": [
+              "book-now"
+            ]
+          },
+          {
+            "id": "no-treatments",
+            "title": "Nothing here yet",
+            "intent": "When no treatment matches the category, say so and offer to show all treatments.",
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "client-team",
+      "surface": "client",
+      "path": "/book/team",
+      "title": "Meet the team",
+      "kind": "list",
+      "entity": "Stylist",
+      "about": "Stylists and nail technicians with specialty, bio and working hours",
+      "lead": "The people who'll look after you",
+      "empty": "No team members are listed yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "team-intro",
+            "title": "Our team",
+            "intent": "Client sees who works at the salon and picks someone to book with.",
+            "shows": {
+              "entity": "Stylist",
+              "fields": [
+                "photo",
+                "name",
+                "specialty",
+                "bio",
+                "workingDays",
+                "startTime",
+                "endTime"
+              ],
+              "filter": "all team members, by name"
+            },
+            "links": [
+              "book-now"
+            ]
+          },
+          {
+            "id": "team-empty",
+            "title": "No team members yet",
+            "intent": "Shown when no stylists exist; points the client to services.",
+            "links": [
+              "client-services"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "client-profile",
+      "surface": "client",
+      "path": "/book/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "ClientProfile",
+      "about": "Client's name, phone and notes on allergies and preferences, plus accountSettings and sessions",
+      "lead": "Your contact details and account"
+    },
+    {
+      "id": "client-notifications",
+      "surface": "client",
+      "path": "/book/notifications",
+      "title": "Notifications",
+      "kind": "inbox",
+      "about": "Notifications for the client, such as an appointment cancelled by the salon",
+      "custom": true,
+      "components": [
+        "notificationCenter"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "notification-list",
+            "title": "Your notifications",
+            "intent": "The client reads their notifications, newest first, such as an appointment cancelled by the salon, and opens the related appointment.",
+            "links": [
+              "my-appointment"
+            ],
+            "uses": [
+              "notificationCenter"
+            ]
+          },
+          {
+            "id": "nothing-new",
+            "title": "Nothing new",
+            "intent": "Empty state when there are no notifications, pointing the client to book an appointment or see their appointments.",
+            "links": [
+              "book-now",
+              "my-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "diary",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Diary",
+      "roles": "OWNER|STAFF",
+      "kind": "dashboard",
+      "entity": "Booking",
+      "about": "Today's and the week's appointments with the schedule element, a row per team member (stylists see only their own); open an appointment, mark done, no-show or cancel",
+      "custom": true,
+      "components": [
+        "resourceSchedule"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "todays-numbers",
+            "title": "Today at a glance",
+            "intent": "Key counts for today's diary so the owner or stylist sees how busy the day is.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "reference",
+                "startsAt",
+                "stylist.name",
+                "service.name"
+              ],
+              "filter": "today's booked appointments; stylists only their own, the owner all"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "diary-schedule",
+            "title": "Diary",
+            "intent": "The day's and week's appointments, a row per team member, to open an appointment or mark it done, no-show or cancelled.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "client.name",
+                "service.name",
+                "stylist.name",
+                "price"
+              ],
+              "filter": "appointments for the chosen day or week, one row per team member; stylists see only their own row, the owner sees all"
+            },
+            "actions": [
+              "bookingFlow.complete",
+              "bookingFlow.noShow",
+              "bookingFlow.salonCancel"
+            ],
+            "links": [
+              "appointment"
+            ],
+            "uses": [
+              "schedule",
+              "calendar",
+              "rowActions"
+            ]
+          },
+          {
+            "id": "upcoming-list",
+            "title": "Next up",
+            "intent": "The next appointments still to come today, soonest first, for a quick open of the record.",
+            "shows": {
+              "entity": "Booking",
+              "fields": [
+                "startsAt",
+                "client.name",
+                "service.name",
+                "stylist.name",
+                "reference"
+              ],
+              "filter": "booked appointments from now onwards, by start time; stylists only their own"
+            },
+            "links": [
+              "appointment",
+              "appointments"
+            ]
+          },
+          {
+            "id": "diary-shortcuts",
+            "title": "Book or browse",
+            "intent": "The owner books an appointment for a phone client; everyone can go to the full appointment list.",
+            "links": [
+              "appointment-new",
+              "appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointments",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "Appointments",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "Booking",
+      "about": "Every appointment, newest first: filter by state, stylist and date, search by reference or client, open one",
+      "lead": "All appointments in the salon",
+      "empty": "No appointments yet. They appear here as clients book."
+    },
+    {
+      "id": "appointment",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "OWNER|STAFF",
+      "kind": "record",
+      "entity": "Booking",
+      "about": "One appointment with client, service, time, price, note and moves: mark done, no-show, cancel for the salon",
+      "lead": "Who is coming, for what, and what's happened"
+    },
+    {
+      "id": "appointment-new",
+      "surface": "desk",
+      "path": "/desk/appointments/new",
+      "title": "New appointment",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Booking",
+      "about": "Owner books an appointment for a client by phone: client, team member, service, start and note",
+      "lead": "Add an appointment on a client's behalf"
+    },
+    {
+      "id": "services",
+      "surface": "desk",
+      "path": "/desk/services",
+      "title": "Services",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Treatments with category, length, price and whether bookable; the owner adds and edits",
+      "lead": "The treatments clients can book",
+      "empty": "No services yet. Add your first treatment so clients can book it."
+    },
+    {
+      "id": "service",
+      "surface": "desk",
+      "path": "/desk/services/[id]",
+      "title": "Service",
+      "roles": "OWNER|STAFF",
+      "kind": "record",
+      "entity": "Service",
+      "about": "One treatment with photo, description, price, length and its upcoming appointments",
+      "lead": "Treatment details"
+    },
+    {
+      "id": "service-new",
+      "surface": "desk",
+      "path": "/desk/services/new",
+      "title": "New service",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Add a treatment: name, category, length, price, description, photo, bookable",
+      "lead": "Add a treatment to the menu"
+    },
+    {
+      "id": "service-edit",
+      "surface": "desk",
+      "path": "/desk/services/[id]/edit",
+      "title": "Edit service",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Change a treatment's details, price or whether it can be booked",
+      "lead": "Update this treatment"
+    },
+    {
+      "id": "team",
+      "surface": "desk",
+      "path": "/desk/team",
+      "title": "Team",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "Stylist",
+      "about": "Team members with specialty, working days and hours",
+      "lead": "Stylists and nail technicians",
+      "empty": "No team members yet. Add one so clients can book with them."
+    },
+    {
+      "id": "stylist",
+      "surface": "desk",
+      "path": "/desk/team/[id]",
+      "title": "Team member",
+      "roles": "OWNER|STAFF",
+      "kind": "record",
+      "entity": "Stylist",
+      "about": "One team member with bio, photo, working days and hours and their upcoming appointments",
+      "lead": "Profile, hours and bookings"
+    },
+    {
+      "id": "stylist-new",
+      "surface": "desk",
+      "path": "/desk/team/new",
+      "title": "New team member",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Stylist",
+      "about": "Add a team member: name, email, specialty, working days, hours, bio, photo",
+      "lead": "Add someone to the team"
+    },
+    {
+      "id": "stylist-edit",
+      "surface": "desk",
+      "path": "/desk/team/[id]/edit",
+      "title": "Edit team member",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Stylist",
+      "about": "Change a team member's specialty, working days, hours or bio",
+      "lead": "Update this team member"
+    },
+    {
+      "id": "clients",
+      "surface": "desk",
+      "path": "/desk/clients",
+      "title": "Clients",
+      "roles": "OWNER|STAFF",
+      "kind": "list",
+      "entity": "ClientProfile",
+      "about": "Client names, email and phone with search; open one for notes",
+      "lead": "Everyone who books with the salon",
+      "empty": "No clients yet. They appear when they join or are added."
+    },
+    {
+      "id": "client",
+      "surface": "desk",
+      "path": "/desk/clients/[id]",
+      "title": "Client",
+      "roles": "OWNER|STAFF",
+      "kind": "record",
+      "entity": "ClientProfile",
+      "about": "One client with contact details, allergy and preference notes and their appointment history",
+      "lead": "Details, notes and past visits"
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "Accounts and invitations: invite stylists and manage who can sign in, with userAdmin",
+      "lead": "Who can sign in to the salon",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Owner searches everyone who can sign in, invites stylists and manages access.",
+            "links": [
+              "team",
+              "stylist-new"
+            ],
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notifications",
+      "roles": "OWNER|STAFF",
+      "kind": "inbox",
+      "about": "Notifications such as new appointments booked",
+      "custom": true,
+      "components": [
+        "notificationCenter"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "notification-inbox",
+            "title": "Notifications",
+            "intent": "Staff read their notifications, such as new appointments booked, and open the appointment each one is about.",
+            "links": [
+              "appointment"
+            ],
+            "uses": [
+              "notificationCenter"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Your settings",
+      "roles": "OWNER|STAFF",
+      "kind": "settings",
+      "about": "Own account: accountSettings (password, email, two-step, close account) and sessions",
+      "lead": "Your sign-in and account",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your name, email and password, turn on two-step sign-in, or close your account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Where you're signed in",
+            "intent": "See the devices signed in to your account and sign out any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "welcome"
+    },
+    "client": {
+      "layout": "account",
+      "access": "CLIENT",
+      "basePath": "/book",
+      "home": "book-now",
+      "menu": "client"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "OWNER|STAFF",
+      "basePath": "/desk",
+      "home": "diary",
+      "menu": "desk"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Join to book",
+          "page": "join",
+          "icon": "Scissors"
+        }
+      ],
+      "byRole": {
+        "OWNER": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "STAFF": [
+          {
+            "label": "Your settings",
+            "page": "desk-settings",
+            "icon": "SlidersHorizontal"
+          }
+        ],
+        "CLIENT": [
+          {
+            "label": "Your details",
+            "page": "client-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "about": "Hair and nails, booked your way.",
+    "columns": []
+  },
+  "menus": {
+    "client": [
+      {
+        "label": "Your visits",
+        "items": [
+          {
+            "label": "Book an appointment",
+            "page": "book-now",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "My appointments",
+            "page": "my-appointments",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Notifications",
+            "page": "client-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "The salon",
+        "items": [
+          {
+            "label": "Treatments",
+            "page": "client-services",
+            "icon": "Sparkles"
+          },
+          {
+            "label": "Meet the team",
+            "page": "client-team",
+            "icon": "Users"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Day to day",
+        "items": [
+          {
+            "label": "Diary",
+            "page": "diary",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "Appointments",
+            "page": "appointments",
+            "icon": "CalendarCheck",
+            "badge": {
+              "entity": "Booking",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Clients",
+            "page": "clients",
+            "icon": "Contact"
+          },
+          {
+            "label": "Notifications",
+            "page": "desk-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      },
+      {
+        "label": "The salon",
+        "items": [
+          {
+            "label": "Services",
+            "page": "services",
+            "icon": "Scissors"
+          },
+          {
+            "label": "Team",
+            "page": "team",
+            "icon": "Users"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "ShieldCheck",
+            "roles": "OWNER"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Service": {
+        "name": "Service",
+        "plural": "Services",
+        "icon": "Scissors"
+      },
+      "Stylist": {
+        "name": "Team member",
+        "plural": "Team",
+        "icon": "Users"
+      },
+      "ClientProfile": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "Contact"
+      },
+      "Booking": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      }
+    },
+    "states": {
+      "bookingFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "customerText": "Booked in",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Done",
+          "tone": "success",
+          "customerText": "Completed",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "customerText": "Cancelled",
+          "icon": "CalendarX"
+        },
+        "NO_SHOW": {
+          "text": "No-show",
+          "tone": "danger",
+          "customerText": "Missed",
+          "icon": "UserX"
+        }
+      }
+    },
+    "enums": {
+      "Service.category": {
+        "HAIR": {
+          "text": "Hair",
+          "icon": "Scissors"
+        },
+        "NAILS": {
+          "text": "Nails",
+          "icon": "Sparkles"
+        }
+      },
+      "Stylist.specialty": {
+        "HAIR": {
+          "text": "Hair"
+        },
+        "NAILS": {
+          "text": "Nails"
+        },
+        "HAIR_AND_NAILS": {
+          "text": "Hair and nails"
+        }
+      }
+    },
+    "fields": {
+      "Booking.startsAt": "Starts",
+      "Booking.stylist": "With",
+      "Booking.note": "Note for the salon",
+      "Service.durationMinutes": "Length (minutes)",
+      "Service.active": "Bookable"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "OWNER": "diary",
+      "STAFF": "diary",
+      "CLIENT": "book-now"
+    },
+    "registerPage": "join"
+  },
+  "entities": {
+    "Service": {
+      "api": {
+        "list": "OWNER|STAFF|CLIENT",
+        "detail": "OWNER|STAFF|CLIENT",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "category",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "form": [
+          "name",
+          "category",
+          "durationMinutes",
+          "price",
+          "description",
+          "photo",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "category",
+          "durationMinutes",
+          "price",
+          "description",
+          "photo"
+        ],
+        "filters": {
+          "categoryFilter": {
+            "field": "category",
+            "op": "eq"
+          }
+        }
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Stylist": {
+      "api": {
+        "list": "OWNER|STAFF|CLIENT",
+        "detail": "OWNER|STAFF|CLIENT",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "specialty",
+          "workingDays",
+          "startTime",
+          "endTime"
+        ],
+        "form": [
+          "name",
+          "email",
+          "specialty",
+          "workingDays",
+          "startTime",
+          "endTime",
+          "bio",
+          "photo"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "specialty",
+          "bio",
+          "photo"
+        ]
+      }
+    },
+    "ClientProfile": {
+      "api": {
+        "list": "OWNER|STAFF|CLIENT",
+        "detail": "OWNER|STAFF|CLIENT",
+        "create": "OWNER|STAFF",
+        "update": "OWNER|STAFF|CLIENT",
+        "delete": "OWNER|STAFF"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "name",
+          "email",
+          "phone",
+          "notes"
+        ],
+        "search": [
+          "name",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "bookings": [
+            "reference",
+            "startsAt",
+            "service",
+            "stylist",
+            "state"
+          ]
+        }
+      }
+    },
+    "Booking": {
+      "api": {
+        "list": "OWNER|STAFF|CLIENT",
+        "detail": "OWNER|STAFF|CLIENT",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "client",
+          "stylist",
+          "service",
+          "startsAt",
+          "price",
+          "state"
+        ],
+        "form": [
+          "client",
+          "stylist",
+          "service",
+          "startsAt",
+          "note"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt"
+      }
+    }
+  },
+  "lead": {
+    "page": "diary",
+    "because": "because the owner and stylists open the diary first every morning"
+  }
+}

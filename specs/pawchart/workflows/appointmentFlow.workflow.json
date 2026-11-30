@@ -1,0 +1,31 @@
+{"kind": "stateMachine", "name": "appointmentFlow", "label": "Appointment lifecycle", "subject": "Appointment", "initial": "REQUESTED", "states": ["REQUESTED", "CONFIRMED", "CHECKED_IN", "COMPLETED", "CANCELLED", "NO_SHOW"], "final": ["COMPLETED", "CANCELLED", "NO_SHOW"], "transitions": [
+  {"action": "confirm", "label": "Confirm", "from": ["REQUESTED"], "to": "CONFIRMED", "roles": "RECEPTION", "pre": {"requireFields": ["vet"]}, "effects": [
+    {"set": {"confirmedAt": "$now"}},
+    {"notify": {
+      "to": {"roles": ["OWNER"]},
+      "title": "Your appointment for {reason} is confirmed",
+      "kind": "appointments"
+    }}
+  ]},
+  {"action": "checkIn", "label": "Check in", "from": ["CONFIRMED"], "to": "CHECKED_IN", "roles": "RECEPTION|VET", "effects": [{"set": {"checkedInAt": "$now"}}]},
+  {"action": "complete", "label": "Complete", "from": ["CHECKED_IN"], "to": "COMPLETED", "roles": "VET", "effects": [{"set": {"completedAt": "$now"}}]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["REQUESTED", "CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "OWNER|RECEPTION",
+    "pre": {"where": [
+      {
+        "test": {"any": [{"$row.owner.user": "$actor.id"}, {"$actor.role": {"in": ["RECEPTION"]}}]},
+        "message": "Only the owner on this appointment can do this."
+      }
+    ]},
+    "effects": [
+      {"set": {"cancelledAt": "$now"}},
+      {"notify": {"to": {"roles": ["RECEPTION"]}, "title": "An appointment was cancelled", "kind": "appointments"}}
+    ],
+    "ui": {"confirm": "Cancel this appointment?"}
+  },
+  {"action": "markNoShow", "label": "Mark no show", "from": ["CONFIRMED"], "to": "NO_SHOW", "roles": "RECEPTION", "effects": [{"set": {"noShowAt": "$now"}}], "ui": {"danger": true}}
+]}

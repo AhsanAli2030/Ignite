@@ -76,6 +76,33 @@ site). All code, no model, nothing after the writers.
   moment); the writers' file rules require `<HomeOpening layout="…">` (or a style opening piece) in that file and
   `<SiteHeader form="…">` in `chrome/header.tsx`.
 
+## 4b. Footer forms (2026-11-30)
+
+A similarity check found every site's footer the same: two columns (the pages, then Contact) with the right side empty.
+`shellFromBrief` always built the same columns, the kit had no footer piece, and the card had no footer field.
+
+- **`SiteFooter`** (`studio/sitekit/src/kit/SiteFooter.tsx`): the whole footer in five arrangements, named as `axes.ts`
+  names its footer axis: `columns` (the mark and the note, a column per group of links, contact details and hours, small
+  print under a rule), `one-line` (one slim row: the mark, a few links, one way to reach them, the year), `giant-type` (a
+  short row of links and the contact details, then the name as wide as the page, sized in container units from its
+  length), `panels` (two or three tinted panels: visit or contact, the pages, the main action), `colophon` (a quiet centred
+  block). It reads `site` itself, shows each contact detail once (the Contact column and `site.contact` are merged), is a
+  server component with no script, and takes `tone`, `className`, `headingClassName`, `linkClassName`, `nameClassName`,
+  `nameSize`, `panelClassName`, `labels`. Gallery `/kit/footers`.
+- **More to arrange.** `plan.footer` and `site.footer` gain optional `hours` (the Brief's places' opening hours, a line
+  each) and `action` (the main action); six pages or more are split into two groups. Older plans stay valid.
+- **The card** gains `footer` (not the last 3; at most 2 in the last 8: with five forms "2 in 10" would leave nothing to
+  draw), only when `STUDIO_VARIETY2` is not `off`. No `colophon` where the design centres nothing (alignment flush-left or
+  asymmetric), no `giant-type` for a name over 30 characters.
+- **Card and fingerprint agree.** The card decides the form. A direction is read with the card beside it
+  (`seed.ts` `underCard`): its fingerprint's footer axis, and its "structure in short" line, say the form the card drew.
+  The family's own "no giant type in the footer" rule gives way to the card (`familyRulesUnderCard`): the card's rules
+  ban giant type in `chrome/footer.tsx` unless the form is `giant-type`. The family's `footers` line and the Plan's
+  footer direction stay as the footer's mood only (`plan-look.md`, the card's text, the footer writer's ask).
+- **Enforced**: `chrome/footer.tsx` must use `<SiteFooter … form="…">` with the drawn form (relaxed on a writer's last
+  try, as the header's rule is). The stub is already the kit's footer in that form. A site with no card, or a card with no
+  footer (older sites, from-URL sites, edits), keeps the hand-written footer.
+
 ## 5. Results
 
 ### Round 1 (2026-11-28, same 10 businesses, `studio-data/campaign/2026-11-28/r1`)

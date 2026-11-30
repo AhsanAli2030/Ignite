@@ -1,0 +1,1298 @@
+{
+  "version": 2,
+  "app": {"name": "chairsideledger", "title": "ChairSide Ledger", "description": "Runs a dental clinic: patient files, priced treatment plans, appointments and payments in one place.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5422, "apiPort": 5423}},
+  "backend": {
+    "roles": [
+      {"name": "DENTIST", "label": "Dentist", "staff": true, "description": "Examines patients and writes their treatment plans."},
+      {"name": "FRONT_DESK", "label": "Front desk", "staff": true, "description": "Books appointments and takes payments."}
+    ],
+    "entities": [
+      {
+        "model": "Patient",
+        "label": ["fullName"],
+        "fields": {"reference": "string!unique", "fullName": "string", "dateOfBirth": "date", "phone": "phone", "email": "email?", "address": "address?", "allergies": "text?", "medicalHistory": "text?", "insurer": "string?"},
+        "system": ["reference"],
+        "numbering": {"field": "reference", "prefix": "PT-", "pad": 5, "start": 1},
+        "api": {"list": "DENTIST|FRONT_DESK", "detail": "DENTIST|FRONT_DESK", "create": "DENTIST|FRONT_DESK", "update": "DENTIST|FRONT_DESK", "delete": "DENTIST|FRONT_DESK"},
+        "attachments": true,
+        "ui": {"list": ["reference", "fullName", "dateOfBirth", "phone", "insurer"], "form": ["fullName", "dateOfBirth", "phone", "email", "address", "allergies", "medicalHistory", "insurer"], "search": [
+          "fullName",
+          "reference",
+          "phone"
+        ]},
+        "detail": {"include": {
+          "notes": ["writtenAt", "note"],
+          "plans": ["reference", "title", "state", "total"],
+          "appointments": ["reference", "startsAt", "reason", "state"],
+          "charges": ["reference", "description", "amount", "balance", "state"]
+        }}
+      },
+      {
+        "model": "ClinicalNote",
+        "fields": {"patient": {"relation": "Patient", "onDelete": "Cascade", "inverse": "notes"}, "writtenAt": "datetime=now", "note": "richtext"},
+        "system": ["writtenAt"],
+        "api": {"list": "DENTIST|FRONT_DESK", "detail": "DENTIST|FRONT_DESK", "create": "DENTIST", "update": "DENTIST", "delete": "DENTIST"},
+        "ui": {"list": ["patient", "writtenAt", "note"], "form": ["patient", "note"], "search": ["note"]}
+      },
+      {
+        "model": "TreatmentPlan",
+        "label": ["title"],
+        "fields": {"reference": "string!unique", "patient": {"relation": "Patient", "onDelete": "Restrict", "inverse": "plans"}, "dentist": "string?", "title": "string", "total": {"sum": "items.price"}, "depositAmount": "money?", "signature": {"type": "signature?", "edit": "DENTIST|FRONT_DESK"}, "signedByName": {"type": "string?", "edit": "DENTIST|FRONT_DESK"}, "acceptedAt": "datetime?", "notes": "text?", "offeredAt": "datetime?", "declinedAt": "datetime?", "inProgressAt": "datetime?", "completedAt": "datetime?", "cancelledAt": "datetime?", "stateNote": "text?"},
+        "system": ["reference", "dentist", "acceptedAt", "offeredAt", "declinedAt", "inProgressAt", "completedAt", "cancelledAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "TP-", "pad": 5, "start": 1},
+        "api": {"list": "DENTIST|FRONT_DESK", "detail": "DENTIST|FRONT_DESK", "create": "DENTIST", "update": "DENTIST", "delete": "DENTIST"},
+        "attachments": true,
+        "ui": {"list": ["reference", "patient", "title", "state", "total", "depositAmount"], "form": ["patient", "title", "depositAmount", "notes"], "search": ["title", "reference"]},
+        "detail": {"include": {
+          "items": ["procedure", "tooth", "price", "completedAt"],
+          "charges": ["reference", "description", "amount", "state"],
+          "appointments": ["reference", "startsAt", "reason"]
+        }}
+      },
+      {
+        "model": "PlanItem",
+        "fields": {"plan": {"relation": "TreatmentPlan", "onDelete": "Cascade", "inverse": "items"}, "procedure": "string", "tooth": "string?", "price": "money", "completedAt": "datetime?"},
+        "system": ["completedAt"],
+        "api": {"list": "DENTIST|FRONT_DESK", "detail": "DENTIST|FRONT_DESK", "create": "DENTIST", "update": "DENTIST", "delete": "DENTIST"},
+        "ui": {"list": ["plan", "procedure", "tooth", "price", "completedAt"], "form": ["plan", "procedure", "tooth", "price"], "search": ["procedure", "tooth"]}
+      },
+      {
+        "model": "Appointment",
+        "label": ["startsAt"],
+        "fields": {
+          "reference": "string!unique",
+          "patient": {"relation": "Patient", "onDelete": "Restrict", "inverse": "appointments"},
+          "dentist": "string",
+          "startsAt": "datetime",
+          "durationMinutes": "int=30",
+          "endsAt": {"computed": {"shift": ["$row.startsAt", {"minutes": "$row.durationMinutes"}]}, "type": "datetime"},
+          "reason": "string",
+          "plan": {"relation": "TreatmentPlan", "onDelete": "SetNull", "optional": true, "inverse": "appointments"},
+          "checkedInAt": "datetime?",
+          "completedAt": "datetime?",
+          "cancelledAt": "datetime?",
+          "noShowAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "checkedInAt", "completedAt", "cancelledAt", "noShowAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "APT-", "pad": 5, "start": 1},
+        "unique": [["dentist", "startsAt"]],
+        "api": {"list": "DENTIST|FRONT_DESK", "detail": "DENTIST|FRONT_DESK", "create": "DENTIST|FRONT_DESK", "update": "DENTIST|FRONT_DESK", "delete": "DENTIST|FRONT_DESK"},
+        "hooks": {
+          "onCreate": [
+            {"if": {"$row.state": ["BOOKED", "CHECKED_IN"]}, "then": [
+              {
+                "find": "Appointment",
+                "where": {"dentist": "$row.dentist", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "That dentist already has a visit then.", "status": 409}
+            ]}
+          ],
+          "onUpdate": [
+            {"if": {"$row.state": ["BOOKED", "CHECKED_IN"]}, "then": [
+              {
+                "find": "Appointment",
+                "where": {"dentist": "$row.dentist", "id": {"ne": "$row.id"}, "state": ["BOOKED", "CHECKED_IN"], "startsAt": {"lt": "$row.endsAt"}, "endsAt": {"gt": "$row.startsAt"}},
+                "as": "clash",
+                "require": false
+              },
+              {"assert": {"$clash": {"isNull": true}}, "message": "That dentist already has a visit then.", "status": 409}
+            ]}
+          ]
+        },
+        "ui": {"list": ["reference", "patient", "dentist", "startsAt", "reason", "state"], "form": ["patient", "dentist", "startsAt", "durationMinutes", "reason", "plan"], "search": ["reason", "dentist", "reference"], "dateField": "startsAt"}
+      },
+      {
+        "model": "Charge",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "patient": {"relation": "Patient", "onDelete": "Restrict", "inverse": "charges"},
+          "plan": {"relation": "TreatmentPlan", "onDelete": "SetNull", "optional": true, "inverse": "charges"},
+          "description": "string",
+          "kind": {"values": ["VISIT", "DEPOSIT"], "default": "VISIT"},
+          "amount": "money?",
+          "paid": {"sum": "payments.amount"},
+          "balance": {"computed": "$row.amount - $row.paid", "type": "money"},
+          "paidAt": "datetime?",
+          "voidAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "amount", "paidAt", "voidAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "CHG-", "pad": 5, "start": 1},
+        "api": {"list": "FRONT_DESK|DENTIST", "detail": "FRONT_DESK|DENTIST", "update": "FRONT_DESK", "delete": "DENTIST|FRONT_DESK"},
+        "ui": {"list": ["reference", "patient", "description", "kind", "amount", "paid", "balance", "state"], "form": ["description", "kind"], "search": [
+          "description",
+          "reference"
+        ]},
+        "detail": {"include": {"payments": ["amount", "method", "receivedAt"]}}
+      },
+      {
+        "model": "Payment",
+        "fields": {"charge": {"relation": "Charge", "onDelete": "Cascade", "inverse": "payments"}, "amount": "money", "method": {"values": ["CARD", "CASH", "BANK_TRANSFER", "INSURANCE"]}, "receivedAt": "datetime=now"},
+        "system": ["receivedAt"],
+        "api": {"list": "FRONT_DESK|DENTIST", "detail": "FRONT_DESK|DENTIST", "create": "FRONT_DESK", "update": "FRONT_DESK", "delete": "FRONT_DESK"},
+        "invariants": [{"test": {"$row.amount": {"gt": 0}}, "message": "A payment must be more than zero."}],
+        "ui": {"list": ["charge", "amount", "method", "receivedAt"], "form": ["charge", "amount", "method"], "search": [], "dateField": "receivedAt"}
+      }
+    ],
+    "auth": {"reset": true, "invite": {"by": "FRONT_DESK", "roles": "DENTIST|FRONT_DESK"}, "twoFactor": {"require": "DENTIST|FRONT_DESK"}, "magicLink": false, "deleteAccount": true, "admin": "FRONT_DESK"}
+  },
+  "frontend": {
+    "theme": {"preset": "default", "font": "instrument-sans", "mode": "light", "radius": "md"},
+    "brand": {"name": "ChairSide Ledger", "tagline": "Files, plans, visits and fees on one chart", "logoIcon": "Stethoscope"},
+    "design": {
+      "colors": {"background": "#E4E7EE", "foreground": "#1B242C", "primary": "#566800", "primaryForeground": "#F4F8DF", "card": "#F4F6FA", "muted": "#D3D8E2", "mutedForeground": "#4A5762", "accent": "#778A00", "border": "#BDC4D0", "dark": {
+        "background": "#12181D",
+        "foreground": "#E6ECF0",
+        "primary": "#C3E04A",
+        "primaryForeground": "#12181D",
+        "card": "#1A2229",
+        "muted": "#232C34",
+        "mutedForeground": "#9AA7B1",
+        "accent": "#B4D43A",
+        "border": "#333E48"
+      }},
+      "typography": {"heading": "league-spartan", "body": "instrument-sans", "headingWeight": 600, "headingCase": "normal", "headingTracking": "tight", "labels": "upper", "scale": "standard"},
+      "shape": {"corners": "rounded", "buttons": "rounded", "shadows": "none", "radius": "md"},
+      "spacing": "compact",
+      "header": {"layout": "classic", "logo": "mark"},
+      "footer": {"tone": "light"},
+      "sections": {"align": "left"},
+      "console": {"nav": "topbar", "sidebar": "dark"},
+      "account": {"nav": "tabs"},
+      "styles": {"chartSheet": "bg-card border border-border rounded-md p-4 relative", "feeFigure": "font-heading text-3xl tabular-nums text-foreground leading-none", "enamelRule": "h-px w-10 bg-primary", "slateTray": "bg-muted/50 rounded-lg p-4 sm:p-5", "fileGrid": "grid gap-5 sm:grid-cols-2 lg:grid-cols-3", "patientTab": "bg-card border border-border rounded-md p-5 flex flex-col gap-2", "toothNumber": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground tabular-nums", "stageCount": "font-heading text-primary tabular-nums", "visitSpine": "relative border-l border-border pl-6 ml-3 flex flex-col gap-6", "visitStep": "relative before:absolute before:-left-[29px] before:top-1.5 before:h-2 before:w-2 before:rounded-full before:bg-primary", "aftercareNote": "bg-primary/10 border-l-2 border-primary rounded-md p-5 text-sm text-foreground", "clinicName": "font-heading text-4xl sm:text-5xl tracking-tight text-foreground", "arrivalRail": "flex gap-4 overflow-x-auto snap-x pb-2", "chairsideStrip": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground border-t border-border py-2 px-4", "recallStatement": "font-heading text-display text-foreground max-w-2xl leading-[1.02] tracking-tight", "chartLabel": "text-[11px] uppercase tracking-[0.18em] text-muted-foreground"},
+      "elements": {
+        "pageHeader": {
+          "variant": "split",
+          "parts": {"title": "font-heading text-title text-foreground", "eyebrow": "text-[11px] tracking-[0.2em] uppercase text-primary", "lead": "text-sm text-muted-foreground max-w-prose"},
+          "size": "md"
+        },
+        "field": {"variant": "stacked", "parts": {
+          "label": "text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "control": "bg-card border-border",
+          "hint": "text-xs text-muted-foreground"
+        }},
+        "card": {"variant": "stacked", "parts": {
+          "root": "bg-card border border-border rounded-md",
+          "title": "font-heading text-lg text-foreground",
+          "meta": "text-xs text-muted-foreground tabular-nums"
+        }},
+        "status": {"variant": "dot", "parts": {"text": "text-xs"}},
+        "emptyState": {"variant": "plain", "parts": {
+          "title": "font-heading text-xl text-foreground",
+          "text": "text-sm text-muted-foreground",
+          "icon": "text-primary"
+        }},
+        "dataTable": {"variant": "rows", "parts": {
+          "head": "text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "row": "border-b border-border/70 hover:bg-primary/5 leading-relaxed",
+          "cell": "py-2.5 text-sm tabular-nums"
+        }},
+        "tabs": {"variant": "vertical", "parts": {
+          "tab": "text-xs uppercase tracking-[0.14em] text-muted-foreground data-[state=active]:text-primary data-[state=active]:bg-primary/10",
+          "count": "text-primary tabular-nums"
+        }},
+        "calendar": {"variant": "strip", "parts": {
+          "day": "font-heading text-2xl tabular-nums data-[state=selected]:bg-primary/15 data-[state=selected]:text-primary",
+          "header": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground"
+        }},
+        "schedule": {"variant": "agenda", "parts": {
+          "event": "bg-card border-l-2 border-primary text-foreground text-xs",
+          "now": "bg-primary",
+          "hours": "text-[11px] text-muted-foreground tabular-nums",
+          "title": "font-heading"
+        }},
+        "map": {"variant": "full", "parts": {
+          "pin": "bg-primary text-primary-foreground",
+          "item": "bg-card border-b border-border text-sm"
+        }},
+        "thread": {"variant": "bubbles", "parts": {
+          "bubble": "bg-card border border-border text-sm",
+          "day": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground"
+        }},
+        "chart": {"variant": "bare", "parts": {
+          "title": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "bar": "fill-primary"
+        }},
+        "brand": {"variant": "name", "parts": {
+          "wordmark": "font-heading tracking-tight text-foreground",
+          "tagline": "text-xs text-muted-foreground"
+        }},
+        "navLinks": {"variant": "underline", "parts": {
+          "link": "text-[11px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground",
+          "badge": "bg-primary text-primary-foreground"
+        }},
+        "accountMenu": {
+          "variant": "button",
+          "parts": {"face": "font-heading text-xs bg-primary/10 text-primary border border-border", "link": "font-heading text-2xl text-foreground", "who": "text-xs text-muted-foreground"},
+          "face": "circle",
+          "panel": "sheet",
+          "signedOut": "button"
+        },
+        "mobileNav": {"variant": "sheet", "parts": {
+          "link": "font-heading text-xl text-foreground",
+          "note": "text-xs text-muted-foreground"
+        }},
+        "chat": {"variant": "dock", "parts": {
+          "sender": "font-heading text-sm text-foreground",
+          "day": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground"
+        }},
+        "board": {"variant": "lanes", "parts": {
+          "column": "bg-muted/50 rounded-md",
+          "columnTitle": "font-heading text-base text-foreground",
+          "count": "text-primary tabular-nums",
+          "card": "bg-card border border-border rounded-md",
+          "lane": "bg-muted/50 rounded-md"
+        }},
+        "gantt": {"variant": "lanes", "parts": {
+          "bar": "bg-primary/80 text-primary-foreground rounded-sm",
+          "today": "border-primary",
+          "barName": "text-xs"
+        }},
+        "attachments": {"variant": "inline", "parts": {
+          "chip": "bg-primary/10 text-primary text-xs border border-border",
+          "title": "text-[11px] uppercase tracking-[0.14em] text-muted-foreground",
+          "add": "text-primary text-xs"
+        }},
+        "notificationCenter": {"variant": "list", "parts": {
+          "groupLabel": "text-[11px] uppercase tracking-[0.16em] text-muted-foreground",
+          "unreadDot": "bg-primary"
+        }},
+        "headerBar": {"variant": "sticky", "parts": {"root": "bg-background text-foreground border-b border-border"}},
+        "sideBar": {"variant": "rail", "parts": {
+          "panel": "bg-card text-foreground border-r border-border",
+          "toggle": "text-muted-foreground hover:text-foreground"
+        }},
+        "signaturePad": {"variant": "box", "parts": {
+          "frame": "bg-card border border-border rounded-md",
+          "baseline": "border-primary/60",
+          "label": "text-[11px] uppercase tracking-[0.14em] text-muted-foreground"
+        }},
+        "breadcrumbs": {"variant": "chevron", "parts": {
+          "link": "text-[11px] uppercase tracking-[0.14em] text-muted-foreground hover:text-foreground",
+          "current": "text-[11px] uppercase tracking-[0.14em] text-foreground"
+        }},
+        "launcher": {"variant": "tiles", "parts": {
+          "tile": "bg-card border border-border rounded-md hover:bg-primary/5",
+          "label": "font-heading text-lg text-foreground",
+          "count": "text-primary tabular-nums"
+        }}
+      },
+      "page": {"wide": "max-w-6xl mx-auto px-4 sm:px-6 py-6", "narrow": "max-w-2xl mx-auto px-4 sm:px-6 py-6"},
+      "customCss": ".tabular-nums{font-variant-numeric:tabular-nums}",
+      "density": "compact",
+      "emphasis": "tint",
+      "house": {"tabMore": "account", "brandMark": "circle", "formActions": "start", "back": "crumb", "smallPrint": "plain"}
+    },
+    "auth": {"signInPage": "sign-in", "landing": {"DENTIST": "my-day", "FRONT_DESK": "desk-today"}},
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "sign-in", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-3 flex flex-col items-start gap-3", "children": [
+              {"el": "div", "class": "@enamelRule"},
+              {"el": "div", "class": "w-full flex items-end justify-between gap-6", "children": [
+                {"el": "brand", "variant": "stacked", "tagline": true},
+                {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "signedOut": "button"}
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "max-w-6xl mx-auto px-4 sm:px-6 py-8 mt-8 flex flex-col gap-2", "children": [
+            {"el": "div", "class": "@enamelRule"},
+            {"el": "p", "class": "@chartLabel", "text": "Staff entrance · chart sheet"},
+            {"el": "smallPrint", "variant": "stacked", "note": "Patient files stay behind the sign-in."}
+          ]}
+        ]
+      }},
+      "clinic": {"layout": "console", "access": "DENTIST|FRONT_DESK", "basePath": "/clinic", "home": "clinic-home", "menu": "clinic", "chrome": {
+        "frame": "launcher",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "class": "border-b border-border bg-background", "children": [
+            {"el": "div", "class": "flex items-center gap-4 px-4 sm:px-6 h-12", "children": [
+              {"el": "brand", "variant": "name", "home": "clinic-home"},
+              {"el": "breadcrumbs", "variant": "chevron", "home": "clinic-home", "class": "flex-1 min-w-0 text-sm text-muted-foreground"},
+              {"el": "bell"},
+              {"el": "accountMenu", "variant": "button", "face": "circle", "panel": "sheet", "side": "right", "signedOut": "button", "theme": true}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "class": "chairsideStrip chairsideStrip", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 text-[11px] uppercase tracking-[0.16em] text-muted-foreground border-t border-border py-2 px-4 sm:px-6", "children": [{"el": "smallPrint", "variant": "inline"}]}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"notifications": {"roles": "DENTIST|FRONT_DESK", "page": "notifications"}, "account": {
+      "signedOut": [{"label": "Sign in to the clinic", "page": "sign-in", "icon": "Stethoscope"}],
+      "byRole": {
+        "DENTIST": [
+          {"label": "Your account", "page": "settings", "icon": "ShieldCheck"},
+          {"label": "Notifications", "page": "notifications", "icon": "BellRing"}
+        ],
+        "FRONT_DESK": [
+          {"label": "Your account", "page": "settings", "icon": "ShieldCheck"},
+          {"label": "Clinic team", "page": "people", "icon": "Users"},
+          {"label": "Notifications", "page": "notifications", "icon": "BellRing"}
+        ]
+      }
+    }},
+    "footer": {"note": "ChairSide Ledger — patient files, plans, visits and payments in one place"},
+    "menus": {"clinic": [
+      {"label": "Today", "items": [
+        {"label": "Clinic home", "page": "clinic-home", "icon": "LayoutGrid"},
+        {"label": "My day", "page": "my-day", "icon": "CalendarClock", "roles": "DENTIST"},
+        {"label": "Today at the desk", "page": "desk-today", "icon": "ConciergeBell", "roles": "FRONT_DESK"}
+      ]},
+      {"label": "Patients", "items": [
+        {"label": "Patients", "page": "patients", "icon": "Contact"},
+        {"label": "Clinical notes", "page": "clinical-notes", "icon": "NotebookPen"}
+      ]},
+      {"label": "Treatment", "items": [
+        {"label": "Treatment plans", "page": "treatment-plans", "icon": "ClipboardList", "badge": {"entity": "TreatmentPlan", "states": ["OFFERED"]}},
+        {"label": "Planned treatments", "page": "plan-items", "icon": "Syringe"}
+      ]},
+      {"label": "Visits", "items": [
+        {"label": "Appointments", "page": "appointments", "icon": "CalendarDays"},
+        {"label": "Appointment list", "page": "appointment-list", "icon": "ListChecks"}
+      ]},
+      {"label": "Money", "items": [
+        {"label": "Charges", "page": "charges", "icon": "Receipt", "badge": {"entity": "Charge", "states": ["OPEN"]}},
+        {"label": "Payments", "page": "payments", "icon": "Banknote"},
+        {"label": "Money owed and received", "page": "money-report", "icon": "ChartColumn", "roles": "FRONT_DESK"},
+        {"label": "Plan acceptance", "page": "acceptance-report", "icon": "ChartPie", "roles": "DENTIST"}
+      ]}
+    ]},
+    "labels": {
+      "entities": {"Patient": {"name": "Patient", "plural": "Patients", "icon": "Contact"}, "ClinicalNote": {"name": "Clinical note", "plural": "Clinical notes", "icon": "NotebookPen"}, "TreatmentPlan": {"name": "Treatment plan", "plural": "Treatment plans", "icon": "ClipboardList"}, "PlanItem": {"name": "Planned treatment", "plural": "Planned treatments", "icon": "Syringe"}, "Appointment": {"name": "Appointment", "plural": "Appointments", "icon": "CalendarDays"}, "Charge": {"name": "Charge", "plural": "Charges", "icon": "Receipt"}, "Payment": {"name": "Payment", "plural": "Payments", "icon": "Banknote"}},
+      "states": {
+        "treatmentPlanFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "PencilLine"}, "OFFERED": {"text": "Offered", "tone": "info", "icon": "Send"}, "ACCEPTED": {"text": "Accepted", "tone": "success", "icon": "BadgeCheck"}, "IN_PROGRESS": {"text": "In progress", "tone": "primary", "icon": "Hammer"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "DECLINED": {"text": "Declined", "tone": "danger", "icon": "ThumbsDown"}, "CANCELLED": {"text": "Cancelled", "tone": "neutral", "icon": "Ban"}},
+        "appointmentFlow": {"BOOKED": {"text": "Booked", "tone": "info", "icon": "CalendarCheck"}, "CHECKED_IN": {"text": "Checked in", "tone": "primary", "icon": "UserCheck"}, "COMPLETED": {"text": "Completed", "tone": "success", "icon": "CircleCheck"}, "CANCELLED": {"text": "Cancelled", "tone": "neutral", "icon": "Ban"}, "NO_SHOW": {"text": "No-show", "tone": "warning", "icon": "UserX"}},
+        "chargeFlow": {"OPEN": {"text": "Open", "tone": "warning", "icon": "CircleDollarSign"}, "PAID": {"text": "Paid", "tone": "success", "icon": "BadgeCheck"}, "VOID": {"text": "Voided", "tone": "neutral", "icon": "Ban"}}
+      },
+      "enums": {"Charge.kind": {"VISIT": {"text": "Visit"}, "DEPOSIT": {"text": "Deposit"}}, "Payment.method": {
+        "CARD": {"text": "Card", "icon": "CreditCard"},
+        "CASH": {"text": "Cash", "icon": "Banknote"},
+        "BANK_TRANSFER": {"text": "Bank transfer", "icon": "Landmark"},
+        "INSURANCE": {"text": "Insurance", "icon": "ShieldPlus"}
+      }}
+    },
+    "pages": [
+      {"id": "sign-in", "surface": "entry", "path": "/", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "min-h-screen bg-background flex items-center", "children": [
+          {"el": "section", "class": "max-w-xl w-full mx-auto px-6 py-16 flex flex-col gap-8", "children": [
+            {"el": "p", "class": "@chartLabel", "text": "ChairSide Ledger"},
+            {"el": "h1", "class": "@recallStatement", "text": "Every chart, plan and fee, ready when the chair is."},
+            {"el": "div", "class": "@enamelRule"},
+            {"el": "p", "class": "text-muted-foreground", "text": "Clinic staff sign in with the email and password on their account. Dentists land on their day, the front desk on today's arrivals."},
+            {"el": "div", "class": "@chartSheet", "children": [
+              {"el": "form", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "text": "Sign in to the clinic", "pendingText": "Signing in…"}
+              ]}
+            ]},
+            {"el": "p", "class": "text-sm text-muted-foreground", "text": "Lost your password? Ask the front desk to send you a reset link."}
+          ]}
+        ]}
+      ]},
+      {"id": "clinic-home", "surface": "clinic", "path": "/clinic", "title": "Clinic", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Which file, which chair, which fee", "lead": "What is waiting this morning, then the way into every part of the clinic."},
+        {"el": "use", "view": "chartRow"},
+        {"el": "section", "class": "mt-8 flex flex-col gap-4", "children": [
+          {"el": "h2", "class": "@chartLabel", "text": "Today at the clinic"},
+          {"el": "figures", "variant": "lead", "items": [
+            {"label": "Visits today", "entity": "Appointment", "period": "today", "state": ["BOOKED", "CHECKED_IN"], "hint": "Booked or already in the chair", "to": "appointment-list"},
+            {"label": "Plans awaiting a signature", "entity": "TreatmentPlan", "state": ["OFFERED"], "hint": "Offered, not yet signed", "to": "treatment-plans"},
+            {"label": "Open charges", "entity": "Charge", "state": ["OPEN"], "hint": "Still to collect", "to": "charges"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12 flex flex-col gap-4", "children": [
+          {"el": "h2", "class": "@chartLabel", "text": "Where to go"},
+          {"el": "div", "class": "@enamelRule"},
+          {"el": "launcher", "menu": "clinic", "variant": "tiles", "label": "Sections of the clinic"}
+        ]}
+      ]},
+      {"id": "my-day", "surface": "clinic", "path": "/clinic/my-day", "title": "My day", "roles": "DENTIST", "layout": "wide", "view": [
+        {"el": "band", "tone": "ink", "pad": "lg", "width": "wide", "label": "Next in the chair", "children": [
+          {
+            "el": "each",
+            "source": {"entity": "Appointment", "filter": {"state": ["CHECKED_IN", "BOOKED"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 1},
+            "as": "n",
+            "live": 30,
+            "empty": [
+              {"el": "h1", "class": "recallStatement font-heading text-display", "text": "The chair is free for the rest of today."},
+              {"el": "a", "to": "appointment-new", "class": "text-sm underline underline-offset-4", "text": "Book a visit"}
+            ],
+            "children": [
+              {"el": "div", "class": "grid gap-6 lg:grid-cols-[auto_1fr_auto] lg:items-end", "children": [
+                {"el": "p", "class": "font-heading text-display tabular-nums leading-none", "text": "{time:$n.startsAt}"},
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "p", "class": "@chartLabel", "text": "Next in the chair"},
+                  {"el": "h1", "class": "font-heading text-4xl tracking-tight", "children": [
+                    {"el": "a", "to": {"page": "patient-detail", "params": {"id": "$n.patient.id"}}, "text": "{$n.patient.fullName}"}
+                  ]},
+                  {"el": "p", "class": "text-sm", "text": "{$n.reason}, booked for {$n.durationMinutes} minutes"}
+                ]},
+                {"el": "div", "class": "flex flex-wrap items-center gap-3", "children": [
+                  {"el": "status", "value": "$n.state"},
+                  {"el": "a", "to": {"page": "appointment", "params": {"id": "$n.id"}}, "class": "text-sm underline underline-offset-4", "text": "Open visit"},
+                  {"el": "button", "action": {"transition": "appointmentFlow.finish", "record": "$n"}, "text": "Finish visit", "pendingText": "Finishing…"}
+                ]}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "div", "class": "grid gap-10 lg:grid-cols-[3fr_2fr] mt-8", "children": [
+          {"el": "section", "class": "flex flex-col gap-3", "children": [
+            {"el": "div", "class": "flex items-baseline justify-between", "children": [
+              {"el": "h2", "class": "font-heading text-2xl tracking-tight", "text": "Today's visits"},
+              {"el": "a", "to": "appointment-new", "class": "text-sm underline underline-offset-4", "text": "Book a visit"}
+            ]},
+            {"el": "div", "class": "@enamelRule"},
+            {
+              "el": "schedule",
+              "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN", "COMPLETED"]}},
+              "start": "startsAt",
+              "end": "endsAt",
+              "as": "a",
+              "title": "{$a.patient.fullName} · {$a.reason}",
+              "subtitle": "{$a.plan.title}",
+              "to": {"page": "appointment", "params": {"id": "$a.id"}},
+              "skip": ["CANCELLED", "NO_SHOW"],
+              "view": "day",
+              "live": 30
+            }
+          ]},
+          {"el": "aside", "class": "flex flex-col gap-3", "children": [
+            {"el": "h2", "class": "font-heading text-2xl tracking-tight", "text": "Plans waiting on you"},
+            {"el": "div", "class": "@enamelRule"},
+            {"el": "tabs", "tabs": [
+              {"id": "drafts", "label": "Drafts to offer", "count": {"entity": "TreatmentPlan", "filter": {"state": ["DRAFT"]}}, "children": [
+                {
+                  "el": "each",
+                  "tag": "div",
+                  "class": "flex flex-col divide-y divide-border",
+                  "source": {"entity": "TreatmentPlan", "filter": {"state": ["DRAFT"]}, "sort": "createdAt:desc", "limit": 20},
+                  "as": "p",
+                  "empty": [
+                    {"el": "emptyState", "icon": "ClipboardList", "title": "No drafts waiting", "text": "Start a plan for a patient you have examined.", "action": {"label": "New plan", "to": "treatment-plan-new"}}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "flex flex-col gap-2 py-4", "children": [
+                      {"el": "a", "to": {"page": "treatment-plan", "params": {"id": "$p.id"}}, "class": "font-heading text-lg text-foreground", "text": "{$p.title}"},
+                      {"el": "p", "class": "@toothNumber", "text": "{$p.reference} for {$p.patient.fullName}"},
+                      {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                        {"el": "span", "class": "@feeFigure text-lg", "text": "{money:$p.total}"},
+                        {"el": "button", "action": {"transition": "treatmentPlanFlow.offer", "record": "$p"}, "text": "Offer to patient", "pendingText": "Offering…"}
+                      ]},
+                      {"el": "span", "class": "text-xs text-muted-foreground", "text": "Deposit asked {money:$p.depositAmount}", "when": {"$p.depositAmount": {"gt": 0}}}
+                    ]}
+                  ]
+                }
+              ]},
+              {"id": "accepted", "label": "Accepted, to start", "count": {"entity": "TreatmentPlan", "filter": {"state": ["ACCEPTED"]}}, "children": [
+                {
+                  "el": "each",
+                  "tag": "div",
+                  "class": "flex flex-col divide-y divide-border",
+                  "source": {"entity": "TreatmentPlan", "filter": {"state": ["ACCEPTED"]}, "sort": "acceptedAt:asc", "limit": 20},
+                  "as": "p",
+                  "empty": [
+                    {"el": "emptyState", "icon": "BadgeCheck", "title": "Nothing accepted yet", "text": "Plans appear here once a patient has signed."}
+                  ],
+                  "children": [
+                    {"el": "div", "class": "flex flex-col gap-2 py-4", "children": [
+                      {"el": "a", "to": {"page": "treatment-plan", "params": {"id": "$p.id"}}, "class": "font-heading text-lg text-foreground", "text": "{$p.title}"},
+                      {"el": "p", "class": "@toothNumber", "text": "{$p.reference} for {$p.patient.fullName}, signed {date:$p.acceptedAt}"},
+                      {"el": "div", "class": "flex items-center justify-between gap-3", "children": [
+                        {"el": "span", "class": "@feeFigure text-lg", "text": "{money:$p.total}"},
+                        {"el": "button", "action": {"transition": "treatmentPlanFlow.start", "record": "$p"}, "text": "Start treatment", "pendingText": "Starting…"}
+                      ]}
+                    ]}
+                  ]
+                }
+              ]}
+            ]},
+            {"el": "a", "to": "treatment-plan-new", "class": "text-sm underline underline-offset-4", "text": "New plan"}
+          ]}
+        ]}
+      ]},
+      {"id": "desk-today", "surface": "clinic", "path": "/clinic/today", "title": "Today at the desk", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Who is in the chair, who owes, who must sign", "lead": "Today's visits in time order, then the fees and plans waiting on you.", "actions": [{"label": "Book a visit", "to": "appointment-new", "icon": "CalendarPlus"}]},
+        {"el": "use", "view": "chartRow"},
+        {"el": "section", "class": "flex flex-col gap-4 mt-6", "children": [
+          {"el": "p", "class": "@chartLabel", "text": "Next in the chair"},
+          {
+            "el": "each",
+            "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 1},
+            "as": "n",
+            "empty": [
+              {"el": "emptyState", "icon": "CalendarCheck", "title": "No visits left today", "text": "The chairs are free. Book the next patient when they call.", "action": {"label": "Book a visit", "to": "appointment-new"}}
+            ],
+            "children": [
+              {"el": "div", "class": "@slateTray flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", "children": [
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "p", "class": "@feeFigure text-primary", "text": "{time:$n.startsAt}"},
+                  {"el": "a", "to": {"page": "appointment", "params": {"id": "$n.id"}}, "class": "font-heading text-3xl tracking-tight text-foreground", "text": "{$n.patient.fullName}"},
+                  {"el": "p", "class": "text-muted-foreground", "text": "{$n.reason} · {$n.dentist} · {$n.durationMinutes} min"},
+                  {"el": "status", "value": "$n.state"}
+                ]},
+                {"el": "rowActions", "record": "$n", "variant": "inline", "shown": 3}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "flex flex-col gap-2 mt-8", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "font-heading text-xl text-foreground", "text": "Today's arrivals"},
+            {"el": "a", "to": "appointments", "class": "text-sm text-muted-foreground underline", "text": "Whole schedule"}
+          ]},
+          {"el": "div", "class": "@enamelRule"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "flex flex-col divide-y divide-border",
+            "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN"]}, "range": {"days": 1}, "sort": "startsAt:asc", "limit": 30},
+            "as": "a",
+            "live": 30,
+            "empty": [{"el": "p", "class": "py-4 text-muted-foreground", "text": "Nobody else is booked today."}],
+            "children": [
+              {"el": "div", "class": "flex flex-wrap items-center gap-4 py-4", "children": [
+                {"el": "span", "class": "@feeFigure text-xl w-16", "text": "{time:$a.startsAt}"},
+                {"el": "a", "to": {"page": "appointment", "params": {"id": "$a.id"}}, "class": "flex-1 min-w-48", "children": [
+                  {"el": "strong", "class": "block text-lg font-heading text-foreground", "text": "{$a.patient.fullName}"},
+                  {"el": "span", "class": "@toothNumber", "text": "{$a.reason} · {$a.dentist} · {$a.durationMinutes} min"}
+                ]},
+                {"el": "status", "value": "$a.state"},
+                {"el": "rowActions", "record": "$a", "variant": "menu"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "flex flex-col gap-2 mt-10", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "font-heading text-xl text-foreground", "text": "Charges to collect"},
+            {"el": "a", "to": "charges", "class": "text-sm text-muted-foreground underline", "text": "All charges"}
+          ]},
+          {"el": "div", "class": "@enamelRule"},
+          {"el": "each", "tag": "div", "class": "flex flex-col divide-y divide-border", "source": {"entity": "Charge", "filter": {"state": ["OPEN"]}, "sort": "createdAt:asc", "limit": 8}, "as": "c", "empty": [{"el": "p", "class": "py-4 text-muted-foreground", "text": "Nothing is owed right now."}], "children": [
+            {"el": "div", "class": "flex flex-wrap items-center gap-4 py-4", "children": [
+              {"el": "a", "to": {"page": "charge", "params": {"id": "$c.id"}}, "class": "flex-1 min-w-48", "children": [
+                {"el": "strong", "class": "block text-lg font-heading text-foreground", "text": "{$c.patient.fullName}"},
+                {"el": "span", "class": "@toothNumber", "text": "{$c.reference} · {$c.description}"}
+              ]},
+              {"el": "span", "class": "text-sm text-muted-foreground tabular-nums", "text": "{money:$c.paid} of {money:$c.amount}"},
+              {"el": "span", "class": "@feeFigure text-xl", "text": "{money:$c.balance}"},
+              {"el": "rowActions", "record": "$c", "variant": "inline", "shown": 2}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "flex flex-col gap-2 mt-10", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between", "children": [
+            {"el": "h2", "class": "font-heading text-xl text-foreground", "text": "Plans awaiting signature"},
+            {"el": "a", "to": "treatment-plans", "class": "text-sm text-muted-foreground underline", "text": "All plans"}
+          ]},
+          {"el": "div", "class": "@enamelRule"},
+          {"el": "each", "tag": "div", "class": "flex flex-col divide-y divide-border", "source": {"entity": "TreatmentPlan", "filter": {"state": ["OFFERED"]}, "sort": "offeredAt:asc", "limit": 8}, "as": "p", "empty": [{"el": "p", "class": "py-4 text-muted-foreground", "text": "No plan is waiting on a signature."}], "children": [
+            {"el": "a", "to": {"page": "treatment-plan", "params": {"id": "$p.id"}}, "class": "flex flex-wrap items-center gap-4 py-4", "children": [
+              {"el": "span", "class": "flex-1 min-w-48", "children": [
+                {"el": "strong", "class": "block text-lg font-heading text-foreground", "text": "{$p.patient.fullName}"},
+                {"el": "span", "class": "@toothNumber", "text": "{$p.reference} · {$p.title} · offered {date:$p.offeredAt}"}
+              ]},
+              {"el": "span", "class": "text-sm text-muted-foreground tabular-nums", "text": "Deposit {money:$p.depositAmount}"},
+              {"el": "span", "class": "@feeFigure text-xl", "text": "{money:$p.total}"},
+              {"el": "span", "class": "text-sm text-primary", "text": "Open to record signature"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "patients", "surface": "clinic", "path": "/clinic/patients", "title": "Patients", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every patient file kept by the clinic", "actions": [{"label": "New patient", "to": "patient-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "patients"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search patients", "placeholder": "Search patients"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Patient", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Full name", "value": "{$r.fullName}"},
+              {"label": "Date of birth", "value": "{date:$r.dateOfBirth}", "hide": "sm"},
+              {"label": "Phone", "value": "{$r.phone}", "hide": "sm"},
+              {"label": "Insurer", "value": "{$r.insurer}", "hide": "sm"}
+            ],
+            "to": {"page": "patient-detail", "params": {"id": "$r.id"}},
+            "caption": "Patients",
+            "empty": "No patients yet. Add the first patient file to begin."
+          }
+        ]}
+      ]},
+      {"id": "patient-new", "surface": "clinic", "path": "/clinic/patients/new", "title": "New patient", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "patients", "label": "Patients"}, "lead": "Start a new patient file"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Patient",
+          "mode": "create",
+          "fields": ["fullName", "dateOfBirth", "phone", "email", "address", "allergies", "medicalHistory", "insurer"],
+          "layout": "sections",
+          "onSuccess": {"page": "patients"}
+        }}
+      ]},
+      {"id": "patient-detail", "surface": "clinic", "path": "/clinic/patients/[id]", "title": "Patient file", "layout": "wide", "load": {"p": {"entity": "Patient", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "patients", "label": "Patients"}, "eyebrow": "Patient file · {$page.p.reference}", "title": "{$page.p.fullName}", "lead": "Born {date:$page.p.dateOfBirth}. Insurer: {$page.p.insurer}.", "actions": [
+          {"label": "Edit file", "to": {"page": "patient-edit", "params": {"id": "$page.p.id"}}, "icon": "Pencil", "variant": "outline"},
+          {"label": "Book a visit", "to": {"page": "appointment-new"}, "icon": "CalendarPlus"}
+        ]},
+        {"el": "div", "class": "flex flex-col gap-12", "children": [
+          {"el": "section", "class": "grid gap-6 md:grid-cols-[160px_1fr] items-start", "children": [
+            {"el": "div", "children": [{"el": "use", "view": "toothMark"}]},
+            {"el": "div", "class": "flex flex-col gap-4", "children": [
+              {"el": "facts", "record": "$page.p", "fields": [
+                "reference",
+                "fullName",
+                "dateOfBirth",
+                "phone",
+                "email",
+                "address",
+                "insurer",
+                "allergies",
+                "medicalHistory"
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "h2", "class": "text-title", "text": "Clinical notes"},
+                {"el": "div", "class": "@enamelRule"}
+              ]},
+              {"el": "a", "to": "clinical-notes", "class": "@chartLabel underline", "text": "All notes"}
+            ]},
+            {"el": "form", "roles": "DENTIST", "class": "@slateTray", "action": {"procedure": "addClinicalNote", "record": "$page.p"}, "fields": ["note"], "submit": "Add clinical note", "columns": 1},
+            {
+              "el": "each",
+              "tag": "div",
+              "class": "flex flex-col",
+              "source": {"entity": "ClinicalNote", "filter": {"where": {"patient": "$page.p"}}, "sort": "writtenAt:desc", "limit": 20},
+              "as": "n",
+              "empty": [
+                {"el": "emptyState", "title": "No notes on this file yet", "text": "A dentist's notes from each visit will appear here, newest first."}
+              ],
+              "children": [
+                {"el": "div", "class": "border-t border-border py-4 flex flex-col gap-2", "children": [
+                  {"el": "a", "to": {"page": "clinical-note", "params": {"id": "$n.id"}}, "class": "@chartLabel", "text": "{datetime:$n.writtenAt}"},
+                  {"el": "richText", "record": "$n", "field": "note", "readOnly": true}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "h2", "class": "text-title", "text": "Treatment plans"},
+                {"el": "div", "class": "@enamelRule"}
+              ]},
+              {"el": "a", "to": "treatment-plan-new", "class": "@chartLabel underline", "roles": "DENTIST", "text": "New plan"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "TreatmentPlan", "filter": {"where": {"patient": "$page.p"}}, "sort": "createdAt:desc", "limit": 50},
+              "as": "t",
+              "columns": [
+                {"label": "Plan", "value": "{$t.title} · {$t.reference}"},
+                {"label": "Total", "value": "{money:$t.total}", "align": "end"},
+                {"label": "Deposit", "value": "{money:$t.depositAmount}", "align": "end", "hide": "sm"},
+                {"label": "Offered", "value": "{date:$t.offeredAt}", "hide": "md"},
+                {"label": "Stage", "status": "$t.state"}
+              ],
+              "to": {"page": "treatment-plan", "params": {"id": "$t.id"}},
+              "empty": "No treatment plans for this patient yet."
+            }
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+              {"el": "div", "class": "flex flex-col gap-2", "children": [
+                {"el": "h2", "class": "text-title", "text": "Visits"},
+                {"el": "div", "class": "@enamelRule"}
+              ]},
+              {"el": "a", "to": "appointment-new", "class": "@chartLabel underline", "text": "Book a visit"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Appointment", "filter": {"where": {"patient": "$page.p"}}, "sort": "startsAt:desc", "limit": 50},
+              "as": "a",
+              "columns": [
+                {"label": "When", "value": "{datetime:$a.startsAt}"},
+                {"label": "Reason", "value": "{$a.reason}"},
+                {"label": "Dentist", "value": "{$a.dentist}", "hide": "sm"},
+                {"label": "Status", "status": "$a.state"}
+              ],
+              "to": {"page": "appointment", "params": {"id": "$a.id"}},
+              "empty": "No visits booked or held yet."
+            }
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "h2", "class": "text-title", "text": "Charges"},
+              {"el": "div", "class": "@enamelRule"}
+            ]},
+            {
+              "el": "dataTable",
+              "source": {"entity": "Charge", "filter": {"where": {"patient": "$page.p"}}, "sort": "state:asc", "limit": 50},
+              "as": "c",
+              "columns": [
+                {"label": "For", "value": "{$c.description} · {$c.reference}"},
+                {"label": "Kind", "value": "{$c.kind}", "hide": "sm"},
+                {"label": "Amount", "value": "{money:$c.amount}", "align": "end"},
+                {"label": "Paid", "value": "{money:$c.paid}", "align": "end", "hide": "md"},
+                {"label": "Balance", "value": "{money:$c.balance}", "align": "end"},
+                {"label": "State", "status": "$c.state"}
+              ],
+              "to": {"page": "charge", "params": {"id": "$c.id"}},
+              "empty": "Nothing has been charged to this patient."
+            }
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex flex-col gap-2", "children": [
+              {"el": "h2", "class": "text-title", "text": "Files"},
+              {"el": "div", "class": "@enamelRule"}
+            ]},
+            {"el": "attachments", "record": "$page.p", "title": "X-rays, consent forms and letters"}
+          ]}
+        ]}
+      ]},
+      {"id": "patient-edit", "surface": "clinic", "path": "/clinic/patients/[id]/edit", "title": "Edit patient", "layout": "wide", "load": {"r": {"entity": "Patient", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "patients", "label": "Patients"}, "lead": "Update this patient's details"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Patient",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["fullName", "dateOfBirth", "phone", "email", "address", "allergies", "medicalHistory", "insurer"],
+          "layout": "sections",
+          "onSuccess": {"page": "patients"}
+        }}
+      ]},
+      {"id": "clinical-notes", "surface": "clinic", "path": "/clinic/notes", "title": "Clinical notes", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Notes written on patient files, newest first", "actions": [{"label": "New clinical note", "to": "clinical-note-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "clinical-notes"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search clinical notes", "placeholder": "Search clinical notes"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "ClinicalNote", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Patient", "value": "{$r.patient}"},
+              {"label": "Written at", "value": "{date:$r.writtenAt}"}
+            ],
+            "to": {"page": "clinical-note", "params": {"id": "$r.id"}},
+            "caption": "Clinical notes",
+            "empty": "No notes yet. Dentists add notes from a patient's file."
+          }
+        ]}
+      ]},
+      {"id": "clinical-note", "surface": "clinic", "path": "/clinic/notes/[id]", "title": "Clinical note", "layout": "wide", "load": {"r": {"entity": "ClinicalNote", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "clinical-notes", "label": "Clinical notes"}, "lead": "A dated note on a patient's file"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "clinical-note-new", "surface": "clinic", "path": "/clinic/notes/new", "title": "Write a note", "roles": "DENTIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "clinical-notes", "label": "Clinical notes"}, "lead": "Add a note to a patient's file"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "ClinicalNote",
+          "mode": "create",
+          "fields": ["patient", "note"],
+          "layout": "sections",
+          "onSuccess": {"page": "clinical-notes"}
+        }}
+      ]},
+      {"id": "treatment-plans", "surface": "clinic", "path": "/clinic/plans", "title": "Treatment plans", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Every plan by stage, from draft to completed", "actions": [{"label": "New treatment plan", "to": "treatment-plan-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "treatment-plans"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search treatment plans", "placeholder": "Search treatment plans"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "TreatmentPlan", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Patient", "value": "{$r.patient}"},
+              {"label": "Title", "value": "{$r.title}", "hide": "sm"},
+              {"label": "Total", "value": "{$r.total}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "treatment-plan", "params": {"id": "$r.id"}},
+            "caption": "Treatment plans",
+            "empty": "No plans yet. Dentists build plans from an examination."
+          }
+        ]}
+      ]},
+      {"id": "treatment-plan-new", "surface": "clinic", "path": "/clinic/plans/new", "title": "New plan", "roles": "DENTIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "treatment-plans", "label": "Treatment plans"}, "lead": "Start a priced plan for a patient"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "TreatmentPlan",
+          "mode": "create",
+          "fields": ["patient", "title", "depositAmount", "notes"],
+          "layout": "sections",
+          "onSuccess": {"page": "treatment-plans"}
+        }}
+      ]},
+      {"id": "treatment-plan", "surface": "clinic", "path": "/clinic/plans/[id]", "title": "Treatment plan {$page.plan.reference}", "layout": "wide", "load": {"plan": {"entity": "TreatmentPlan", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "treatment-plans", "label": "Treatment plans"}, "eyebrow": "{$page.plan.reference}", "title": "{$page.plan.title}", "lead": "For {$page.plan.patient} · Dr {$page.plan.dentist}", "actions": [
+          {"label": "Patient file", "to": {"page": "patient-detail", "params": {"id": "$page.plan.patient"}}, "icon": "Contact", "variant": "outline"},
+          {"label": "Edit plan", "to": {"page": "treatment-plan-edit", "params": {"id": "$page.plan.id"}}, "icon": "Pencil", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "flex flex-col gap-10", "children": [
+          {"el": "section", "class": "@chartSheet flex flex-col gap-5", "children": [
+            {"el": "div", "class": "flex items-start justify-between gap-4", "children": [
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "use", "view": "toothMark"},
+                {"el": "div", "class": "flex flex-col gap-2", "children": [
+                  {"el": "div", "class": "@enamelRule"},
+                  {"el": "status", "value": "$page.plan.state"}
+                ]}
+              ]},
+              {"el": "div", "class": "text-right", "children": [
+                {"el": "p", "class": "@chartLabel", "text": "Plan total"},
+                {"el": "p", "class": "@feeFigure", "text": "{money:$page.plan.total}"}
+              ]}
+            ]},
+            {"el": "facts", "record": "$page.plan", "fields": [
+              "patient",
+              "dentist",
+              "depositAmount",
+              "offeredAt",
+              "acceptedAt",
+              "inProgressAt",
+              "completedAt",
+              "declinedAt",
+              "cancelledAt",
+              "stateNote",
+              "notes"
+            ]},
+            {"el": "div", "class": "flex flex-wrap gap-3 border-t border-border pt-4", "children": [
+              {"el": "button", "action": {"transition": "treatmentPlanFlow.offer", "record": "$page.plan"}, "text": "Offer to patient", "pendingText": "Offering…"},
+              {"el": "button", "action": {"transition": "treatmentPlanFlow.start", "record": "$page.plan"}, "text": "Start treatment"},
+              {"el": "button", "action": {"transition": "treatmentPlanFlow.complete", "record": "$page.plan"}, "text": "Complete plan"},
+              {"el": "button", "action": {"procedure": "requestDeposit", "record": "$page.plan"}, "text": "Ask for a deposit"},
+              {"el": "button", "action": {"transition": "treatmentPlanFlow.decline", "record": "$page.plan"}, "text": "Patient declined"},
+              {"el": "button", "action": {"transition": "treatmentPlanFlow.cancel", "record": "$page.plan"}, "text": "Cancel plan"}
+            ]}
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "div", "class": "flex items-end justify-between gap-4", "children": [
+              {"el": "h2", "class": "font-heading text-2xl", "text": "Priced treatments"},
+              {"el": "a", "roles": "DENTIST", "to": "plan-item-new", "children": [{"el": "icon", "icon": "Plus"}, " Add treatment"]}
+            ]},
+            {
+              "el": "each",
+              "source": {"entity": "PlanItem", "filter": {"where": {"plan": "$page.plan"}}, "sort": "createdAt:asc", "limit": 100},
+              "as": "i",
+              "tag": "div",
+              "class": "flex flex-col divide-y divide-border border-y border-border",
+              "empty": [
+                {"el": "emptyState", "icon": "Syringe", "title": "No treatments on this plan yet", "text": "A plan can't be offered until it holds at least one priced treatment.", "action": {"label": "Add treatment", "to": "plan-item-new"}}
+              ],
+              "children": [
+                {"el": "div", "class": "flex items-center gap-4 py-3", "children": [
+                  {"el": "span", "class": "@toothNumber w-14", "text": "{$i.tooth}"},
+                  {"el": "a", "class": "flex-1 text-base", "to": {"page": "plan-item", "params": {"id": "$i.id"}}, "text": "{$i.procedure}"},
+                  {"el": "span", "class": "text-sm text-muted-foreground", "when": {"$i.completedAt": {"isNull": false}}, "text": "Done {date:$i.completedAt}"},
+                  {"el": "button", "roles": "DENTIST", "action": {"procedure": "completeTreatment", "record": "$i"}, "text": "Mark done and charge", "pendingText": "Charging…"},
+                  {"el": "span", "class": "tabular-nums w-24 text-right", "text": "{money:$i.price}"}
+                ]}
+              ]
+            },
+            {"el": "div", "class": "flex justify-end items-baseline gap-4", "children": [
+              {"el": "span", "class": "@chartLabel", "text": "Total"},
+              {"el": "span", "class": "@feeFigure", "text": "{money:$page.plan.total}"}
+            ]}
+          ]},
+          {"el": "section", "class": "@slateTray flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "font-heading text-2xl", "text": "Patient acceptance"},
+            {"el": "div", "class": "@aftercareNote", "when": {"$page.plan.state": "OFFERED"}, "text": "The patient signs below and types their name. Recording the acceptance stamps the time and lets treatment start."},
+            {"el": "facts", "record": "$page.plan", "fields": ["signedByName", "acceptedAt"], "edit": true, "when": {"$page.plan.state": "OFFERED"}},
+            {"el": "facts", "record": "$page.plan", "fields": ["signedByName", "acceptedAt"], "when": {"$page.plan.state": ["ACCEPTED", "IN_PROGRESS", "COMPLETED"]}},
+            {"el": "signaturePad", "record": "$page.plan", "field": "signature", "label": "Patient signature", "hint": "Patient signs the plan on screen"},
+            {"el": "div", "when": {"$page.plan.state": "OFFERED"}, "children": [
+              {"el": "button", "action": {"transition": "treatmentPlanFlow.accept", "record": "$page.plan"}, "text": "Record signed acceptance", "pendingText": "Recording…"}
+            ]}
+          ]},
+          {"el": "section", "class": "flex flex-col gap-4", "children": [
+            {"el": "h2", "class": "font-heading text-2xl", "text": "Charges on this plan"},
+            {
+              "el": "each",
+              "source": {"entity": "Charge", "filter": {"where": {"plan": "$page.plan"}}, "sort": "createdAt:desc", "limit": 50},
+              "as": "c",
+              "tag": "div",
+              "class": "flex flex-col divide-y divide-border border-y border-border",
+              "empty": [
+                {"el": "emptyState", "icon": "Receipt", "title": "No charges yet", "text": "Marking a treatment done, or asking for a deposit, raises a charge here."}
+              ],
+              "children": [
+                {"el": "a", "class": "flex items-center gap-4 py-3", "to": {"page": "charge", "params": {"id": "$c.id"}}, "children": [
+                  {"el": "span", "class": "@toothNumber w-24", "text": "{$c.reference}"},
+                  {"el": "span", "class": "flex-1", "text": "{$c.description} · {$c.kind}"},
+                  {"el": "span", "class": "tabular-nums text-sm text-muted-foreground", "text": "Balance {money:$c.balance} of {money:$c.amount}"},
+                  {"el": "span", "class": "text-sm", "text": "{$c.state}"}
+                ]}
+              ]
+            }
+          ]},
+          {"el": "section", "class": "flex flex-col gap-3", "children": [
+            {"el": "h2", "class": "font-heading text-2xl", "text": "Files"},
+            {"el": "attachments", "record": "$page.plan", "title": "X-rays and consent papers"}
+          ]},
+          {"el": "section", "class": "flex flex-col gap-3", "children": [
+            {"el": "h2", "class": "font-heading text-2xl", "text": "Plan history"},
+            {"el": "activityLog", "record": "$page.plan", "title": "From draft to done"}
+          ]}
+        ]}
+      ]},
+      {"id": "treatment-plan-edit", "surface": "clinic", "path": "/clinic/plans/[id]/edit", "title": "Edit plan", "roles": "DENTIST", "layout": "wide", "load": {"r": {"entity": "TreatmentPlan", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "treatment-plans", "label": "Treatment plans"}, "lead": "Change the plan's title, deposit or notes"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "TreatmentPlan",
+          "mode": "edit",
+          "record": "r",
+          "fields": ["patient", "title", "depositAmount", "notes"],
+          "layout": "sections",
+          "onSuccess": {"page": "treatment-plans"}
+        }}
+      ]},
+      {"id": "plan-items", "surface": "clinic", "path": "/clinic/treatments", "title": "Planned treatments", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Treatments across plans and what is done", "actions": [{"label": "New plan item", "to": "plan-item-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "plan-items"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search planned treatments", "placeholder": "Search planned treatments"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "PlanItem", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Plan", "value": "{$r.plan}"},
+              {"label": "Procedure", "value": "{$r.procedure}"},
+              {"label": "Tooth", "value": "{$r.tooth}", "hide": "sm"},
+              {"label": "Price", "value": "{money:$r.price}", "hide": "sm", "align": "end"},
+              {"label": "Completed at", "value": "{date:$r.completedAt}", "hide": "sm"}
+            ],
+            "to": {"page": "plan-item", "params": {"id": "$r.id"}},
+            "caption": "Planned treatments",
+            "empty": "No treatments planned yet."
+          }
+        ]}
+      ]},
+      {"id": "plan-item-new", "surface": "clinic", "path": "/clinic/treatments/new", "title": "Add treatment", "roles": "DENTIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "plan-items", "label": "Planned treatments"}, "lead": "Add a priced treatment to a plan"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "PlanItem",
+          "mode": "create",
+          "fields": ["plan", "procedure", "tooth", "price"],
+          "layout": "sections",
+          "onSuccess": {"page": "plan-items"}
+        }}
+      ]},
+      {"id": "plan-item", "surface": "clinic", "path": "/clinic/treatments/[id]", "title": "Planned treatment", "layout": "wide", "load": {"r": {"entity": "PlanItem", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "plan-items", "label": "Planned treatments"}, "lead": "One treatment in a plan"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "appointments", "surface": "clinic", "path": "/clinic/appointments", "title": "Appointments", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Visits", "title": "Who is in which chair", "lead": "One row per dentist. Open a visit to check someone in, or book a new one.", "actions": [
+          {"label": "Book a visit", "to": "appointment-new", "icon": "CalendarPlus"},
+          {"label": "Appointment list", "to": "appointment-list", "icon": "ListChecks", "variant": "outline"}
+        ]},
+        {
+          "el": "schedule",
+          "source": {"entity": "Appointment", "filter": {"state": ["BOOKED", "CHECKED_IN", "COMPLETED", "NO_SHOW"]}},
+          "start": "startsAt",
+          "end": "endsAt",
+          "as": "b",
+          "title": "{$b.patient.fullName}",
+          "subtitle": "{$b.reason}",
+          "to": {"page": "appointment", "params": {"id": "$b.id"}},
+          "skip": ["CANCELLED"],
+          "open": 8,
+          "close": 18,
+          "view": "week",
+          "live": 30
+        },
+        {"el": "section", "class": "@slateTray flex flex-col gap-4 mt-8", "children": [
+          {"el": "h2", "class": "@chartLabel", "text": "Today at a glance"},
+          {"el": "figures", "variant": "inline", "items": [
+            {"label": "Booked today", "entity": "Appointment", "state": ["BOOKED"], "period": "today", "to": "appointment-list"},
+            {"label": "Checked in", "entity": "Appointment", "state": ["CHECKED_IN"], "period": "today", "to": "appointment-list"},
+            {"label": "Finished", "entity": "Appointment", "state": ["COMPLETED"], "period": "today", "to": "appointment-list"}
+          ]},
+          {"el": "calendar", "source": {"entity": "Appointment", "limit": 100}, "date": "startsAt", "heat": "count"}
+        ]}
+      ]},
+      {"id": "appointment-list", "surface": "clinic", "path": "/clinic/appointments/list", "title": "Appointment list", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "Visits with check-in and outcomes", "actions": [{"label": "New appointment", "to": "appointment-new", "icon": "Plus"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "appointment-list"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search appointments", "placeholder": "Search appointments"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Appointment", "sort": "startsAt:desc", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Patient", "value": "{$r.patient}"},
+              {"label": "Dentist", "value": "{$r.dentist}", "hide": "sm"},
+              {"label": "Starts at", "value": "{date:$r.startsAt}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "appointment", "params": {"id": "$r.id"}},
+            "caption": "Appointment list",
+            "empty": "No visits booked yet."
+          }
+        ]}
+      ]},
+      {"id": "appointment-new", "surface": "clinic", "path": "/clinic/appointments/new", "title": "Book a visit", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "appointment-list", "label": "Appointment list"}, "lead": "Book a patient with a dentist"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Appointment",
+          "mode": "create",
+          "fields": ["patient", "dentist", "startsAt", "durationMinutes", "reason", "plan"],
+          "layout": "sections",
+          "onSuccess": {"page": "appointment-list"}
+        }}
+      ]},
+      {"id": "appointment", "surface": "clinic", "path": "/clinic/appointments/[id]", "title": "Appointment", "layout": "wide", "load": {"r": {"entity": "Appointment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "appointment-list", "label": "Appointment list"}, "title": "{$page.r.startsAt}", "lead": "One visit and its outcome", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "appointmentFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "timeline",
+            "record": "r",
+            "workflow": "appointmentFlow",
+            "title": "History"
+          }}
+        ]}
+      ]},
+      {"id": "charges", "surface": "clinic", "path": "/clinic/charges", "title": "Charges", "layout": "wide", "query": {"q": "string"}, "view": [
+        {"el": "pageHeader", "lead": "What patients owe and have paid"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "form", "action": {"query": "charges"}, "initial": {"q": "$query.q"}, "class": "flex max-w-md gap-2", "children": [
+            {"el": "input", "name": "q", "type": "text", "label": "Search charges", "placeholder": "Search charges"},
+            {"el": "button", "action": "submit", "class": "inline-flex shrink-0 items-center rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted", "text": "Search"}
+          ]},
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Charge", "limit": 50, "query": {"q": "$query.q"}},
+            "as": "r",
+            "columns": [
+              {"label": "Reference", "value": "{$r.reference}"},
+              {"label": "Patient", "value": "{$r.patient}"},
+              {"label": "Description", "value": "{$r.description}", "hide": "sm"},
+              {"label": "Kind", "value": "{$r.kind}", "hide": "sm"},
+              {"label": "Status", "status": "$r.state", "align": "end"}
+            ],
+            "to": {"page": "charge", "params": {"id": "$r.id"}},
+            "caption": "Charges",
+            "empty": "No charges yet. They appear when treatment is marked done or a deposit is asked."
+          }
+        ]}
+      ]},
+      {"id": "charge", "surface": "clinic", "path": "/clinic/charges/[id]", "title": "Charge", "layout": "wide", "load": {"r": {"entity": "Charge", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "charges", "label": "Charges"}, "title": "{$page.r.reference}", "lead": "One charge and its payments", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "chargeFlow"}},
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "payments",
+            "columns": ["amount", "method", "receivedAt"],
+            "title": "Payments"
+          }},
+          {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "chargeFlow", "title": "History"}}
+        ]}
+      ]},
+      {"id": "payments", "surface": "clinic", "path": "/clinic/payments", "title": "Payments", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Money received against charges"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {
+            "el": "dataTable",
+            "variant": "rows",
+            "source": {"entity": "Payment", "sort": "receivedAt:desc", "limit": 50},
+            "as": "r",
+            "columns": [
+              {"label": "Charge", "value": "{$r.charge}"},
+              {"label": "Amount", "value": "{money:$r.amount}", "align": "end"},
+              {"label": "Method", "value": "{$r.method}", "hide": "sm"},
+              {"label": "Received at", "value": "{date:$r.receivedAt}", "hide": "sm"}
+            ],
+            "to": {"page": "payment", "params": {"id": "$r.id"}},
+            "caption": "Payments",
+            "empty": "No payments received yet."
+          }
+        ]}
+      ]},
+      {"id": "payment", "surface": "clinic", "path": "/clinic/payments/[id]", "title": "Payment", "layout": "wide", "load": {"r": {"entity": "Payment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "payments", "label": "Payments"}, "lead": "One payment received"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "money-report", "surface": "clinic", "path": "/clinic/reports/money", "title": "Money owed and received", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Reports", "title": "Money owed and received", "lead": "What patients still owe, and what the desk has taken."},
+        {"el": "div", "class": "@enamelRule"},
+        {"el": "figures", "variant": "lead", "class": "mt-6", "items": [
+          {"label": "Open balances to collect", "entity": "Charge", "metric": "sum.balance", "state": ["OPEN"], "format": "money", "to": {"page": "charges"}},
+          {"label": "Taken in the last 7 days", "entity": "Payment", "metric": "sum.amount", "period": "7d", "format": "money", "compare": true},
+          {"label": "Charges still open", "entity": "Charge", "state": ["OPEN"]},
+          {"label": "Voided charges", "entity": "Charge", "state": ["VOID"]}
+        ]},
+        {"el": "section", "class": "@slateTray mt-8", "children": [
+          {"el": "h2", "class": "@chartLabel mb-3", "text": "Payments taken per week"},
+          {"el": "chart", "source": {"entity": "Payment", "limit": 100}, "field": "amount", "date": "receivedAt", "by": "week", "periods": 12, "format": "money", "mark": "column", "title": "Payments taken per week", "compare": true}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@chartLabel mb-2", "text": "Open balances to collect"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Charge", "filter": {"state": ["OPEN"]}, "sort": "balance:desc", "limit": 10},
+            "as": "c",
+            "columns": [
+              {"label": "Patient", "value": "{$c.patient}"},
+              {"label": "For", "value": "{$c.reference} · {$c.description}", "hide": "sm"},
+              {"label": "Kind", "value": "{$c.kind}", "hide": "md"},
+              {"label": "Balance", "value": "{money:$c.balance}", "align": "end"}
+            ],
+            "to": {"page": "charge", "params": {"id": "$c.id"}},
+            "empty": "Nothing owed right now. Every charge is settled."
+          },
+          {"el": "a", "class": "text-sm text-primary mt-3 inline-block", "to": "charges", "text": "All charges"}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@chartLabel mb-2", "text": "Latest payments"},
+          {
+            "el": "dataTable",
+            "source": {"entity": "Payment", "sort": "receivedAt:desc", "limit": 8},
+            "as": "p",
+            "columns": [
+              {"label": "Received", "value": "{datetime:$p.receivedAt}"},
+              {"label": "Charge", "value": "{$p.charge}"},
+              {"label": "Method", "value": "{$p.method}", "hide": "sm"},
+              {"label": "Amount", "value": "{money:$p.amount}", "align": "end"}
+            ],
+            "to": {"page": "payment", "params": {"id": "$p.id"}},
+            "empty": "No payments recorded yet."
+          },
+          {"el": "a", "class": "text-sm text-primary mt-3 inline-block", "to": "payments", "text": "All payments"}
+        ]}
+      ]},
+      {"id": "acceptance-report", "surface": "clinic", "path": "/clinic/reports/acceptance", "title": "Plan acceptance", "roles": "DENTIST", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Reports", "title": "Which plans patients say yes to", "lead": "Offered, accepted and declined, month by month.", "actions": [
+          {"label": "All treatment plans", "to": "treatment-plans", "icon": "ClipboardList"}
+        ]},
+        {"el": "div", "class": "@enamelRule"},
+        {"el": "figures", "variant": "lead", "class": "mt-6", "items": [
+          {"label": "Offered, waiting for an answer", "entity": "TreatmentPlan", "state": ["OFFERED"], "to": {"page": "treatment-plans"}},
+          {"label": "Accepted this month", "entity": "TreatmentPlan", "state": ["ACCEPTED", "IN_PROGRESS", "COMPLETED"], "period": "30d", "compare": true},
+          {"label": "Declined this month", "entity": "TreatmentPlan", "state": ["DECLINED"], "period": "30d", "compare": true},
+          {"label": "Value of accepted plans", "entity": "TreatmentPlan", "state": ["ACCEPTED", "IN_PROGRESS", "COMPLETED"], "metric": "sum.total", "period": "30d", "format": "money"}
+        ]},
+        {"el": "section", "class": "@slateTray mt-8", "children": [
+          {"el": "p", "class": "@chartLabel mb-3", "text": "Plans offered per month"},
+          {"el": "chart", "source": {"entity": "TreatmentPlan", "limit": 100}, "field": "count", "date": "offeredAt", "by": "month", "periods": 12, "title": "Plans offered per month", "compare": true}
+        ]},
+        {"el": "section", "class": "mt-10 flex flex-col gap-3", "children": [
+          {"el": "h2", "class": "font-heading text-xl", "text": "Offered plans awaiting an answer"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Oldest first: the patients most worth a call."},
+          {
+            "el": "dataTable",
+            "source": {"entity": "TreatmentPlan", "filter": {"state": ["OFFERED"]}, "sort": "offeredAt:asc", "limit": 50},
+            "as": "p",
+            "caption": "Plans offered and not yet answered",
+            "columns": [
+              {"label": "Plan", "value": "{$p.reference}", "hide": "sm"},
+              {"label": "Patient", "value": "{$p.patient}"},
+              {"label": "Treatment", "value": "{$p.title}"},
+              {"label": "Offered", "value": "{date:$p.offeredAt}", "hide": "md"},
+              {"label": "Total", "value": "{money:$p.total}", "align": "end"},
+              {"label": "Stage", "status": "$p.state"}
+            ],
+            "to": {"page": "treatment-plan", "params": {"id": "$p.id"}},
+            "empty": "Nothing is waiting: every offered plan has had an answer."
+          },
+          {"el": "a", "to": "treatment-plans", "class": "text-sm underline underline-offset-4", "text": "See every plan by stage"}
+        ]}
+      ]},
+      {"id": "notifications", "surface": "clinic", "path": "/clinic/notifications", "title": "Notifications", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "settings", "surface": "clinic", "path": "/clinic/settings", "title": "Your account", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "Account", "title": "Your account", "lead": "Change your name, email and password, set up two-step sign-in, or close your account."},
+        {"el": "div", "class": "@enamelRule"},
+        {"el": "accountSettings", "sections": ["profile", "security", "preferences", "data"]},
+        {"el": "section", "class": "flex flex-col gap-3 mt-8", "children": [
+          {"el": "h2", "class": "text-title", "text": "Where you're signed in"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "text": "Review the devices signed in to your account and sign out any you don't recognise."},
+          {"el": "sessions"}
+        ]}
+      ]},
+      {"id": "people", "surface": "clinic", "path": "/clinic/people", "title": "Clinic team", "roles": "FRONT_DESK", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Team", "title": "Clinic team", "lead": "Search the clinic's dentists and front desk, manage who can sign in, and invite a new dentist by email so they can write treatment plans."},
+        {"el": "div", "class": "@enamelRule mb-6"},
+        {"el": "userAdmin", "variant": "table"}
+      ]}
+    ],
+    "views": {
+      "toothMark": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "path", "d": "M28 26 C28 16 41 16 48 23 C55 16 68 16 68 26 C68 40 63 46 61 64 C60 76 53 76 52 64 C51 56 45 56 44 64 C43 76 36 76 35 64 C33 46 28 40 28 26 Z", "fill": "card", "stroke": "foreground", "strokeWidth": 1.4},
+          {"kind": "circle", "cx": 48, "cy": 36, "r": 5, "fill": "mark"},
+          {"kind": "line", "x1": 20, "y1": 86, "x2": 76, "y2": 86, "stroke": "border", "strokeWidth": 1.2, "strokeDasharray": "2 4"}
+        ]}
+      ],
+      "chartRow": [
+        {"el": "drawing", "viewBox": "0 0 96 96", "shapes": [
+          {"kind": "line", "x1": 8, "y1": 52, "x2": 88, "y2": 52, "stroke": "border", "strokeWidth": 1.2},
+          {"kind": "circle", "cx": 16, "cy": 52, "r": 5, "fill": "none", "stroke": "foreground", "strokeWidth": 1.2},
+          {"kind": "circle", "cx": 32, "cy": 52, "r": 5, "fill": "none", "stroke": "foreground", "strokeWidth": 1.2},
+          {"kind": "circle", "cx": 48, "cy": 52, "r": 5, "fill": "mark"},
+          {"kind": "circle", "cx": 64, "cy": 52, "r": 5, "fill": "none", "stroke": "foreground", "strokeWidth": 1.2},
+          {"kind": "circle", "cx": 80, "cy": 52, "r": 5, "fill": "none", "stroke": "foreground", "strokeWidth": 1.2}
+        ]}
+      ]
+    },
+    "notFound": [
+      {"el": "section", "class": "max-w-2xl mx-auto px-4 sm:px-6 py-24 flex flex-col gap-4", "children": [
+        {"el": "p", "class": "@chartLabel", "text": "Page not on the chart"},
+        {"el": "h1", "class": "font-heading text-4xl tracking-tight text-foreground", "text": "This page isn't in the file"},
+        {"el": "div", "class": "@enamelRule"},
+        {"el": "p", "class": "text-muted-foreground", "text": "The address may have changed, or the page was never part of the clinic's records."},
+        {"el": "a", "to": "sign-in", "class": "underline text-foreground", "text": "Back to the sign-in"}
+      ]}
+    ]
+  }
+}

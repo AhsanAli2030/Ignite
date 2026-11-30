@@ -1113,10 +1113,10 @@ Drawn by `runtime/web/el-table.tsx` (`ElTable`). Best in: every staff list: rese
 | `pageSize` | number |  | pro: pages of this many rows, with a pager |
 | `rowActions` | `moves` · `edit` · `delete` |  | pro: a ⋯ menu on each row with the moves and actions open to the reader now, plus "edit" and/or "delete" when listed |
 | `variant` | `lined` · `cards` · `rows` · `grid` |  | the preset; the first is the default |
-| `parts` | map |  | classes per part, e.g. `{ "table": "…" }` |
+| `parts` | map |  | classes per part, e.g. `{ "frame": "…" }` |
 | `class` | classes |  | on the root |
 
-**Parts** (`data-el="dataTable"`, each with `data-part`): `root`, `table`, `head`, `row`, `cell`, `empty`, `card`, `number`, `toolbar`, `bulk`, `totals`, `pager`, `body`, `loading`, `actions`.
+**Parts** (`data-el="dataTable"`, each with `data-part`): `root`, `frame`, `table`, `head`, `row`, `cell`, `empty`, `card`, `number`, `toolbar`, `bulk`, `totals`, `pager`, `body`, `loading`, `actions`.
 
 **Accessibility:** a table with a caption and column headers (a sorted column's header says which way); a row link is the first cell's link, stretched over the row; each row's box names its row; the chosen rows' actions are a labelled region whose count is announced; pages are a navigation landmark.
 
@@ -7187,6 +7187,7 @@ Drawn by `runtime/web/el-scanner.tsx` (`ElScanner`); inside a `form` it fills th
 | `param` | string |  | the query value `to` gets the code in (default "code") |
 | `onScan` | action |  | or an action a read runs (the code as its input `inputName`) |
 | `inputName` | string |  | the action's input that gets the code (default "code") |
+| `lookup` | string |  | when `input` picks a record (a ticket): the field the code is found by (its `reference`); the record found fills the input |
 | `formats` | strings |  | the codes it reads: qr, ean13, ean8, upca, upce, code128, code39, code93, itf, codabar, datamatrix, pdf417, aztec (default all) |
 | `label` | template text |  | its heading (default "Scan a code") |
 | `hint` | template text |  | a line of help |
@@ -7232,6 +7233,7 @@ Drawn by `runtime/web/el-scanner.tsx` (`ElScanner`); inside a `form` it fills th
 - `el.scanner.turnOn`: "Turn on the camera"
 - `el.scanner.read`: "Read {code}"
 - `el.scanner.used`: "Using {code}"
+- `el.scanner.notFound`: "No record has the code {code}. Check it and try again."
 - `el.scanner.runFailed`: "That code could not be used"
 - `el.scanner.copied`: "Copied"
 - `el.scanner.copyFailed`: "It could not be copied"
@@ -9154,6 +9156,7 @@ Drawn by `runtime/web/el-frame.tsx` (`ElTabBar`). Best in: mobile-first apps (fi
 
 - `el.frame.more`: "More"
 - `el.frame.me`: "Me"
+- `el.frame.menu`: "Menu"
 - `el.frame.breadcrumbs`: "Breadcrumb"
 - `el.frame.launcher`: "Sections"
 - `el.frame.sections`: "Sections"
@@ -9204,6 +9207,7 @@ Drawn by `runtime/web/el-frame.tsx` (`ElBreadcrumbs`). Best in: every signed-in 
 
 - `el.frame.more`: "More"
 - `el.frame.me`: "Me"
+- `el.frame.menu`: "Menu"
 - `el.frame.breadcrumbs`: "Breadcrumb"
 - `el.frame.launcher`: "Sections"
 - `el.frame.sections`: "Sections"
@@ -9254,6 +9258,7 @@ Drawn by `runtime/web/el-frame.tsx` (`ElLauncher`). Best in: the home of an area
 
 - `el.frame.more`: "More"
 - `el.frame.me`: "Me"
+- `el.frame.menu`: "Menu"
 - `el.frame.breadcrumbs`: "Breadcrumb"
 - `el.frame.launcher`: "Sections"
 - `el.frame.sections`: "Sections"
@@ -9326,6 +9331,7 @@ Drawn by `runtime/web/el-frame.tsx` (`ElDualSide`). Best in: big staff consoles:
 
 - `el.frame.more`: "More"
 - `el.frame.me`: "Me"
+- `el.frame.menu`: "Menu"
 - `el.frame.breadcrumbs`: "Breadcrumb"
 - `el.frame.launcher`: "Sections"
 - `el.frame.sections`: "Sections"

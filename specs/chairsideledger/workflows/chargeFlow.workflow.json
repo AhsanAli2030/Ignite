@@ -1,0 +1,32 @@
+{
+  "kind": "stateMachine",
+  "name": "chargeFlow",
+  "label": "Charge lifecycle",
+  "subject": "Charge",
+  "initial": "OPEN",
+  "states": ["OPEN", "PAID", "VOID"],
+  "final": ["PAID", "VOID"],
+  "transitions": [
+    {"action": "settle", "label": "Mark paid", "from": ["OPEN"], "to": "PAID", "roles": "FRONT_DESK", "effects": [{"set": {"paidAt": "$now"}}], "ui": {"confirm": "Only mark paid once the balance is zero."}},
+    {"action": "void", "label": "Void charge", "from": ["OPEN"], "to": "VOID", "roles": "FRONT_DESK", "pre": {"requireNote": true}, "effects": [{"set": {"voidAt": "$now", "stateNote": "$note"}}], "ui": {"danger": true}}
+  ],
+  "procedures": [
+    {
+      "name": "recordPayment",
+      "label": "Record payment",
+      "subject": "Charge",
+      "roles": "FRONT_DESK",
+      "when": ["OPEN"],
+      "input": {"amount": {"type": "money", "required": true, "label": "Amount"}, "method": {
+        "type": "enum",
+        "values": ["CARD", "CASH", "BANK_TRANSFER", "INSURANCE"],
+        "required": true,
+        "label": "Method"
+      }},
+      "steps": [
+        {"create": "Payment", "data": {"amount": "$input.amount", "charge": "$row.id", "method": "$input.method"}, "as": "made"}
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

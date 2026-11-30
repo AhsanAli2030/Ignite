@@ -43,6 +43,7 @@ export const TEXT_DEFAULTS = {
   'breadcrumb.home': 'Home',
   // shell
   'shell.copyright': '© {year} {brand}',
+  'shell.copyrightPlain': '{brand} {year}',
   'shell.toggleTheme': 'Toggle theme',
   'shell.signOut': 'Sign out',
   'shell.search': 'Search',

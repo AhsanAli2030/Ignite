@@ -38,7 +38,7 @@ export interface HomeOpeningProps {
   side?: 'left' | 'right';
   /** index: where to go, with a short line each (`title`/`text`, the blocks' words, are taken too). */
   items?: { label?: string; title?: string; href: string; note?: string; text?: string }[];
-  /** form: the form (SiteForm) or anything that sits beside the heading. */
+  /** form: the form (SiteForm) beside the heading. Every other layout: a small live piece (a Countdown, a figure) set with the words. */
   aside?: ReactNode;
   /** The heading rises line by line. */
   split?: boolean;
@@ -61,13 +61,20 @@ function Heading({ text, split, className }: { text: string; split?: boolean; cl
 const SIZE = /^(?:[a-z0-9]+:)*(?:text-(?:xs|sm|base|lg|[2-9]?xl|display|title|lede|\[[^\]]+\])|leading-\S+)$/;
 const sizeless = (cls?: string) => cls?.split(/\s+/).filter((c) => c && !SIZE.test(c)).join(' ');
 
-function Actions({ cta, second, className }: { cta?: SiteLink | null; second?: SiteLink | null; className?: string }) {
-  if (!cta && !second) return null;
+function Actions({ cta, second, className, extra }: { cta?: SiteLink | null; second?: SiteLink | null; className?: string; extra?: ReactNode }) {
+  if (!cta && !second && !extra) return null;
   return (
-    <div className={cn('flex flex-wrap items-center gap-3', className)}>
-      {cta && <LinkButton href={cta.href} size="lg">{cta.label}</LinkButton>}
-      {second && <LinkButton href={second.href} size="lg" variant="ghost">{second.label}</LinkButton>}
-    </div>
+    <>
+      {/* a small live piece handed in as `aside` (a Countdown, a figure) sits with the words in every layout but `form`,
+          where `aside` is the form itself: it was dropped without a word before (a gym's countdown never showed) */}
+      {extra ? <div className={cn('text-title', className)}>{extra}</div> : null}
+      {cta || second ? (
+        <div className={cn('flex flex-wrap items-center gap-3', className)}>
+          {cta && <LinkButton href={cta.href} size="lg">{cta.label}</LinkButton>}
+          {second && <LinkButton href={second.href} size="lg" variant="ghost">{second.label}</LinkButton>}
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -88,7 +95,7 @@ export function HomeOpening(p: HomeOpeningProps) {
             {label}
             <Heading text={heading} split={split} className={cn('mx-auto max-w-[18ch] text-balance text-[clamp(2.75rem,9vw,8.5rem)] leading-[0.95] tracking-tight', headingClassName)} />
             {lede('mx-auto mt-8')}
-            <Actions cta={cta} second={second} className="mt-10 justify-center" />
+            <Actions cta={cta} second={second} extra={aside} className="mt-10 justify-center" />
           </Container>
         </Section>
       );
@@ -104,7 +111,7 @@ export function HomeOpening(p: HomeOpeningProps) {
             </div>
             <div className="md:justify-self-end">
               {lede('text-ink')}
-              <Actions cta={cta} second={second} className="mt-6" />
+              <Actions cta={cta} second={second} extra={aside} className="mt-6" />
             </div>
           </Container>
         </Section>
@@ -117,7 +124,7 @@ export function HomeOpening(p: HomeOpeningProps) {
             {label}
             <Heading text={heading} split={split} className={cn('text-balance text-[clamp(2.5rem,4.6vw,4.75rem)] leading-[1.02] tracking-tight [overflow-wrap:normal]', sizeless(headingClassName))} />
             {lede('mt-6')}
-            <Actions cta={cta} second={second} className="mt-9" />
+            <Actions cta={cta} second={second} extra={aside} className="mt-9" />
           </div>
         </Section>
       );
@@ -130,7 +137,7 @@ export function HomeOpening(p: HomeOpeningProps) {
               {label}
               <Heading text={heading} split={split} className={cn('text-title md:text-[clamp(2rem,3.4vw,3rem)]', sizeless(headingClassName))} />
               {lede('mt-4')}
-              <Actions cta={cta} second={second} className="mt-7" />
+              <Actions cta={cta} second={second} extra={aside} className="mt-7" />
             </div>
           </Container>
         </Section>
@@ -152,7 +159,7 @@ export function HomeOpening(p: HomeOpeningProps) {
                   {label}
                   <Heading text={heading} split={split} className={cn('text-balance text-[clamp(2.25rem,4.2vw,3.75rem)] leading-[1.02] tracking-tight', sizeless(headingClassName))} />
                   {lede('mx-auto mt-5')}
-                  <Actions cta={cta} second={second} className="mt-7 justify-center" />
+                  <Actions cta={cta} second={second} extra={aside} className="mt-7 justify-center" />
                 </div>
               </div>
             </div>
@@ -168,7 +175,7 @@ export function HomeOpening(p: HomeOpeningProps) {
               {label}
               <Heading text={heading} split={split} className={cn('max-w-[14ch] text-title md:text-[clamp(2rem,3.2vw,2.75rem)]', sizeless(headingClassName))} />
               {lede('mt-5')}
-              <Actions cta={cta} second={second} className="mt-8" />
+              <Actions cta={cta} second={second} extra={aside} className="mt-8" />
             </div>
             <ol className="border-t border-rule">
               {items.map((x) => ({ ...x, label: x.label ?? x.title ?? '', note: x.note ?? x.text })).filter((it) => it.label && it.href).map((it, i) => (
@@ -198,7 +205,7 @@ export function HomeOpening(p: HomeOpeningProps) {
             <div>
               {label}
               {lede()}
-              <Actions cta={cta} second={second} className="mt-7" />
+              <Actions cta={cta} second={second} extra={aside} className="mt-7" />
             </div>
           </Container>
         </Section>

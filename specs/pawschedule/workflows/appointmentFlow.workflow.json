@@ -1,0 +1,26 @@
+{"kind": "stateMachine", "name": "appointmentFlow", "label": "Appointment lifecycle", "subject": "Appointment", "initial": "REQUESTED", "states": ["REQUESTED", "CONFIRMED", "DECLINED", "CANCELLED", "COMPLETED"], "final": ["DECLINED", "CANCELLED", "COMPLETED"], "transitions": [
+  {"action": "confirm", "label": "Confirm", "from": ["REQUESTED"], "to": "CONFIRMED", "roles": "VET", "effects": [
+    {"set": {"confirmedAt": "$now"}},
+    {"notify": {"to": {"roles": ["OWNER"]}, "title": "Your appointment is confirmed", "kind": "appointments"}}
+  ]},
+  {"action": "decline", "label": "Decline", "from": ["REQUESTED"], "to": "DECLINED", "roles": "VET", "pre": {"requireNote": true}, "effects": [
+    {"set": {"declinedAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": {"roles": ["OWNER"]}, "title": "Your appointment request was declined", "kind": "appointments"}}
+  ]},
+  {
+    "action": "cancel",
+    "label": "Cancel",
+    "from": ["REQUESTED", "CONFIRMED"],
+    "to": "CANCELLED",
+    "roles": "OWNER|VET",
+    "pre": {"where": [
+      {"test": {"any": [{"$row.owner.user": "$actor.id"}, {"$actor.role": {"in": ["VET"]}}]}, "message": "Only the owner on this appointment can do this."}
+    ]},
+    "effects": [
+      {"set": {"cancelledAt": "$now"}},
+      {"notify": {"to": {"roles": ["VET"]}, "title": "An appointment was cancelled", "kind": "appointments"}}
+    ],
+    "ui": {"confirm": "Cancel this appointment?"}
+  },
+  {"action": "complete", "label": "Mark as seen", "from": ["CONFIRMED"], "to": "COMPLETED", "roles": "VET", "effects": [{"set": {"completedAt": "$now"}}]}
+]}

@@ -1,0 +1,18 @@
+{"kind": "procedures", "procedures": [
+  {"name": "addClinicalNote", "label": "Add clinical note", "subject": "Patient", "roles": "DENTIST", "input": {"note": {"type": "text", "required": true, "label": "Note"}}, "steps": [{"create": "ClinicalNote", "data": {"note": "$input.note", "patient": "$row.id"}, "as": "made"}], "returns": {
+    "id": "$made.id"
+  }},
+  {"name": "completeTreatment", "label": "Mark done and charge", "subject": "PlanItem", "roles": "DENTIST", "steps": [
+    {"find": "TreatmentPlan", "id": "$row.plan", "as": "p"},
+    {"assert": {"$p.state": "IN_PROGRESS"}, "message": "The plan must be in progress."},
+    {"assert": {"$row.completedAt": null}, "message": "Already done."},
+    {"set": {"completedAt": "$now"}},
+    {"create": "Charge", "data": {
+      "kind": "VISIT",
+      "plan": "$row.plan",
+      "amount": "$row.price",
+      "patient": "$p.patient",
+      "description": "$row.procedure"
+    }}
+  ]}
+]}

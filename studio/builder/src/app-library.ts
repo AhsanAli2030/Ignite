@@ -14,7 +14,7 @@
  *   bun studio/builder/src/app-library.ts --list              what is here
  *   bun studio/builder/src/app-library.ts --match <brief>     what a saved brief would be offered, and how it rates
  */
-import { hiddenFromHistory } from './site/common.ts';
+import { entryTime, hiddenFromHistory } from './site/common.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -180,7 +180,7 @@ export function recentApps(root: string, slug: string): Recent[] {
   if (!existsSync(dir)) return [];
   const out: Recent[] = [];
   for (const s of readdirSync(dir)) {
-    if (s === slug || hiddenFromHistory(s)) continue;
+    if (s === slug || hiddenFromHistory(s, () => entryTime(path.join(dir, s, 'look.json')))) continue;
     const look = read<LookOnDisk>(path.join(dir, s, 'look.json'));
     if (!look) continue;
     const at = Date.parse(look.drawnAt ?? '');

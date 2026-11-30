@@ -1,0 +1,1266 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to ChairTime; patients can follow a link to create an account",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to ChairTime",
+            "intent": "Patients, reception and dentists enter their email and password to reach their own area.",
+            "links": [
+              "sign-up"
+            ]
+          },
+          {
+            "id": "new-patient",
+            "title": "New to ChairTime?",
+            "intent": "Invite a new patient to create an account so they can book online.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Patients register themselves with name, email and password",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your ChairTime account",
+            "intent": "A new patient enters their name, email and password to register and then lands on their appointments.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "fullName",
+                "email"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "appointment-mine"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointment-mine",
+      "surface": "patient",
+      "path": "/patient",
+      "title": "My appointments",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The patient's own appointments, upcoming first, with state, dentist and treatment; open one, cancel a booked visit, or start a booking",
+      "lead": "Your upcoming and past visits to the practice",
+      "empty": "You have no appointments yet. Book your first visit.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-appointments",
+            "title": "My appointments",
+            "intent": "See your own appointments, upcoming first, and open one or cancel a booked visit that is still more than 24 hours away.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "dentist.fullName",
+                "treatment",
+                "durationMinutes",
+                "checkedInAt",
+                "completedAt",
+                "cancelledAt",
+                "missedAt"
+              ],
+              "filter": "this patient's own appointments, upcoming first, then past ones"
+            },
+            "actions": [
+              "appointmentFlow.cancel"
+            ],
+            "links": [
+              "appointment-mine-detail",
+              "book-appointment"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "nothing-booked",
+            "title": "Nothing booked yet",
+            "intent": "When the patient has no appointments, invite them to book their first visit or see the dentists.",
+            "links": [
+              "book-appointment",
+              "dentists-for-patients"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "book-appointment",
+      "surface": "patient",
+      "path": "/patient/book",
+      "title": "Book a visit",
+      "roles": "PATIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Step-by-step booking using the bookAppointment procedure: pick a dentist, a treatment, then a free time with the slotPicker element",
+      "lead": "Choose a dentist, a treatment and a time",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "booking-steps",
+            "title": "Book your visit",
+            "intent": "Shows where the patient is in the three-step booking: dentist, treatment, time.",
+            "uses": [
+              "wizard",
+              "steps"
+            ]
+          },
+          {
+            "id": "choose-dentist",
+            "title": "Choose your dentist",
+            "intent": "Pick the dentist to see.",
+            "shows": {
+              "entity": "Dentist",
+              "fields": [
+                "fullName",
+                "specialty",
+                "room"
+              ],
+              "filter": "all dentists"
+            },
+            "links": [
+              "dentists-for-patients"
+            ]
+          },
+          {
+            "id": "choose-treatment",
+            "title": "What do you need?",
+            "intent": "Pick the treatment: check-up, hygiene, filling, consultation or emergency.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "treatment"
+              ]
+            }
+          },
+          {
+            "id": "choose-time",
+            "title": "Pick a free time",
+            "intent": "Choose a free time with the chosen dentist, then confirm the booking.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt"
+              ],
+              "filter": "free times for the chosen dentist; times already booked are not offered"
+            },
+            "actions": [
+              "bookAppointment"
+            ],
+            "links": [
+              "appointment-mine"
+            ],
+            "uses": [
+              "slotPicker"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointment-mine-detail",
+      "surface": "patient",
+      "path": "/patient/appointments/[id]",
+      "title": "Appointment",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with dentist, room, treatment, time and state; cancel while still booked",
+      "lead": "When, where and with whom",
+      "map": {
+        "sections": [
+          {
+            "id": "appointment-summary",
+            "title": "Your appointment",
+            "intent": "The patient reads the dentist, room, treatment, time and current state of this visit.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "dentist.fullName",
+                "dentist.room",
+                "treatment",
+                "startsAt",
+                "durationMinutes",
+                "endsAt"
+              ],
+              "filter": "the one appointment opened, belonging to this patient"
+            },
+            "links": [
+              "appointment-mine",
+              "dentists-for-patients"
+            ]
+          },
+          {
+            "id": "cancel-visit",
+            "title": "Cancel this visit",
+            "intent": "While the visit is still booked, the patient can cancel it; within 24 hours of the start, they are told to contact reception instead.",
+            "actions": [
+              "cancel"
+            ],
+            "links": [
+              "appointment-mine"
+            ]
+          },
+          {
+            "id": "appointment-history",
+            "title": "History",
+            "intent": "The patient follows what has happened to this appointment: booked, checked in, completed, cancelled or missed.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "checkedInAt",
+                "completedAt",
+                "cancelledAt",
+                "missedAt"
+              ],
+              "filter": "this appointment"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "dentists-for-patients",
+      "surface": "patient",
+      "path": "/patient/dentists",
+      "title": "Our dentists",
+      "roles": "PATIENT",
+      "kind": "list",
+      "entity": "Dentist",
+      "about": "The practice's dentists with specialty and surgery room; start a booking with one",
+      "lead": "Who you can see at the practice",
+      "empty": "No dentists are listed yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "dentist-list",
+            "title": "Our dentists",
+            "intent": "Patient browses the practice's dentists with specialty and surgery room, and starts a booking with the one they choose.",
+            "shows": {
+              "entity": "Dentist",
+              "fields": [
+                "fullName",
+                "specialty",
+                "room"
+              ],
+              "filter": "all dentists at the practice, by name"
+            },
+            "links": [
+              "book-appointment"
+            ],
+            "uses": [
+              "personCard"
+            ]
+          },
+          {
+            "id": "no-dentists",
+            "title": "No dentists listed yet",
+            "intent": "Shown when the practice has no dentists; tells the patient to check back or contact reception, with a way back to their appointments.",
+            "links": [
+              "appointment-mine"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-details",
+      "surface": "patient",
+      "path": "/patient/details",
+      "title": "My details",
+      "roles": "PATIENT",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "The patient views and updates their own name, phone, email and date of birth",
+      "lead": "Your contact details on file",
+      "map": {
+        "sections": [
+          {
+            "id": "my-details",
+            "title": "My details",
+            "intent": "Patient reads their own name, reference, email, phone and date of birth at a glance.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "reference",
+                "fullName",
+                "email",
+                "phone",
+                "dateOfBirth"
+              ],
+              "filter": "the signed-in patient's own profile only"
+            }
+          },
+          {
+            "id": "edit-details",
+            "title": "Update my details",
+            "intent": "Patient edits their name, phone, email and date of birth and saves.",
+            "shows": {
+              "entity": "PatientProfile",
+              "fields": [
+                "fullName",
+                "phone",
+                "email",
+                "dateOfBirth"
+              ],
+              "filter": "the signed-in patient's own profile only"
+            },
+            "links": [
+              "patient-settings",
+              "appointment-mine"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-settings",
+      "surface": "patient",
+      "path": "/patient/settings",
+      "title": "Account settings",
+      "roles": "PATIENT",
+      "kind": "settings",
+      "about": "accountSettings and sessions: password, email, closing the account",
+      "lead": "Password, sign-in and your sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account-details",
+            "title": "Your sign-in details",
+            "intent": "The patient changes the name and password they sign in with.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "The patient sees the devices signed in to their account and signs out any they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "patient-notifications",
+      "surface": "patient",
+      "path": "/patient/notifications",
+      "title": "Notices",
+      "roles": "PATIENT",
+      "kind": "inbox",
+      "about": "Notifications for the patient, such as a missed-visit notice"
+    },
+    {
+      "id": "diary-board",
+      "surface": "desk",
+      "path": "/desk",
+      "title": "Practice diary",
+      "roles": "RECEPTION",
+      "kind": "dashboard",
+      "entity": "Appointment",
+      "about": "The day's appointments as a schedule element, a row per dentist in time order (the eventCalendar); check patients in, mark missed, open or book a visit",
+      "custom": true,
+      "components": [
+        "eventCalendar"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "todays-diary",
+            "title": "Today's diary",
+            "intent": "Reception sees the day's appointments, a row per dentist in time order, and opens a visit from the schedule.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "durationMinutes",
+                "patient.fullName",
+                "dentist.fullName",
+                "treatment",
+                "checkedInAt",
+                "missedAt"
+              ],
+              "filter": "today's appointments for all dentists, a row per dentist, by start time"
+            },
+            "actions": [
+              "appointmentFlow.checkIn",
+              "appointmentFlow.markMissed"
+            ],
+            "links": [
+              "appointment-detail",
+              "appointment-new"
+            ],
+            "uses": [
+              "schedule",
+              "rowActions"
+            ]
+          },
+          {
+            "id": "arrivals-queue",
+            "title": "Waiting to be checked in",
+            "intent": "Reception checks in arriving patients or marks no-shows as missed, from today's still-booked visits.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "patient.fullName",
+                "dentist.fullName",
+                "treatment",
+                "checkedInAt"
+              ],
+              "filter": "today's booked appointments not yet checked in, by start time"
+            },
+            "actions": [
+              "appointmentFlow.checkIn",
+              "appointmentFlow.markMissed"
+            ],
+            "links": [
+              "appointment-detail"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "book-a-visit",
+            "title": "Book a visit",
+            "intent": "Reception starts a new appointment for a patient, or browses the full list.",
+            "links": [
+              "appointment-new",
+              "appointment-list"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "appointment-list",
+      "surface": "desk",
+      "path": "/desk/appointments",
+      "title": "All appointments",
+      "roles": "RECEPTION",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Every appointment with search and state, dentist and treatment filters; open one or book a new one",
+      "lead": "Every visit, searchable by patient, dentist and state",
+      "empty": "No appointments yet. Book one for a patient."
+    },
+    {
+      "id": "appointment-new",
+      "surface": "desk",
+      "path": "/desk/appointments/new",
+      "title": "Book for a patient",
+      "roles": "RECEPTION",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Create an appointment for a patient with a dentist, treatment, start time and length",
+      "lead": "Book a visit on the phone or at the desk"
+    },
+    {
+      "id": "appointment-detail",
+      "surface": "desk",
+      "path": "/desk/appointments/[id]",
+      "title": "Appointment",
+      "roles": "RECEPTION",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "The appointment with patient, dentist, times and state; check in, complete, cancel or mark missed",
+      "lead": "One visit and its moves"
+    },
+    {
+      "id": "patient-list",
+      "surface": "desk",
+      "path": "/desk/patients",
+      "title": "Patients",
+      "roles": "RECEPTION",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "Patients with contact details; search by name or email, open one",
+      "lead": "Everyone registered with the practice",
+      "empty": "No patients have registered yet."
+    },
+    {
+      "id": "patient-detail",
+      "surface": "desk",
+      "path": "/desk/patients/[id]",
+      "title": "Patient",
+      "roles": "RECEPTION",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "One patient's details with their appointments; edit details",
+      "lead": "Contact details and visit history"
+    },
+    {
+      "id": "missed-fee-list",
+      "surface": "desk",
+      "path": "/desk/fees",
+      "title": "Missed-visit fees",
+      "roles": "RECEPTION",
+      "kind": "list",
+      "entity": "MissedFee",
+      "about": "Fees with patient, appointment and amount, newest first",
+      "lead": "Fees recorded for missed visits, to follow up",
+      "empty": "No missed-visit fees have been recorded."
+    },
+    {
+      "id": "missed-fee-detail",
+      "surface": "desk",
+      "path": "/desk/fees/[id]",
+      "title": "Missed-visit fee",
+      "roles": "RECEPTION",
+      "kind": "record",
+      "entity": "MissedFee",
+      "about": "One fee with patient and the missed appointment",
+      "lead": "The fee and the visit it came from"
+    },
+    {
+      "id": "dentist-list",
+      "surface": "desk",
+      "path": "/desk/dentists",
+      "title": "Dentists",
+      "roles": "RECEPTION",
+      "kind": "list",
+      "entity": "Dentist",
+      "about": "Dentists with specialty and room; open or add one",
+      "lead": "The practice's dentists and their rooms",
+      "empty": "No dentists yet. Add the first one."
+    },
+    {
+      "id": "dentist-new",
+      "surface": "desk",
+      "path": "/desk/dentists/new",
+      "title": "Add a dentist",
+      "roles": "RECEPTION",
+      "kind": "form",
+      "entity": "Dentist",
+      "about": "Create a dentist with name, email, specialty and room",
+      "lead": "Add a dentist to the diary"
+    },
+    {
+      "id": "dentist-detail",
+      "surface": "desk",
+      "path": "/desk/dentists/[id]",
+      "title": "Dentist",
+      "roles": "RECEPTION",
+      "kind": "record",
+      "entity": "Dentist",
+      "about": "One dentist with their appointments; edit details",
+      "lead": "Details and booked visits"
+    },
+    {
+      "id": "missed-report",
+      "surface": "desk",
+      "path": "/desk/reports",
+      "title": "Missed visits and fees",
+      "roles": "RECEPTION",
+      "kind": "dashboard",
+      "about": "Figures and a chart of missed appointments and fees recorded per month",
+      "map": {
+        "sections": [
+          {
+            "id": "missed-figures",
+            "title": "Missed visits at a glance",
+            "intent": "Reception reads this month's missed appointments and fees recorded, with the change on last month.",
+            "shows": {
+              "entity": "MissedFee",
+              "fields": [
+                "amount",
+                "appointment.missedAt"
+              ],
+              "filter": "fees recorded this month and last month"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "missed-per-month",
+            "title": "Missed appointments and fees per month",
+            "intent": "Reception sees how missed appointments and fee totals trend month by month.",
+            "shows": {
+              "entity": "MissedFee",
+              "fields": [
+                "appointment.missedAt",
+                "amount"
+              ],
+              "filter": "all fees grouped by month of the missed appointment"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "recent-fees",
+            "title": "Latest missed-visit fees",
+            "intent": "Reception opens the most recent fees behind the numbers.",
+            "shows": {
+              "entity": "MissedFee",
+              "fields": [
+                "reference",
+                "patient.fullName",
+                "appointment.startsAt",
+                "amount"
+              ],
+              "filter": "newest first"
+            },
+            "links": [
+              "missed-fee-detail",
+              "missed-fee-list"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "desk",
+      "path": "/desk/people",
+      "title": "People",
+      "roles": "RECEPTION",
+      "kind": "content",
+      "about": "userAdmin: accounts and invitations for reception and dentists",
+      "map": {
+        "sections": [
+          {
+            "id": "staff-accounts",
+            "title": "Reception and dentist accounts",
+            "intent": "Reception searches the staff accounts, sees who is reception or dentist, and manages them and their invitations.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-settings",
+      "surface": "desk",
+      "path": "/desk/settings",
+      "title": "Account settings",
+      "roles": "RECEPTION",
+      "kind": "settings",
+      "about": "accountSettings and sessions",
+      "lead": "Password, two-step sign-in and sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Reception staff change their name and password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "Review signed-in devices and sign out of any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "desk-notifications",
+      "surface": "desk",
+      "path": "/desk/notifications",
+      "title": "Notices",
+      "roles": "RECEPTION",
+      "kind": "inbox",
+      "about": "New online bookings and cancellations"
+    },
+    {
+      "id": "my-day",
+      "surface": "dentist",
+      "path": "/dentist",
+      "title": "Next in your chair",
+      "kind": "dashboard",
+      "entity": "Appointment",
+      "about": "The dentist's booked patients today in time order, each with a button to mark the visit done or missed",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "todays-patients",
+            "title": "Today's patients",
+            "intent": "The dentist's day in time order: see who is next, then mark each visit done or missed.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "patient.fullName",
+                "treatment",
+                "durationMinutes",
+                "checkedInAt"
+              ],
+              "filter": "this dentist's appointments today that are booked or checked in, by start time"
+            },
+            "actions": [
+              "appointmentFlow.complete",
+              "appointmentFlow.markMissed"
+            ],
+            "links": [
+              "dentist-appointment"
+            ],
+            "uses": [
+              "schedule",
+              "rowActions"
+            ]
+          },
+          {
+            "id": "day-figures",
+            "title": "Today at a glance",
+            "intent": "Show how far through the day the dentist is: booked, completed and missed counts.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "completedAt",
+                "missedAt"
+              ],
+              "filter": "this dentist's appointments today"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "finished-today",
+            "title": "Done and missed today",
+            "intent": "Review visits already completed or missed today and open one for details.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "patient.fullName",
+                "treatment",
+                "completedAt",
+                "missedAt"
+              ],
+              "filter": "this dentist's appointments today that are completed or missed, by start time"
+            },
+            "links": [
+              "dentist-appointment",
+              "dentist-appointments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "dentist-appointment",
+      "surface": "dentist",
+      "path": "/dentist/appointments/[id]",
+      "title": "Appointment",
+      "roles": "DENTIST",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One of the dentist's appointments; mark complete or missed",
+      "lead": "The patient and the visit"
+    },
+    {
+      "id": "dentist-appointments",
+      "surface": "dentist",
+      "path": "/dentist/appointments",
+      "title": "My appointments",
+      "roles": "DENTIST",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "All the dentist's appointments filtered by state",
+      "lead": "Past and upcoming visits",
+      "empty": "No appointments are booked with you."
+    },
+    {
+      "id": "dentist-patients",
+      "surface": "dentist",
+      "path": "/dentist/patients",
+      "title": "Patients",
+      "roles": "DENTIST",
+      "kind": "list",
+      "entity": "PatientProfile",
+      "about": "Patients with contact details; search and open one",
+      "lead": "Patient details for your visits",
+      "empty": "No patients yet."
+    },
+    {
+      "id": "dentist-patient",
+      "surface": "dentist",
+      "path": "/dentist/patients/[id]",
+      "title": "Patient",
+      "roles": "DENTIST",
+      "kind": "record",
+      "entity": "PatientProfile",
+      "about": "One patient's details and appointments",
+      "lead": "Details and visit history"
+    },
+    {
+      "id": "dentist-settings",
+      "surface": "dentist",
+      "path": "/dentist/settings",
+      "title": "Account settings",
+      "roles": "DENTIST",
+      "kind": "settings",
+      "about": "accountSettings and sessions",
+      "lead": "Password, two-step sign-in and sessions",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "The dentist changes their name and password.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "Review signed-in devices and sign out of any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "dentist-notifications",
+      "surface": "dentist",
+      "path": "/dentist/notifications",
+      "title": "Notices",
+      "roles": "DENTIST",
+      "kind": "inbox",
+      "about": "The dentist's notifications"
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "patient": {
+      "layout": "account",
+      "access": "PATIENT",
+      "basePath": "/patient",
+      "home": "appointment-mine",
+      "menu": "patient"
+    },
+    "desk": {
+      "layout": "console",
+      "access": "RECEPTION",
+      "basePath": "/desk",
+      "home": "diary-board",
+      "menu": "desk"
+    },
+    "dentist": {
+      "layout": "console",
+      "access": "DENTIST",
+      "basePath": "/dentist",
+      "home": "my-day",
+      "menu": "dentist"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in to ChairTime",
+          "page": "sign-in",
+          "icon": "Stethoscope"
+        }
+      ],
+      "byRole": {
+        "PATIENT": [
+          {
+            "label": "Account settings",
+            "page": "patient-settings",
+            "icon": "ShieldCheck"
+          }
+        ],
+        "RECEPTION": [
+          {
+            "label": "Account settings",
+            "page": "desk-settings",
+            "icon": "KeyRound"
+          }
+        ],
+        "DENTIST": [
+          {
+            "label": "Account settings",
+            "page": "dentist-settings",
+            "icon": "KeyRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "ChairTime · your practice diary"
+  },
+  "menus": {
+    "patient": [
+      {
+        "label": "Visits",
+        "items": [
+          {
+            "label": "My appointments",
+            "page": "appointment-mine",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Book a visit",
+            "page": "book-appointment",
+            "icon": "CalendarPlus"
+          },
+          {
+            "label": "Our dentists",
+            "page": "dentists-for-patients",
+            "icon": "Smile"
+          },
+          {
+            "label": "My details",
+            "page": "patient-details",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Notices",
+            "page": "patient-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "desk": [
+      {
+        "label": "Diary",
+        "items": [
+          {
+            "label": "Practice diary",
+            "page": "diary-board",
+            "icon": "CalendarDays"
+          },
+          {
+            "label": "All appointments",
+            "page": "appointment-list",
+            "icon": "ListChecks",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "Patients",
+            "page": "patient-list",
+            "icon": "Users"
+          },
+          {
+            "label": "Dentists",
+            "page": "dentist-list",
+            "icon": "Stethoscope"
+          },
+          {
+            "label": "Missed fees",
+            "page": "missed-fee-list",
+            "icon": "PoundSterling"
+          },
+          {
+            "label": "Reports",
+            "page": "missed-report",
+            "icon": "ChartColumn"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UserCog"
+          },
+          {
+            "label": "Notices",
+            "page": "desk-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ],
+    "dentist": [
+      {
+        "label": "Surgery",
+        "items": [
+          {
+            "label": "My day",
+            "page": "my-day",
+            "icon": "Sun"
+          },
+          {
+            "label": "My appointments",
+            "page": "dentist-appointments",
+            "icon": "CalendarRange"
+          },
+          {
+            "label": "Patients",
+            "page": "dentist-patients",
+            "icon": "Users"
+          },
+          {
+            "label": "Notices",
+            "page": "dentist-notifications",
+            "icon": "Bell",
+            "badge": "unread"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "PatientProfile": {
+        "name": "Patient",
+        "plural": "Patients",
+        "icon": "User"
+      },
+      "Dentist": {
+        "name": "Dentist",
+        "plural": "Dentists",
+        "icon": "Stethoscope"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      },
+      "MissedFee": {
+        "name": "Missed-visit fee",
+        "plural": "Missed-visit fees",
+        "icon": "PoundSterling"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "CHECKED_IN": {
+          "text": "Checked in",
+          "tone": "primary",
+          "icon": "DoorOpen"
+        },
+        "COMPLETED": {
+          "text": "Completed",
+          "tone": "success",
+          "icon": "CircleCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CircleX"
+        },
+        "MISSED": {
+          "text": "Missed",
+          "tone": "danger",
+          "icon": "CalendarX"
+        }
+      }
+    },
+    "enums": {
+      "Appointment.treatment": {
+        "CHECK_UP": {
+          "text": "Check-up"
+        },
+        "HYGIENE": {
+          "text": "Hygiene"
+        },
+        "FILLING": {
+          "text": "Filling"
+        },
+        "CONSULTATION": {
+          "text": "Consultation"
+        },
+        "EMERGENCY": {
+          "text": "Emergency"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "PATIENT": "appointment-mine",
+      "RECEPTION": "diary-board",
+      "DENTIST": "my-day"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "PatientProfile": {
+      "api": {
+        "list": "PATIENT|RECEPTION|DENTIST",
+        "detail": "PATIENT|RECEPTION|DENTIST",
+        "update": "PATIENT|RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "phone",
+          "dateOfBirth"
+        ],
+        "search": [
+          "fullName",
+          "email",
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "dentist",
+            "treatment",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Dentist": {
+      "api": {
+        "list": "RECEPTION|DENTIST|PATIENT",
+        "detail": "RECEPTION|DENTIST|PATIENT",
+        "create": "RECEPTION",
+        "update": "RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "specialty",
+          "room"
+        ],
+        "form": [
+          "fullName",
+          "email",
+          "specialty",
+          "room"
+        ],
+        "search": [
+          "fullName",
+          "specialty"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "patient",
+            "treatment",
+            "startsAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "PATIENT|RECEPTION|DENTIST",
+        "detail": "PATIENT|RECEPTION|DENTIST",
+        "create": "RECEPTION",
+        "update": "RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "dentist",
+          "treatment",
+          "startsAt",
+          "state"
+        ],
+        "form": [
+          "patient",
+          "dentist",
+          "treatment",
+          "startsAt",
+          "durationMinutes"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt",
+        "filters": {
+          "treatmentFilter": {
+            "field": "treatment",
+            "op": "in"
+          }
+        }
+      }
+    },
+    "MissedFee": {
+      "api": {
+        "list": "RECEPTION",
+        "detail": "RECEPTION"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "patient",
+          "appointment",
+          "amount"
+        ],
+        "search": [
+          "reference"
+        ]
+      }
+    }
+  },
+  "lead": {
+    "page": "diary-board",
+    "because": "because reception runs the practice from the diary every morning"
+  }
+}

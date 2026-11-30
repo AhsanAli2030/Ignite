@@ -96,6 +96,11 @@ export const planSectionSchema = z.object({
    * `StickySteps`, `Accordion`, `Countdown` …). The section's writer imports and uses them. Absent on plans made before it.
    */
   kit: z.array(z.string()).max(4).optional(),
+  /**
+   * The ids of the Brief's asks this section does (2026-11-30): what the person asked for, in their words, is carried here. Set by the page's
+   * writer; the composer builds the section with the ask's piece. Absent on plans made before asks.
+   */
+  asks: z.array(z.string()).max(8).optional(),
 });
 
 export const planPageSchema = z.object({
@@ -150,7 +155,14 @@ export type SiteCinemaLook = z.infer<typeof cinemaLookSchema>;
 
 export const sitePlanSchema = z.object({
   nav: z.object({ links: z.array(linkSchema).default([]), cta: linkSchema.optional() }).default({ links: [] }),
-  footer: z.object({ columns: z.array(z.object({ title: z.string(), links: z.array(linkSchema).default([]) })).default([]), note: z.string().default('') }).default({ columns: [], note: '' }),
+  footer: z.object({
+    columns: z.array(z.object({ title: z.string(), links: z.array(linkSchema).default([]) })).default([]),
+    note: z.string().default(''),
+    /** Opening hours, a line each (2026-11-30, absent on older plans): what a footer form has to arrange besides links. */
+    hours: z.array(z.string()).optional(),
+    /** The site's main action, for a footer that ends on it. */
+    action: linkSchema.optional(),
+  }).default({ columns: [], note: '' }),
   pages: z.array(planPageSchema).default([]),
   forms: z.array(siteFormSchema).default([]),
   /** How the header and footer are composed, decided in the Plan. */
@@ -366,7 +378,7 @@ export function planProblems(plan: SitePlan, assets: readonly string[] = [], vid
     seen.add(p.path);
     for (const s of p.sections) for (const m of s.media) if (m.startsWith('asset:') && !have.has(m.slice(6))) out.push(`${p.title} → ${s.id} uses an image that wasn't uploaded (${m})`);
   }
-  const links = [...plan.nav.links, ...(plan.nav.cta ? [plan.nav.cta] : []), ...plan.footer.columns.flatMap((c) => c.links)];
+  const links = [...plan.nav.links, ...(plan.nav.cta ? [plan.nav.cta] : []), ...plan.footer.columns.flatMap((c) => c.links), ...(plan.footer.action ? [plan.footer.action] : [])];
   for (const l of links) if (l.page && !pages.has(l.page)) out.push(`The link "${l.label}" goes to a page that isn't in the plan (${l.page})`);
   return out;
 }

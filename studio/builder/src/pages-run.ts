@@ -2410,6 +2410,12 @@ async function write(w: Writer, system: string, onStart?: () => void) {
 
 /* ---------- the app's context, for every writer and fixer ---------- */
 
+/** The small parts the kit draws this app's way (design.house): told to the writers so they leave them to the kit. */
+function houseLine(seed: Record<string, string>): string {
+  const said = [seed.tabMore, seed.brandMark, seed.formActions, seed.backLink, seed.smallPrint].filter(Boolean);
+  return said.length ? `- Small parts, drawn by the kit for this app (set once in design.house; never rebuild them in markup or restyle them into another shape): ${said.join('; ')}` : '';
+}
+
 /** The drawn direction as the writers read it: every axis, and the person's own words first when they described the look. */
 function directionText(look: (LookFile & { seed?: Record<string, string> | null }) | null): string {
   const seed = look?.seed;
@@ -2435,6 +2441,8 @@ function directionText(look: (LookFile & { seed?: Record<string, string> | null 
     line('Lists', seed.list),
     line('Record pages', seed.record),
     line('Forms', seed.form),
+    line('Sign-in page: the invitation to register (only in an app people can join)', seed.invite && `${seed.invite}. Write it this way and nowhere else on the page`),
+    houseLine(seed),
     line('Page headings', seed.pageHeader && `${seed.pageHeader} — the app's pageHeader preset carries it: leave variant and size off each pageHeader`),
     line('Conversations', seed.chat),
     line('Boards', seed.board),

@@ -15,14 +15,14 @@
  *   bun studio/builder/src/design-seed.ts --simulate 40 [--seed 7]    # draws 40 seeds in a row, checks the rules, and shows
  *                                                                      # the spread for sample businesses without and with fit
  */
-import { hiddenFromHistory } from './site/common.ts';
+import { entryTime, hiddenFromHistory } from './site/common.ts';
 import { randomInt } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WIDGETS, type WidgetSpec } from '../../../tools/modctl/src/app/views/widgets.ts';
 
-export type Axis = 'character' | 'navigation' | 'accountFrame' | 'workHome' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm' | 'dashboard' | 'list' | 'record' | 'form' | 'pageHeader' | 'chat' | 'board' | 'plan' | 'inbox' | 'files' | 'emphasis' | 'depth' | 'calendar' | 'map' | 'schedule' | 'chart' | 'thread' | 'tabs' | 'card' | 'gallery';
+export type Axis = 'character' | 'navigation' | 'accountFrame' | 'workHome' | 'colour' | 'hue' | 'type' | 'shape' | 'density' | 'signIn' | 'header' | 'footer' | 'account' | 'home' | 'rhythm' | 'dashboard' | 'list' | 'record' | 'form' | 'pageHeader' | 'chat' | 'board' | 'plan' | 'inbox' | 'files' | 'emphasis' | 'depth' | 'calendar' | 'map' | 'schedule' | 'chart' | 'thread' | 'tabs' | 'card' | 'gallery' | 'tabMore' | 'brandMark' | 'formActions' | 'backLink' | 'smallPrint' | 'invite';
 type V1Axis = 'character' | 'navigation' | 'colour' | 'type' | 'shape' | 'density' | 'signIn';
 
 /**
@@ -364,10 +364,59 @@ const ALL: Record<Axis, readonly Option[]> = {
     o('compact', 'compact line', 'a compact line: a small title flush left, the lead short, the work straight under it (`pageHeader`, standard, sm)', { needs: [{ el: 'pageHeader', variant: 'standard', props: { size: 'sm' } }], ...not('community', 'personal') }),
     o('display', 'display title', 'a display title: the page\'s name set very large, the lead quiet under it (`pageHeader`, standard, lg)', { needs: [{ el: 'pageHeader', variant: 'standard', props: { size: 'lg' } }], ...not('desk', 'field') }),
   ],
+  // the small parts every app has, which made apps read as one maker's (lookalike check, 2026-11-29): the kit draws each
+  // in the way drawn here (manifest `design.house`, set in code by pinDrawnVariants — the ids are the manifest's values)
+  tabMore: [
+    o('more', '"More" tab', 'a tab bar\'s last tab is "More", over the sections that don\'t fit'),
+    o('menu', '"Menu" tab', 'a tab bar\'s last tab is "Menu" and opens every section and the person\'s own links'),
+    o('scroll', 'scrolling tabs', 'a tab bar shows every section and scrolls sideways; its last tab is the person\'s own face'),
+    o('account', 'the person\'s tab', 'a tab bar\'s last tab is the person\'s own face and first name, the other sections under their name'),
+  ],
+  brandMark: [
+    o('tile', 'filled tile', 'the brand\'s mark is a filled tile in the brand colour'),
+    o('circle', 'filled circle', 'the brand\'s mark is a filled circle in the brand colour'),
+    o('outline', 'outlined box', 'the brand\'s mark is an outlined box, the glyph in the brand colour'),
+    o('bare', 'glyph alone', 'the brand\'s mark is the glyph alone in the brand colour, no box'),
+    o('none', 'name only', 'the brand is its name alone, with no mark beside it'),
+  ],
+  formActions: [
+    o('end', 'buttons at the end', 'a form\'s buttons sit at the end of the row, Cancel before Save'),
+    o('start', 'buttons at the start', 'a form\'s buttons sit at the start of the row, Save first'),
+    o('full', 'one wide button', 'a form ends in one full-width Save button, Cancel as quiet words under it'),
+    o('split', 'buttons apart', 'Cancel at the start of the row and Save at its far end'),
+    o('bar', 'a bar that stays', 'a form\'s buttons sit in a bar that stays at the foot of the screen while the form scrolls', not('personal')),
+  ],
+  backLink: [
+    o('link', 'link over the title', 'a page\'s way back is a small link with an arrow over the title'),
+    o('crumb', 'crumb trail', 'a page\'s way back is a crumb trail over the title: the page above, a slash, this page'),
+    o('button', 'round button', 'a page\'s way back is a round arrow button beside the title'),
+    o('chip', 'bordered chip', 'a page\'s way back is a bordered pill over the title'),
+  ],
+  smallPrint: [
+    o('standard', '© year name', 'the small print reads "© 2026 Name", then the note'),
+    o('plain', 'name and year', 'the small print reads "Name 2026" with no © sign, then the note'),
+    o('bare', 'the note alone', 'the small print is the business\'s own note alone, with no © line'),
+    o('split', 'two ends', 'the small print has the © line at one end of the row and the note at the other'),
+  ],
+  // where a sign-in page invites a new person to register (the page's writer places it; only apps people can join have one)
+  invite: [
+    o('below', 'a line under the form', 'one quiet line under the sign-in button, in this business\'s own words (never "New here?")'),
+    o('tabs', 'two tabs', 'two tabs over the form, "Sign in" and the business\'s own word for joining (links to the two pages, the current one marked); nothing about joining under the form'),
+    o('corner', 'a corner link', 'a single link in the top corner of the page, opposite the brand; nothing about joining under the form'),
+    o('panel', 'in the brand panel', 'the invitation lives in the page\'s other half (the brand panel, the photo side or the headline block) as a sentence and an outlined button; nothing about joining under the form'),
+    o('button', 'a second button', 'a second, outlined, full-width button straight under the sign-in button, after a thin "or" rule'),
+    o('card', 'a card of its own', 'a separate small card below the sign-in card: one line on what joining gives, and a link'),
+  ],
 };
 
+/** The axes the kit draws from manifest `design.house` (their option ids are its values): seed axis → the manifest key. */
+export const HOUSE_AXES: Readonly<Partial<Record<Axis, string>>> = { tabMore: 'tabMore', brandMark: 'brandMark', formActions: 'formActions', backLink: 'back', smallPrint: 'smallPrint' };
+/** The axes added for the lookalike check's five parts: not drawn with STUDIO_VARIETY2=off (apps then keep the kit's own). */
+export const VARIETY2_AXES: readonly Axis[] = ['tabMore', 'brandMark', 'formActions', 'backLink', 'smallPrint', 'invite'];
+const variety2Off = () => process.env.STUDIO_VARIETY2 === 'off';
+
 /** The order a seed is drawn in: an axis is checked for clashes against the ones drawn before it. */
-export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'emphasis', 'depth', 'navigation', 'accountFrame', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm', 'workHome', 'dashboard', 'list', 'record', 'form', 'pageHeader', 'chat', 'board', 'plan', 'inbox', 'files', 'calendar', 'map', 'schedule', 'chart', 'thread', 'tabs', 'card', 'gallery'];
+export const DRAW_ORDER: readonly Axis[] = ['character', 'colour', 'hue', 'type', 'shape', 'density', 'emphasis', 'depth', 'navigation', 'accountFrame', 'signIn', 'header', 'account', 'footer', 'home', 'rhythm', 'workHome', 'dashboard', 'list', 'record', 'form', 'pageHeader', 'chat', 'board', 'plan', 'inbox', 'files', 'calendar', 'map', 'schedule', 'chart', 'thread', 'tabs', 'card', 'gallery', 'tabMore', 'brandMark', 'formActions', 'backLink', 'smallPrint', 'invite'];
 
 /** How each axis is named in prompts and on the Spec page. */
 export const AXIS_LABEL: Record<Axis, string> = {
@@ -377,6 +426,7 @@ export const AXIS_LABEL: Record<Axis, string> = {
   chat: 'Conversations', board: 'Boards', plan: 'Plans (gantt)', inbox: 'Notifications', files: 'Files',
   emphasis: 'Emphasis', depth: 'Depth', calendar: 'Calendars', map: 'Maps',
   schedule: 'Schedules', chart: 'Charts', thread: 'Message threads', tabs: 'Tabs', card: 'Cards', gallery: 'Photo galleries',
+  tabMore: 'Tab bar\'s last tab', brandMark: 'Brand mark', formActions: 'Form buttons', backLink: 'Way back', smallPrint: 'Small print', invite: 'Invitation to register',
 };
 
 /** Does the generator have what this option asks for? Literal props are checked against their listed values. */
@@ -660,8 +710,8 @@ export function seedHistory(root: string, opts: { includeSelf?: string; exclude?
   if (!existsSync(dir)) return [];
   const out: SeedHistory = [];
   for (const slug of readdirSync(dir)) {
-    if ((slug === opts.exclude && slug !== opts.includeSelf) || (slug !== opts.includeSelf && hiddenFromHistory(slug))) continue;
     const file = path.join(dir, slug, 'look.json');
+    if ((slug === opts.exclude && slug !== opts.includeSelf) || (slug !== opts.includeSelf && hiddenFromHistory(slug, () => entryTime(file)))) continue;
     if (!existsSync(file)) continue;
     let look: { drawnAt?: string; seedIds?: SeedIds; seed?: Record<string, string>; owner?: string } | null = null;
     try { look = JSON.parse(readFileSync(file, 'utf8')); } catch { continue; }
@@ -743,6 +793,7 @@ function drawCore(history: SeedHistory, taken: Taken, keep: Partial<Record<Axis,
   const habit = habitCanvases(taken.canvases ?? []);
   for (const axis of DRAW_ORDER) {
     if (texts[axis] !== undefined) continue;
+    if (variety2Off() && VARIETY2_AXES.includes(axis)) continue;
     const options = AXES[axis];
     // fit before novelty: what doesn't suit this kind of business is dropped first (no Brief given: every option stays)
     const fitted = traits ? fitting(options, traits) : options;
@@ -786,7 +837,7 @@ export function drawSeed(history: SeedHistory = [], taken: Taken = {}, keep: Par
 }
 
 /** The axes that decide how an app is built (its frames and page shapes), weighed when whole draws are compared. */
-export const STRUCTURE_AXES: readonly Axis[] = ['navigation', 'workHome', 'dashboard', 'list', 'record', 'form', 'pageHeader', 'signIn', 'header', 'footer', 'account', 'accountFrame', 'schedule', 'calendar', 'board', 'chat', 'tabs', 'card'];
+export const STRUCTURE_AXES: readonly Axis[] = ['navigation', 'workHome', 'dashboard', 'list', 'record', 'form', 'pageHeader', 'signIn', 'header', 'footer', 'account', 'accountFrame', 'schedule', 'calendar', 'board', 'chat', 'tabs', 'card', 'tabMore', 'brandMark', 'formActions', 'backLink', 'smallPrint', 'invite'];
 /** How many of these axes two draws share (only axes both have). */
 export function sharedStructure(a: SeedIds, b: SeedIds): number {
   return STRUCTURE_AXES.filter((x) => a[x] && a[x] === b[x]).length;

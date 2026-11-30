@@ -116,7 +116,7 @@ export function notePick(slug: string, id: string) {
 }
 function ledger(): { slug: string; library: string; at: number }[] {
   try {
-    return readFileSync(ledgerFile(), 'utf8').split('\n').flatMap((l) => { try { const r = JSON.parse(l); return r && Date.now() - r.at < LEDGER_TTL && !hiddenFromHistory(r.slug) ? [r] : []; } catch { return []; } });
+    return readFileSync(ledgerFile(), 'utf8').split('\n').flatMap((l) => { try { const r = JSON.parse(l); return r && Date.now() - r.at < LEDGER_TTL && !hiddenFromHistory(r.slug, r.at) ? [r] : []; } catch { return []; } });
   } catch { return []; }
 }
 

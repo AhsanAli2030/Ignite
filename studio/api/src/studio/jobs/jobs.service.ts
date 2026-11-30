@@ -376,6 +376,25 @@ export class JobsService implements OnApplicationShutdown {
       if ((await listening(web)) || (await listening(web + 1))) continue;
       return { webPort: web, apiPort: web + 1 };
     }
+    // every pair has been promised to some project. Nothing is given back when a project is archived or left alone, so
+    // after a few hundred projects the pool is full: take the pair of a project that isn't running — an archived one
+    // first, then the one touched longest ago. That project, when built again, sees the pair is shared and takes another.
+    const idle = await this.prisma.buildJob.findMany({
+      where: { projectId: { not: projectId }, webPort: { gte: pool.from, lt: pool.to } },
+      select: { webPort: true, apiPort: true, project: { select: { archived: true, updatedAt: true } } },
+    });
+    const byPair = new Map<number, { apiPort: number; archived: boolean; at: number }>();
+    for (const j of idle) {
+      const had = byPair.get(j.webPort);
+      const at = j.project.updatedAt.getTime();
+      // a pair several projects hold is as busy as its most recent, and archived only if all of them are
+      byPair.set(j.webPort, { apiPort: j.apiPort, archived: (had?.archived ?? true) && j.project.archived, at: Math.max(had?.at ?? 0, at) });
+    }
+    const order = [...byPair.entries()].sort((a, b) => Number(b[1].archived) - Number(a[1].archived) || a[1].at - b[1].at);
+    for (const [web, p] of order) {
+      if ((await listening(web)) || (await listening(p.apiPort))) continue;
+      return { webPort: web, apiPort: p.apiPort };
+    }
     throw new BadRequestException(`No free ports left for a preview (${pool.from}–${pool.to})`);
   }
 

@@ -264,7 +264,10 @@ export function writeRoutes(slug: string, plan: SitePlan, opts: { keepSections?:
     if (existsSync(sections)) for (const n of readdirSync(sections)) if (!keep.has(n)) rmSync(path.join(sections, n), { recursive: true, force: true });
     for (const p of plan.pages) writePage(slug, p);
   }
-  for (const [rel, source] of [['src/site/chrome/header.tsx', headerStubSource()], ['src/site/chrome/footer.tsx', footerStubSource()]] as const) {
+  // the footer's form, when the site's variety card names one (variety.ts): then even the stub is the kit's footer in that form
+  let foot: string | undefined;
+  try { const f = JSON.parse(readFileSync(path.join(specDir(slug), 'variety.json'), 'utf8')).footer; if (typeof f === 'string' && /^[a-z-]+$/.test(f)) foot = f; } catch { /* no card: a plain stub */ }
+  for (const [rel, source] of [['src/site/chrome/header.tsx', headerStubSource()], ['src/site/chrome/footer.tsx', footerStubSource(foot)]] as const) {
     if (!existsSync(path.join(dir, rel))) write(rel, source);
   }
 }

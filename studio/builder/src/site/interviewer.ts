@@ -31,6 +31,10 @@
  * a home page, two sections a page, the main action, the voice, the look's direction). The kit (film, depth, live 3D) is settled by code from the person's
  * words (the API's `settleKit`); the interviewer is told the usual parts for this kind of organisation, and writes `experience` only when the person asked.
  * Uploads, the kit's own record, the prepared design and a URL source are the server's: patches to them are refused.
+ * What the person asked for (STUDIO_ASKS, on unless `off`; docs/superpowers/specs/2026-11-30-website-asks-design.md): the run writes the description into the
+ * Brief as typed (`said`, by code); the system prompt gains prompt/site/interviewer-asks.md and the kit's catalog (./asks.ts `askCatalog`); a patch to `asks` is
+ * checked whole (`checkAsks`: a piece of the catalog, a page of the Brief) and saved tidied; finish is held while a described site has no asks, and moves an
+ * ask whose page is gone to the home page.
  * Auth follows STUDIO_CLAUDE_AUTH (src/auth.ts); the model and the effort are the environment's (src/models.ts: STUDIO_MODEL_INTERVIEW, STUDIO_EFFORT_INTERVIEW).
  */
 import { readFileSync } from 'node:fs';
@@ -40,7 +44,7 @@ import { z } from 'zod';
 import {
   ASK_LIMITS, BATCH_LIMITS, FORM_LIMITS, MAX_QUESTIONS, MAX_ROUNDS, NEED_IDS, NOTE_MAX, SITE_APPROVE_AT, SITE_DIMENSIONS, answerUtterances, applyNeeded, applySitePatch,
   describeSitePatch, hearKit, keepDepth, kitFit, neededBatch, normaliseExperience, partsLabel, readJsonField, siteBriefReady, siteBriefSchema, siteCoverage,
-  siteDecidedOf, siteFinishGaps, siteLint, siteUnderstandingGaps, type BatchQuestion, type BriefPatch, type KitUtterance, type Resolved, type SiteBrief, type SiteDimensionKey,
+  saysEnough, settledAsks, siteDecidedOf, siteFinishGaps, siteLint, siteUnderstandingGaps, walkPatch, type BatchQuestion, type BriefPatch, type KitUtterance, type Resolved, type SiteBrief, type SiteDimensionKey,
 } from 'studio-shared';
 import { authProblem } from '../auth.ts';
 import { engineFor, engineTool, lineList, toolPatch, type ToolReply } from '../engine.ts';
@@ -52,11 +56,14 @@ import { modelProblem } from '../models.ts';
 import { supportedFonts } from '../fonts.ts';
 import { targetBlock } from '../target-block.ts';
 import type { Writing } from '../writing.ts';
+import { askCatalog, asksOn, checkAsks } from './asks.ts';
 import { industryNotes } from './industry.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SYSTEM = readFileSync(path.join(HERE, '..', '..', 'prompt', 'site', 'interviewer.md'), 'utf8').replace(/^<!--.*?-->\n/, '') +
-  `\n\n## Fonts\nOnly these typefaces exist; when the person names one, record the closest key as written here in design.typeface: ${supportedFonts(process.cwd()).join(', ')}.`;
+  `\n\n## Fonts\nOnly these typefaces exist; when the person names one, record the closest key as written here in design.typeface: ${supportedFonts(process.cwd()).join(', ')}.` +
+  // what the person asked for, and the kit's pieces to choose from (STUDIO_ASKS): the same for every site, so it is part of the cached system prompt
+  (asksOn() ? `\n\n${readFileSync(path.join(HERE, '..', '..', 'prompt', 'site', 'interviewer-asks.md'), 'utf8').replace(/^<!--.*?-->\n/, '')}\n<kit_catalog>\n${askCatalog().text}\n</kit_catalog>` : '');
 const SITE_KEYS = SITE_DIMENSIONS.map((d) => d.key) as [SiteDimensionKey, ...SiteDimensionKey[]];
 /** A website's question as the model sends it: the app's, over a website's dimensions. */
 const questionIn = questionInFor(SITE_KEYS);
@@ -89,7 +96,11 @@ const SERVER_OWNED: [RegExp, string][] = [
   [/^kit\.(?!why$)|^kit$/, 'the kit is settled by Studio from the person’s words: write `experience` when they asked for film, depth or live 3D, and `kit.why` for why'],
   [/^prepared(\.|$)/, 'the design made in the background is Studio’s: never write it'],
   [/^source(\.|$)/, 'only a site rebuilt from a URL has a source'],
+  [/^said(\.|$)/, 'the description as the person typed it is kept by Studio: never write it'],
 ];
+
+/** The asks are to be recorded: STUDIO_ASKS is on, the description says more than a few words, and the Brief has none yet. */
+const asksOwed = (b: SiteBrief, description: string) => asksOn() && !b.source && saysEnough(description) && !b.asks?.length;
 
 /* ---------- what the run reads ---------- */
 
@@ -98,7 +109,7 @@ const SERVER_OWNED: [RegExp, string][] = [
  * name, the one-liner, who it is for, the field, the one thing a visitor should do), the pages, each page's sections, then what visitors do (forms, a way to
  * reach them), then how it feels (voice, the look's direction, motion) and the rest. Null once every part is written.
  */
-export function nextInSiteFilm(b: SiteBrief): string | null {
+export function nextInSiteFilm(b: SiteBrief, description = ''): string | null {
   const site = [
     ...(!b.site.name.trim() ? ['site.name'] : []),
     ...(!b.site.oneLiner.trim() ? ['site.oneLiner'] : []),
@@ -113,6 +124,7 @@ export function nextInSiteFilm(b: SiteBrief): string | null {
   const rest = [
     ...(!b.contact.forms.length && !b.contact.email.trim() && !b.contact.phone.trim() ? ['contact: the forms worth having, with their fields'] : []),
     ...(!b.content.story.trim() && !b.content.offerings.length ? ['content: the story and what is offered (facts only from the person)'] : []),
+    ...(asksOwed(b, description) ? ['asks: each concrete thing the person asked for, in their words, with its page and the piece that does it'] : []),
     ...(!b.voice.tone.trim() ? ['voice.tone'] : []),
     ...(!b.design.direction.trim() ? ['design.direction (the person’s words, or "Studio designs an original look")'] : []),
     ...(!b.motion.ideas.length ? ['motion (level and ideas)'] : []),
@@ -180,7 +192,7 @@ export function context(brief: SiteBrief, version: number, read: PlanRead, accou
     `<needed_facts>${facts.length ? `Studio adds these to your round itself, as typed answers (never ask them, never invent them): ${facts.map((q) => q.question).join(' · ')}` : 'none open'}</needed_facts>`,
     `<round asked="${askedOf(read)}" of="${MAX_ROUNDS}" />`,
     ...(read.mode === 'answers' ? answered.map((r, i, all) => answersSaid(r, askedOf(read) - all.length + i + 1)) : []),
-    `<task>${taskOf(read, nextInSiteFilm(brief), room, facts)}</task>`,
+    `<task>${taskOf(read, nextInSiteFilm(brief, read.description), room, facts)}</task>`,
   ].filter(Boolean).join('\n\n');
 }
 
@@ -213,6 +225,11 @@ function editContext(brief: SiteBrief, version: number, transcript: Line[], chan
 }
 
 /* ---------- the tools ---------- */
+
+/** The Brief's asks as a patch would leave them, before any check: the list itself, an item appended or replaced, or an item taken out. */
+function asksAfter(b: SiteBrief, patch: BriefPatch): unknown {
+  return (walkPatch({ asks: [...(b.asks ?? [])] } as { asks: unknown[] }, patch) as { asks: unknown }).asks;
+}
 
 /** A model question that asks for one of the facts Studio asks itself (the email, an address, opening hours): left out when that fact is on the round. */
 const ASKS_FACT: Record<string, RegExp> = {
@@ -301,8 +318,14 @@ export function interviewTools(o: SiteToolsIn) {
         if (owned) { rejected.push({ path: p.path, reason: owned[1] }); continue; }
         const kept = keepDepth(removing ? { op: 'remove', path: p.path, ...(p.match === undefined ? {} : { match: p.match }) } : { path: p.path, value }, lockedDepth);
         if (typeof kept === 'string') { rejected.push({ path: p.path, reason: kept }); continue; }
-        const patch: BriefPatch = kept;
+        let patch: BriefPatch = kept;
         try {
+          if (asksOn() && /^asks(\.|$)/.test(patch.path)) {
+            // what the person asked for: the list after this patch, checked against the kit's catalog and the Brief's pages, and saved whole as tidied
+            const got = checkAsks(asksAfter(brief, patch), brief.pages);
+            if (got.problems.length) { rejected.push({ path: p.path, reason: got.problems.slice(0, 4).join('; ').slice(0, 600) }); continue; }
+            patch = { path: 'asks', value: got.asks };
+          }
           brief = applySitePatch(brief, patch);
           applied++;
           recorded++;
@@ -316,7 +339,7 @@ export function interviewTools(o: SiteToolsIn) {
       const cov = siteCoverage(brief);
       out({ type: 'coverage', ...cov });
       const items = siteLint(brief);
-      const film = mode === 'edit' ? null : nextInSiteFilm(brief);
+      const film = mode === 'edit' ? null : nextInSiteFilm(brief, description);
       const next = film && mode === 'open' && understood(brief, description)
         ? `ask_batch: what you understood is written, so ask your round now; only when the description settles everything material, go on with ${film}`
         : film;
@@ -374,7 +397,7 @@ export function interviewTools(o: SiteToolsIn) {
       if (mode === 'edit') return refuse('This run is a change: record it with update_brief, then stop.');
       const back = notWritten('finish');
       if (back) return back;
-      const gaps = siteFinishGaps(brief, description);
+      const gaps = siteFinishGaps(brief, description, { asks: asksOn() });
       if (gaps.length && finishRejected < 2) {
         finishRejected++;
         return refuse(`The brief isn’t finished yet: ${gaps.join('; ')}. Put these right with update_brief, deciding what the person did not say (none of them is a question). Then call finish again.`);
@@ -387,6 +410,7 @@ export function interviewTools(o: SiteToolsIn) {
         return ok('ok — Studio asks the facts the site needs before the end; the run is over. Stop here.');
       }
       if (shown) retract();
+      settleAsks();
       const lines = [...new Set((Array.isArray(decided) ? decided : [decided]).map(textOf).filter(Boolean))];
       // where the forms' messages go is always named when the site has forms and the model named none
       const toldWhere = lines.some((d) => /\b(message|e-?mail|enquir|inbox)/i.test(d));
@@ -424,6 +448,21 @@ export function interviewTools(o: SiteToolsIn) {
     const text = describeSitePatch(p.path, value);
     if (text) out({ type: 'noted', text });
   };
+  /** The description as the person typed it, kept in the Brief by code (`said`), never by the model: written when it isn't there yet or has changed. */
+  const keepSaid = (text: string) => {
+    const typed = text.trim();
+    if (!asksOn() || !typed || brief.said === typed) return;
+    const p: BriefPatch = { path: 'said', value: typed };
+    try { brief = applySitePatch(brief, p); out({ type: 'brief.patch', ...p }); } catch (e) { log(`the description was not kept: ${(e as Error).message}`); }
+  };
+  /** Before the end: an ask whose page was taken out since it was recorded is carried by the home page. */
+  const settleAsks = () => {
+    if (!asksOn() || !brief.asks?.length) return;
+    const { asks: list, moved } = settledAsks(brief.asks, brief.pages);
+    if (!moved.length && JSON.stringify(list) === JSON.stringify(brief.asks)) return;
+    const p: BriefPatch = { path: 'asks', value: list };
+    try { brief = applySitePatch(brief, p); out({ type: 'brief.patch', ...p }); if (moved.length) log(`asks moved to the home page (their page is gone): ${moved.join(', ')}`); } catch (e) { log(`the asks were not settled: ${(e as Error).message}`); }
+  };
   /** The typed facts of the round just answered, written by code before the model reads (an answers run): printed as the Brief's patches. */
   const applyTyped = (round: Round | null) => {
     if (!round) return;
@@ -433,7 +472,7 @@ export function interviewTools(o: SiteToolsIn) {
   };
 
   return {
-    updateBrief, askBatch, finish, writing, say, tool, question, patch, applyTyped,
+    updateBrief, askBatch, finish, writing, say, tool, question, patch, applyTyped, keepSaid,
     get ended() { return ended; }, get recorded() { return recorded; }, get brief() { return brief; }, get said() { return said; },
   };
 }
@@ -449,6 +488,8 @@ async function runPlan(input: ReturnType<typeof readSiteInput>, signal: AbortSig
   const tools = interviewTools({ brief: initial, mode: input.mode, round, asked, description: input.description, accountEmail: input.accountEmail, out, log });
   // the facts the person typed are Studio's to write, before the model reads the Brief
   if (input.mode === 'answers') tools.applyTyped(input.round);
+  // their description as typed stays in the Brief (`said`): written here, by code, so no model is trusted to copy it
+  tools.keepSaid(input.description);
   const res = await engineFor()({
     system: SYSTEM,
     prompt: context(tools.brief, input.version, input, input.accountEmail),

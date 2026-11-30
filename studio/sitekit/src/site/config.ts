@@ -33,6 +33,8 @@ export const site: SiteConfig = {
       },
     ],
     note: 'Roasted on Tuesdays and Fridays. Bags are dated, and we stop selling them after three weeks.',
+    hours: ['Tuesday to Saturday, 8am to 4pm'],
+    action: { label: 'Book a cupping', href: '/visit#book' },
   },
   contact: {
     email: 'hello@marrowandgrain.example',

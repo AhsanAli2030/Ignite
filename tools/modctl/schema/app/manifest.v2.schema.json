@@ -335,6 +335,10 @@
                               }
                             }
                           ]
+                        },
+                        "reads": {
+                          "type": "string",
+                          "const": "all"
                         }
                       },
                       "required": [
@@ -353,6 +357,10 @@
                         "through": {
                           "type": "string",
                           "pattern": "^[a-z][a-zA-Z0-9]*$"
+                        },
+                        "reads": {
+                          "type": "string",
+                          "const": "all"
                         }
                       },
                       "required": [
@@ -2289,6 +2297,59 @@
               },
               "additionalProperties": false
             },
+            "house": {
+              "type": "object",
+              "properties": {
+                "tabMore": {
+                  "type": "string",
+                  "enum": [
+                    "more",
+                    "menu",
+                    "scroll",
+                    "account"
+                  ]
+                },
+                "brandMark": {
+                  "type": "string",
+                  "enum": [
+                    "tile",
+                    "circle",
+                    "outline",
+                    "bare",
+                    "none"
+                  ]
+                },
+                "formActions": {
+                  "type": "string",
+                  "enum": [
+                    "end",
+                    "start",
+                    "full",
+                    "split",
+                    "bar"
+                  ]
+                },
+                "back": {
+                  "type": "string",
+                  "enum": [
+                    "link",
+                    "crumb",
+                    "button",
+                    "chip"
+                  ]
+                },
+                "smallPrint": {
+                  "type": "string",
+                  "enum": [
+                    "standard",
+                    "plain",
+                    "bare",
+                    "split"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
             "styles": {
               "type": "object",
               "propertyNames": {
@@ -2765,6 +2826,7 @@
                         "type": "string",
                         "enum": [
                           "root",
+                          "frame",
                           "table",
                           "head",
                           "row",
@@ -7913,6 +7975,9 @@
                       "type": "string"
                     },
                     "inputName": {
+                      "type": "string"
+                    },
+                    "lookup": {
                       "type": "string"
                     },
                     "formats": {
@@ -18088,6 +18153,23 @@
               ],
               "description": "Default: © {year} {brand}"
             },
+            "shell.copyrightPlain": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: {brand} {year}"
+            },
             "shell.toggleTheme": {
               "anyOf": [
                 {
@@ -18835,6 +18917,40 @@
                 }
               ],
               "description": "Default: Something went wrong"
+            },
+            "error.offline": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Can’t reach the server. Check your connection and try again."
+            },
+            "error.list": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Part of this page couldn’t load, so it may look emptier than it is. Try again in a moment."
             },
             "query.forbidden": {
               "anyOf": [
@@ -24139,6 +24255,23 @@
                 }
               ],
               "description": "Default: Two-factor sign-in"
+            },
+            "account.twoFactor.stepExpired": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: This sign-in step has run out. Please sign in again."
             },
             "account.twoFactor.stepLead": {
               "anyOf": [
@@ -42245,6 +42378,23 @@
               ],
               "description": "Default: Using {code}"
             },
+            "el.scanner.notFound": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: No record has the code {code}. Check it and try again."
+            },
             "el.scanner.runFailed": {
               "anyOf": [
                 {
@@ -53516,6 +53666,23 @@
               ],
               "description": "Default: Me"
             },
+            "el.frame.menu": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Default: Menu"
+            },
             "el.frame.breadcrumbs": {
               "anyOf": [
                 {
@@ -64331,6 +64498,7 @@
                 "type": "string",
                 "enum": [
                   "root",
+                  "frame",
                   "table",
                   "head",
                   "row",
@@ -85101,6 +85269,9 @@
               ]
             },
             "inputName": {
+              "type": "string"
+            },
+            "lookup": {
               "type": "string"
             },
             "formats": {

@@ -1,0 +1,6 @@
+{"kind": "stateMachine", "name": "appointmentFlow", "label": "Appointment lifecycle", "subject": "Appointment", "initial": "BOOKED", "states": ["BOOKED", "CHECKED_IN", "COMPLETED", "CANCELLED", "NO_SHOW"], "final": ["COMPLETED", "CANCELLED", "NO_SHOW"], "transitions": [
+  {"action": "checkIn", "label": "Check in", "from": ["BOOKED"], "to": "CHECKED_IN", "roles": "FRONT_DESK", "effects": [{"set": {"checkedInAt": "$now"}}]},
+  {"action": "finish", "label": "Finish visit", "from": ["CHECKED_IN"], "to": "COMPLETED", "roles": "DENTIST", "effects": [{"set": {"completedAt": "$now"}}]},
+  {"action": "cancel", "label": "Cancel", "from": ["BOOKED"], "to": "CANCELLED", "roles": "FRONT_DESK", "pre": {"requireNote": true}, "effects": [{"set": {"cancelledAt": "$now", "stateNote": "$note"}}]},
+  {"action": "noShow", "label": "Mark no-show", "from": ["BOOKED"], "to": "NO_SHOW", "roles": "FRONT_DESK", "effects": [{"set": {"noShowAt": "$now"}}]}
+]}

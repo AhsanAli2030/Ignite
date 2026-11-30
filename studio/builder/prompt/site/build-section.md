@@ -32,7 +32,7 @@ Use the plan's words exactly: headings, body, items, buttons. Don't add facts, n
 ## The header and the footer
 If your part is one of these, its composition is the plan's direction for it, and the design family's line for it applies. Use `site` from `@/site/config`, never hard-coded links or names.
 - Header: `src/site/chrome/header.tsx`, exporting `Header`, with `Logo`, `ScrollHeader`, `MobileMenu`, `ActiveLink`, and `LinkButton` for `site.nav.cta`; when the `<variety_card>` gives a header form, it is `SiteHeader` in that form instead (`links={site.nav.links} cta={site.nav.cta}`; style it with className and linkClassName, keep the form). On phones the menu must work and nothing may overflow.
-- Footer: `src/site/chrome/footer.tsx`, exporting `Footer`. Not an afterthought, and not a repeat of the page's last words: it is what someone looks for at the bottom of every page, from `site.footer` (columns, note) and `site.contact`. Don't show the same contact detail twice. No invented facts: only what `site` holds.
+- Footer: `src/site/chrome/footer.tsx`, exporting `Footer`. Not an afterthought, and not a repeat of the page's last words: it is what someone looks for at the bottom of every page, from `site.footer` (columns, note) and `site.contact`. Don't show the same contact detail twice. No invented facts: only what `site` holds. When the `<variety_card>` gives a footer form, it is the kit's `SiteFooter` in that form instead (`<SiteFooter form="…" tone="…" />`, which draws everything from `site` itself): style it with tone, className, headingClassName and linkClassName, keep the form, and add nothing it already shows.
 Every interactive thing is reachable by keyboard, with a visible focus state.
 
 ## The header over the first section

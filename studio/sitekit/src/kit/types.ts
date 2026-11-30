@@ -19,6 +19,10 @@ export interface SiteConfig {
   footer: {
     columns: { title: string; links: SiteLink[] }[];
     note: string;
+    /** Opening hours, a line each ("Mon to Fri 8am to 5pm", or "Leeds: daily 9 to 6" with more than one place). Absent when the site gave none. */
+    hours?: string[];
+    /** The site's main action, for a footer that ends on it. Absent on older sites: `nav.cta` is the same thing. */
+    action?: SiteLink;
   };
   contact: {
     email: string;

@@ -30,9 +30,10 @@ import { BELONGS_AT, judgeBlock } from './block-judge.ts';
 import { blockSectionSource } from './block-source.ts';
 import { loadCheckContext, missingKit, blockLayoutProblems } from './checker.ts';
 import { kitAsk } from './kit-digest.ts';
+import { asksOn, sectionAsksText, writeAsksReport } from './asks.ts';
 import type { Fingerprint } from './axes.ts';
 import { designRules, familyOf, fingerprintOf, readFullDirection } from './seed.ts';
-import { cardFileRules, cardText, readCard } from './variety.ts';
+import { FOOTERS, cardFileRules, cardText, familyRulesUnderCard, readCard } from './variety.ts';
 
 /** Adds the site's clips, models and depth pictures on disk to the writers' check (the sets exist only for the styles the site uses). */
 function knowMedia(slug: string, check: { videoKeys?: Set<string>; modelKeys?: Set<string>; sceneKeys?: Set<string> }) {
@@ -107,7 +108,8 @@ const partEvent = (t: Part, state: SiteSectionState, error?: string) => emit({ t
 /* ---------- what writers are told ---------- */
 
 function systemPrompt(ctx: Ctx, config: string): string {
-  const direction = readDirection(ctx.slug);
+  // read with the variety card beside it (seed.ts): its structure line names the footer the card drew
+  const direction = readFullDirection(ctx.slug) ?? readDirection(ctx.slug);
   const pieces = ctx.files.list().filter((f) => f.startsWith('src/components/') && !f.endsWith('studio-bridge.tsx') && !f.endsWith('studio-point.ts')).map((f) => `--- ${f}\n${ctx.files.read(f)}`).join('\n\n');
   const { language, ...look } = ctx.look;
   return [
@@ -138,6 +140,17 @@ function siteFamily(slug: string): { fp: Fingerprint | null; must: string[] } {
   return familyCache;
 }
 
+/** What the person asked for (the Brief's `asks`, with STUDIO_ASKS on): a section tagged with one is told their words. Set once the Brief is read. */
+let personAsks: Parameters<typeof sectionAsksText>[0];
+
+/** After the build: each ask with whether its section is on the site and uses its piece, to site-specs/<slug>/asks.json and the job's log. Never fails a build. */
+function reportAsks(ctx: Ctx) {
+  writeAsksReport(ctx.slug, ctx.brief, ctx.plan, (pageKey, id) => {
+    const code = ctx.files.read(sectionFile(pageKey, id));
+    return code && !code.includes(STUB_MARK) ? code : null;
+  }, log);
+}
+
 function sectionPart(p: PlanPage, s: PlanSection, i: number, header = '', slug = ''): Part {
   const near = (x: PlanSection | undefined) => (x ? `${x.kind} on ${x.tone}: ${x.heading.slice(0, 60)}` : 'none');
   const name = componentName(s.id);
@@ -148,6 +161,7 @@ function sectionPart(p: PlanPage, s: PlanSection, i: number, header = '', slug =
     i === 0 ? `It is first on the page: its heading is the page's one <h1>.${header ? ` The header above it: ${header}` : ''}` : 'It is not first on the page: its heading is an <h2>.',
     `The section before it: ${near(p.sections[i - 1])}. After it: ${near(p.sections[i + 1])}.`,
     kit ? kitAsk(s, { first: i === 0, ...(slug ? { fingerprint: siteFamily(slug).fp, must: siteFamily(slug).must } : { fingerprint: null }) }) : '',
+    sectionAsksText(personAsks, s),
     `<section>\n${JSON.stringify((({ block: _block, ...plain }) => plain)(s), null, 1)}\n</section>`,
   ].filter(Boolean).join('\n\n');
   return {
@@ -161,12 +175,15 @@ function sectionPart(p: PlanPage, s: PlanSection, i: number, header = '', slug =
 
 function chromeParts(ctx: Ctx): Part[] {
   const home = ctx.plan.pages[0]?.path ?? '/';
-  const part = (id: 'header' | 'footer', component: string, title: string, direction: string, stub: string): Part => ({
+  const part = (id: 'header' | 'footer', component: string, title: string, direction: string, stub: string, form = ''): Part => ({
     page: 'chrome', id, title, file: `src/site/chrome/${id}.tsx`, component, at: home, target: id, stub,
-    signature: hash(direction),
-    ask: `Write the site's ${id}: \`src/site/chrome/${id}.tsx\`, exporting \`${component}\`.\n\n<direction>\n${direction || `Follow the design direction's ${id} line.`}\n</direction>`,
+    signature: hash(form ? [direction, form] : direction),
+    ask: `Write the site's ${id}: \`src/site/chrome/${id}.tsx\`, exporting \`${component}\`.${form}\n\n<direction>\n${direction || `Follow the design direction's ${id} line.`}\n</direction>`,
   });
-  return [part('header', 'Header', 'Header', ctx.plan.chrome.header, headerStubSource()), part('footer', 'Footer', 'Footer', ctx.plan.chrome.footer, footerStubSource())];
+  // a site with a variety card that names its footer's form (variety.ts): the kit's SiteFooter in that form, the direction as its mood
+  const foot = readCard(ctx.slug)?.footer;
+  const footForm = foot ? `\n\nIts form is fixed by the site's variety card: the kit's \`SiteFooter\` with form="${foot}" (${FOOTERS[foot]}). \`<SiteFooter form="${foot}" … />\` is the whole footer: it draws the links, contact details, hours and small print from \`site\` itself, so write none of them by hand. Your work is its look: \`tone\`, \`className\`, \`headingClassName\`, \`linkClassName\`${foot === 'giant-type' ? ', `nameClassName` and `nameSize`' : foot === 'panels' ? ', `panelClassName`' : ''}. Where the direction below describes another arrangement, take only its mood from it: its tone, its type, what it makes most of.` : '';
+  return [part('header', 'Header', 'Header', ctx.plan.chrome.header, headerStubSource()), part('footer', 'Footer', 'Footer', ctx.plan.chrome.footer, footerStubSource(foot), footForm)];
 }
 
 /* ---------- writers ---------- */
@@ -724,6 +741,7 @@ async function main() {
   if (empty.length) { emit({ type: 'error', message: `The plan didn't finish: ${empty.map((p) => p.title).join(', ')} ${empty.length === 1 ? 'has' : 'have'} no words yet. Run the plan again.`, phase: 'scaffold' }); process.exit(1); }
   const assets = readAssets(slug);
   const brief = siteBriefSchema.parse(JSON.parse(readFileSync(path.join(dir, 'brief.json'), 'utf8')));
+  personAsks = asksOn() ? brief.asks : undefined;
 
   emit({ type: 'phase', phase: 'scaffold', label: 'Setting up the site' });
   for (const p of plan.pages) pageEvent(p, 'planned');
@@ -732,7 +750,7 @@ async function main() {
 
   // what the site's design family refuses is refused here too: writers and fixers alike are told what to do instead
   // a fixer that rewrites a route has to keep every section's wrapper too
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief), ...cardRules(slug, () => plan)], sectionIds: sectionIdsOf(() => plan) };
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...familyRulesUnderCard(readCard(slug), designRules(familyOf(readFullDirection(slug)))), ...shaderRules(brief), ...cardRules(slug, () => plan)], sectionIds: sectionIdsOf(() => plan) };
   const siteRoot = siteDir(slug);
   // the warm compiler runs in every mode (no model): a section that doesn't type-check is refused in the writer's own call,
   // so a site that would fail its production build never reaches Ready
@@ -824,6 +842,7 @@ async function main() {
 
   const result = { ...(await finalPass(ctx, parts)), blocks: { drawn: drawn.length, measureFailed: failedMeasure.length, judgeFailed: failedEye.length, judged: ctx.judged } };
   writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result, null, 2));
+  reportAsks(ctx);
   types?.close();
   await inspector.close();
   await saveDesign(slug, brief, library, result.gaps);
@@ -864,6 +883,7 @@ async function finishFast(ctx: Ctx, parts: Part[], system: string, saved: (t: Pa
   }
   const gaps = [...left.map((t) => `${where(t)}: "${t.title}" wasn't written`.slice(0, 160)), ...stillWrong.map((t) => `${where(t)}: "${t.title}" doesn't type-check`.slice(0, 160))].slice(0, 8);
   writeFileSync(path.join(ctx.dir, 'result.json'), JSON.stringify({ gaps, fixRounds: 0, checks: 'none', blocks: { drawn } }, null, 2));
+  reportAsks(ctx);
   log('no checks after the writers (STUDIO_SITE_CHECKS=none): ready');
   process.exit(0);
 }
@@ -1012,13 +1032,14 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
   if (!shell || !look) throw new Stop('This site has no plan or look to build from.');
   const assets = readAssets(slug);
   const brief = siteBriefSchema.parse(JSON.parse(readFileSync(path.join(dir, 'brief.json'), 'utf8')));
+  personAsks = asksOn() ? brief.asks : undefined;
 
   emit({ type: 'phase', phase: 'scaffold', label: 'Setting up the site' });
   for (const p of shell.pages) pageEvent(p, 'planned');
   // the Plan owns site-specs/<slug>/brief.json in a one run: the Build doesn't write it
   scaffold(slug, webPort, { plan: shell, look, brief, assets }, { keepSections: true });
   // a writer or fixer that rewrites a route has to keep every section's wrapper too; the plan grows as pages are handed over
-  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...designRules(familyOf(readFullDirection(slug))), ...shaderRules(brief), ...cardRules(slug, () => ctx.plan)], sectionIds: sectionIdsOf(() => ctx.plan) };
+  const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...familyRulesUnderCard(readCard(slug), designRules(familyOf(readFullDirection(slug)))), ...shaderRules(brief), ...cardRules(slug, () => ctx.plan)], sectionIds: sectionIdsOf(() => ctx.plan) };
   const siteRoot = siteDir(slug);
   // the warm compiler runs in every mode (no model): a section that doesn't type-check is refused in the writer's own call,
   // so a site that would fail its production build never reaches Ready
@@ -1191,6 +1212,7 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
   if (costStopped()) throw new Stop('The cost limit was reached while writing.');
   const result = { ...(await finalPass(ctx, [...parts.values()])), blocks: { drawn: blocks.length, measureFailed: failedMeasure.length, judgeFailed: failedEye.length, judged: ctx.judged } };
   writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result, null, 2));
+  reportAsks(ctx);
   types?.close();
   await inspector.close();
   await saveDesign(slug, brief, library, result.gaps);

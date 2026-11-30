@@ -58,6 +58,13 @@ export function shellFromBrief(b: SiteBrief): { plan: SitePlan; formPage: Record
     ...(b.contact.phone.trim() ? [{ label: b.contact.phone.trim(), href: `tel:${b.contact.phone.replace(/[^\d+]/g, '')}` }] : []),
     ...(b.contact.address.trim() ? [{ label: b.contact.address.trim(), href: mapsHref(b.contact.address.trim()) }] : []),
   ];
+  // what a footer has to arrange besides links (2026-11-30): opening hours and the main action, when the Brief holds them
+  const open = b.content.places.filter((x) => x.hours?.trim());
+  const hours = [...new Set(open.map((x) => (open.length > 1 ? `${x.name.trim()}: ${x.hours!.trim()}` : x.hours!.trim())))].slice(0, 4);
+  const pageLinks = pages.map((p) => ({ label: p.title, page: p.key }));
+  // six pages or more read as two groups, not one long list
+  const half = Math.ceil(pageLinks.length / 2);
+  const groups = pageLinks.length >= 6 ? [pageLinks.slice(0, half), pageLinks.slice(half)] : [pageLinks];
   const plan = sitePlanSchema.parse({
     nav: {
       links: pages.filter((p) => p !== home).map((p) => ({ label: p.title, page: p.key })),
@@ -65,11 +72,14 @@ export function shellFromBrief(b: SiteBrief): { plan: SitePlan; formPage: Record
     },
     footer: {
       columns: [
-        { title: b.site.name.trim() || 'Pages', links: pages.map((p) => ({ label: p.title, page: p.key })) },
+        { title: b.site.name.trim() || 'Pages', links: groups[0] },
+        ...(groups[1] ? [{ title: 'More', links: groups[1] }] : []),
         ...(contact.length ? [{ title: 'Contact', links: contact }] : []),
         ...(b.contact.socials.length ? [{ title: 'Follow', links: b.contact.socials.map((s) => ({ label: s.network, href: s.url })) }] : []),
       ],
       note: b.site.oneLiner.trim(),
+      ...(hours.length ? { hours } : {}),
+      ...(ctaPage && ctaLabel ? { action: { label: ctaLabel.slice(0, 40), page: ctaPage } } : {}),
     },
     pages,
     forms: b.contact.forms,

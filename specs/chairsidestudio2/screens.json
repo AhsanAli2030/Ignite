@@ -1,0 +1,1523 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Chairside with email and password; clients can go on to create an account.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Chairside",
+            "intent": "Enter email and password to sign in and land on the role's home.",
+            "shows": {
+              "entity": "ClientProfile",
+              "fields": [
+                "email"
+              ],
+              "filter": "the person signing in"
+            }
+          },
+          {
+            "id": "new-client",
+            "title": "New to Chairside?",
+            "intent": "Clients without an account go on to create one before booking.",
+            "links": [
+              "join"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "join",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Create your account",
+      "kind": "auth",
+      "about": "Clients sign up themselves with name, email and password before booking.",
+      "map": {
+        "sections": [
+          {
+            "id": "create-account",
+            "title": "Create your Chairside account",
+            "intent": "A new client enters their name, email and password to sign up before booking.",
+            "shows": {
+              "entity": "ClientProfile",
+              "fields": [
+                "fullName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "client-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "client-home",
+      "surface": "client",
+      "path": "/client",
+      "title": "My appointments",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "The client's upcoming and past bookings with state, stylist and time; open one to reschedule or cancel, or start a new booking.",
+      "lead": "Your visits to the chair, coming up and past",
+      "empty": "You have no bookings yet. Book your first appointment to get started.",
+      "map": {
+        "sections": [
+          {
+            "id": "upcoming-appointments",
+            "title": "Your upcoming appointments",
+            "intent": "Show the client's next bookings by start time so they can open one to reschedule or cancel, or start a new booking.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "service.name",
+                "stylist.displayName",
+                "startsAt",
+                "endsAt",
+                "price"
+              ],
+              "filter": "this client's appointments that are booked and not yet started, soonest first"
+            },
+            "actions": [
+              "cancel",
+              "reschedule"
+            ],
+            "links": [
+              "client-appointment",
+              "book-appointment"
+            ]
+          },
+          {
+            "id": "past-appointments",
+            "title": "Past bookings",
+            "intent": "Let the client look back at completed, paid, cancelled and missed appointments and open one for details.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "service.name",
+                "stylist.displayName",
+                "startsAt",
+                "price",
+                "completedAt",
+                "paidAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "this client's appointments that are completed, paid, cancelled or no-show, newest first"
+            },
+            "links": [
+              "client-appointment"
+            ]
+          },
+          {
+            "id": "no-bookings",
+            "title": "No bookings yet",
+            "intent": "When the client has no appointments, invite them to book their first one or browse services and stylists.",
+            "links": [
+              "book-appointment",
+              "client-services",
+              "client-stylists"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "book-appointment",
+      "surface": "client",
+      "path": "/client/book",
+      "title": "Book an appointment",
+      "roles": "CLIENT",
+      "kind": "form",
+      "entity": "Appointment",
+      "about": "Pick a service, a stylist and a free time with the slotPicker element (timeSlotPicker), add notes for the stylist, and confirm; runs the Book an appointment action.",
+      "lead": "Choose a service, a stylist and a time that suits you",
+      "custom": true,
+      "components": [
+        "timeSlotPicker"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "booking-steps",
+            "title": "Book an appointment",
+            "intent": "Guide the client through choosing a service, a stylist and a time, then confirming.",
+            "uses": [
+              "wizard",
+              "steps"
+            ]
+          },
+          {
+            "id": "choose-service-stylist",
+            "title": "Choose a service and a stylist",
+            "intent": "The client picks an offered service and a stylist to book with.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "service",
+                "stylist"
+              ],
+              "filter": "offered services (active) and all stylists"
+            },
+            "links": [
+              "client-services",
+              "client-stylists"
+            ]
+          },
+          {
+            "id": "pick-time",
+            "title": "Pick a free time",
+            "intent": "The client picks a free time for the chosen stylist and service; taken times are not offered.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt"
+              ],
+              "filter": "free slots for the chosen stylist, sized by the service length"
+            },
+            "uses": [
+              "slotPicker"
+            ]
+          },
+          {
+            "id": "notes-confirm",
+            "title": "Notes and confirm",
+            "intent": "The client adds notes for the stylist, reviews the price and length, and confirms the booking.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "notes",
+                "service.durationMinutes",
+                "service.price"
+              ]
+            },
+            "actions": [
+              "bookAppointment"
+            ],
+            "links": [
+              "client-home"
+            ],
+            "uses": [
+              "priceSummary"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "client-appointment",
+      "surface": "client",
+      "path": "/client/appointments/[id]",
+      "title": "Appointment",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One booking with service, stylist, time, price and notes; Reschedule to a new time and Cancel (until 24 hours before).",
+      "lead": "Everything about this booking",
+      "map": {
+        "sections": [
+          {
+            "id": "booking-summary",
+            "title": "Your booking",
+            "intent": "See the booking at a glance: reference, state, service, stylist, time, length, price and notes.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "service.name",
+                "stylist.displayName",
+                "startsAt",
+                "endsAt",
+                "durationMinutes",
+                "price",
+                "notes"
+              ],
+              "filter": "the one appointment opened, belonging to this client"
+            },
+            "links": [
+              "client-stylist",
+              "client-home"
+            ]
+          },
+          {
+            "id": "change-booking",
+            "title": "Reschedule or cancel",
+            "intent": "Move the booking to a new free time or cancel it, only until 24 hours before it starts; after that, explain the change is closed.",
+            "actions": [
+              "reschedule",
+              "cancel"
+            ],
+            "uses": [
+              "slotPicker"
+            ]
+          },
+          {
+            "id": "booking-history",
+            "title": "What has happened",
+            "intent": "Show the booking's trail: booked, moved, completed, paid or cancelled.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "completedAt",
+                "paidAt",
+                "cancelledAt",
+                "noShowAt"
+              ],
+              "filter": "this appointment's own dates"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "client-services",
+      "surface": "client",
+      "path": "/client/services",
+      "title": "Services",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "Service",
+      "about": "What the salon offers with length and price, with a Book button on each offered service.",
+      "lead": "What we offer, how long it takes and what it costs",
+      "empty": "No services are listed right now.",
+      "map": {
+        "sections": [
+          {
+            "id": "service-list",
+            "title": "What we offer",
+            "intent": "The client browses the services the salon offers with length and price, and starts a booking from any one.",
+            "shows": {
+              "entity": "Service",
+              "fields": [
+                "name",
+                "durationMinutes",
+                "price"
+              ],
+              "filter": "only active services, by name"
+            },
+            "links": [
+              "book-appointment"
+            ]
+          },
+          {
+            "id": "no-services",
+            "title": "Nothing on the menu yet",
+            "intent": "Shown when no service is offered; tells the client to check back and points to the team.",
+            "links": [
+              "client-stylists"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "client-stylists",
+      "surface": "client",
+      "path": "/client/stylists",
+      "title": "Our stylists",
+      "roles": "CLIENT",
+      "kind": "list",
+      "entity": "StylistProfile",
+      "about": "The team with photo, specialties and bio; pick one to book with.",
+      "lead": "Meet the people who will look after your hair",
+      "empty": "The team has not been added yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "team",
+            "title": "Our stylists",
+            "intent": "The client browses the team by photo, specialties and bio, opens a stylist's page or picks one to book with.",
+            "shows": {
+              "entity": "StylistProfile",
+              "fields": [
+                "photo",
+                "displayName",
+                "specialties",
+                "bio"
+              ],
+              "filter": "all stylists, by name"
+            },
+            "links": [
+              "client-stylist",
+              "book-appointment"
+            ]
+          },
+          {
+            "id": "no-stylists",
+            "title": "No stylists listed yet",
+            "intent": "Shown when there are no stylists; tells the client to check back soon.",
+            "links": [
+              "client-services"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "client-stylist",
+      "surface": "client",
+      "path": "/client/stylists/[id]",
+      "title": "Stylist",
+      "roles": "CLIENT",
+      "kind": "record",
+      "entity": "StylistProfile",
+      "about": "One stylist's photo, specialties and about text, with a link to book with them.",
+      "lead": "About this stylist",
+      "map": {
+        "sections": [
+          {
+            "id": "stylist-profile",
+            "title": "About this stylist",
+            "intent": "See who the stylist is: photo, name, specialties and bio, before deciding to book.",
+            "shows": {
+              "entity": "StylistProfile",
+              "fields": [
+                "photo",
+                "displayName",
+                "specialties",
+                "bio"
+              ],
+              "filter": "the stylist opened from the team list"
+            },
+            "links": [
+              "client-stylists"
+            ]
+          },
+          {
+            "id": "book-with-stylist",
+            "title": "Book with this stylist",
+            "intent": "Start a booking with this stylist already chosen.",
+            "links": [
+              "book-appointment"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "client-settings",
+      "surface": "client",
+      "path": "/client/settings",
+      "title": "Your details",
+      "roles": "CLIENT",
+      "kind": "settings",
+      "entity": "ClientProfile",
+      "about": "The client edits name, phone and hair notes, plus accountSettings (password, email, two-step sign-in, closing the account) and sessions.",
+      "lead": "Your contact details, hair notes and sign-in",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ]
+    },
+    {
+      "id": "client-inbox",
+      "surface": "client",
+      "path": "/client/notifications",
+      "title": "Notifications",
+      "roles": "CLIENT",
+      "kind": "inbox",
+      "about": "The client's notifications about their bookings, using notificationCenter.",
+      "components": [
+        "notificationCenter"
+      ]
+    },
+    {
+      "id": "stylist-day",
+      "surface": "stylist",
+      "path": "/stylist",
+      "title": "My day",
+      "roles": "STYLIST",
+      "kind": "dashboard",
+      "entity": "Appointment",
+      "about": "The stylist's day as a schedule element (eventCalendar) in time order; drag an appointment to another time (dragReschedule); each appointment offers Mark done, No show and Mark paid with the method paid by.",
+      "custom": true,
+      "components": [
+        "eventCalendar",
+        "dragReschedule"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "todays-schedule",
+            "title": "Your day",
+            "intent": "The stylist sees today's appointments in time order on a schedule, drags one to another time to reschedule it, and opens one for detail.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "client.fullName",
+                "service.name",
+                "durationMinutes"
+              ],
+              "filter": "today's appointments for this stylist, by start time, excluding cancelled"
+            },
+            "actions": [
+              "reschedule"
+            ],
+            "links": [
+              "stylist-appointment"
+            ],
+            "uses": [
+              "schedule",
+              "rowActions"
+            ]
+          },
+          {
+            "id": "awaiting-work",
+            "title": "To finish up",
+            "intent": "Appointments that need a move: mark a booked one done or no-show, and mark a completed one paid with the method paid by.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "startsAt",
+                "client.fullName",
+                "service.name",
+                "price",
+                "completedAt",
+                "paidAt"
+              ],
+              "filter": "this stylist's booked appointments from today and completed appointments not yet paid, by start time"
+            },
+            "actions": [
+              "complete",
+              "noShow",
+              "markPaid",
+              "cancel"
+            ],
+            "links": [
+              "stylist-appointment"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "todays-numbers",
+            "title": "Today at a glance",
+            "intent": "Quick counts of today's appointments, done and still to come.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "completedAt",
+                "price"
+              ],
+              "filter": "this stylist's appointments today"
+            },
+            "uses": [
+              "figures"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "stylist-appointments",
+      "surface": "stylist",
+      "path": "/stylist/appointments",
+      "title": "All appointments",
+      "roles": "STYLIST",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Every appointment, newest first, filtered by stylist, day and state, searchable by reference or client.",
+      "lead": "Every booking in the salon",
+      "empty": "No appointments match. Clear the filters to see them all."
+    },
+    {
+      "id": "stylist-appointment",
+      "surface": "stylist",
+      "path": "/stylist/appointments/[id]",
+      "title": "Appointment",
+      "roles": "STYLIST",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with client hair notes, service, price and its moves: Mark done, No show, Mark paid, Reschedule, Cancel.",
+      "lead": "The booking and what to do with it"
+    },
+    {
+      "id": "stylist-clients",
+      "surface": "stylist",
+      "path": "/stylist/clients",
+      "title": "Clients",
+      "roles": "STYLIST",
+      "kind": "list",
+      "entity": "ClientProfile",
+      "about": "Clients with phone and hair notes; search by name or email; open one for history.",
+      "lead": "Everyone who sits in your chair",
+      "empty": "No clients yet. They appear when they sign up or book."
+    },
+    {
+      "id": "stylist-client",
+      "surface": "stylist",
+      "path": "/stylist/clients/[id]",
+      "title": "Client",
+      "roles": "STYLIST",
+      "kind": "record",
+      "entity": "ClientProfile",
+      "about": "One client's contact details, hair notes and appointment history.",
+      "lead": "Notes, allergies and past visits"
+    },
+    {
+      "id": "stylist-services",
+      "surface": "stylist",
+      "path": "/stylist/services",
+      "title": "Services",
+      "roles": "STYLIST",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Services with length and price, read only for stylists.",
+      "lead": "What the salon offers",
+      "empty": "No services have been set up."
+    },
+    {
+      "id": "stylist-payments",
+      "surface": "stylist",
+      "path": "/stylist/payments",
+      "title": "Payments",
+      "roles": "STYLIST",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Payments taken, with amount, method and time.",
+      "lead": "Money taken for finished appointments",
+      "empty": "No payments yet. They appear when an appointment is marked paid."
+    },
+    {
+      "id": "stylist-payment",
+      "surface": "stylist",
+      "path": "/stylist/payments/[id]",
+      "title": "Payment",
+      "roles": "STYLIST",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "One payment with its appointment, amount, method and time.",
+      "lead": "What was taken and how"
+    },
+    {
+      "id": "stylist-settings",
+      "surface": "stylist",
+      "path": "/stylist/settings",
+      "title": "Your profile",
+      "roles": "STYLIST",
+      "kind": "settings",
+      "entity": "StylistProfile",
+      "about": "The stylist edits name, specialties, bio and photo, plus accountSettings and sessions.",
+      "lead": "How clients see you, and your sign-in",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "my-profile",
+            "title": "My profile",
+            "intent": "The stylist edits their display name, specialties, bio and photo.",
+            "shows": {
+              "entity": "StylistProfile",
+              "fields": [
+                "displayName",
+                "specialties",
+                "bio",
+                "photo"
+              ],
+              "filter": "the signed-in stylist's own profile"
+            },
+            "uses": [
+              "fileInput"
+            ]
+          },
+          {
+            "id": "account",
+            "title": "Account",
+            "intent": "Change password and sign-in details.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Signed-in devices",
+            "intent": "Review the devices signed in and sign out any that are not theirs.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "stylist-inbox",
+      "surface": "stylist",
+      "path": "/stylist/notifications",
+      "title": "Notifications",
+      "roles": "STYLIST",
+      "kind": "inbox",
+      "about": "Booked, cancelled and moved appointments, using notificationCenter.",
+      "components": [
+        "notificationCenter"
+      ]
+    },
+    {
+      "id": "owner-takings",
+      "surface": "owner",
+      "path": "/owner",
+      "title": "Takings",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "entity": "Payment",
+      "about": "What the salon has taken: figures (total paid, paid appointments, average spend) and a chart by day and by stylist, from payments; plus a short list of appointments done and awaiting payment.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "takings-figures",
+            "title": "What the salon has taken",
+            "intent": "The owner reads total paid, paid appointments and average spend first.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "amount",
+                "appointment.reference",
+                "paidAt"
+              ],
+              "filter": "all payments, for the chosen period"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "takings-charts",
+            "title": "Takings by day and by stylist",
+            "intent": "The owner sees how takings move day by day and which stylists bring them in.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "paidAt",
+                "amount",
+                "stylist.displayName"
+              ],
+              "filter": "all payments in the chosen period, grouped by day and by stylist"
+            },
+            "links": [
+              "owner-payments"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "awaiting-payment",
+            "title": "Done and awaiting payment",
+            "intent": "A short list of completed appointments not yet paid; the owner marks them paid or opens one.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "startsAt",
+                "client.fullName",
+                "stylist.displayName",
+                "service.name",
+                "price"
+              ],
+              "filter": "completed appointments not yet paid, oldest first, a short list"
+            },
+            "actions": [
+              "markPaid"
+            ],
+            "links": [
+              "owner-appointment",
+              "owner-appointments"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-schedule",
+      "surface": "owner",
+      "path": "/owner/schedule",
+      "title": "Salon day",
+      "roles": "OWNER",
+      "kind": "dashboard",
+      "entity": "Appointment",
+      "about": "A schedule element, one row per stylist, for a chosen day; drag an appointment to another time (dragReschedule).",
+      "custom": true,
+      "components": [
+        "dragReschedule"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "day-schedule",
+            "title": "Salon day by stylist",
+            "intent": "See one chosen day with a row per stylist and drag an appointment to another time to move it.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "startsAt",
+                "endsAt",
+                "client.fullName",
+                "service.name",
+                "stylist.displayName"
+              ],
+              "filter": "appointments on the chosen day (today by default), not cancelled, one row per stylist, by start time"
+            },
+            "actions": [
+              "reschedule"
+            ],
+            "links": [
+              "owner-appointment"
+            ],
+            "uses": [
+              "schedule",
+              "calendar"
+            ]
+          },
+          {
+            "id": "day-summary",
+            "title": "Day at a glance",
+            "intent": "Read how busy the day is: booked, done and awaiting payment counts.",
+            "shows": {
+              "entity": "Appointment",
+              "fields": [
+                "reference",
+                "client.fullName",
+                "stylist.displayName",
+                "startsAt",
+                "service.name"
+              ],
+              "filter": "the chosen day's appointments, grouped by state"
+            },
+            "uses": [
+              "figures"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-appointments",
+      "surface": "owner",
+      "path": "/owner/appointments",
+      "title": "All appointments",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Appointment",
+      "about": "Every appointment, filtered by stylist, day and state, searchable by reference or client.",
+      "lead": "Every booking across the team",
+      "empty": "No appointments match. Clear the filters to see them all."
+    },
+    {
+      "id": "owner-appointment",
+      "surface": "owner",
+      "path": "/owner/appointments/[id]",
+      "title": "Appointment",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Appointment",
+      "about": "One appointment with its moves (Mark done, No show, Mark paid, Reschedule, Cancel), notes and any payment.",
+      "lead": "The booking and its payment"
+    },
+    {
+      "id": "owner-clients",
+      "surface": "owner",
+      "path": "/owner/clients",
+      "title": "Clients",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "ClientProfile",
+      "about": "All clients with contact details; search; open one for hair notes and history.",
+      "lead": "Everyone who books with the salon",
+      "empty": "No clients yet."
+    },
+    {
+      "id": "owner-client",
+      "surface": "owner",
+      "path": "/owner/clients/[id]",
+      "title": "Client",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "ClientProfile",
+      "about": "One client's details, hair notes and appointment history.",
+      "lead": "Notes and past visits"
+    },
+    {
+      "id": "owner-stylists",
+      "surface": "owner",
+      "path": "/owner/stylists",
+      "title": "Stylists",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "StylistProfile",
+      "about": "The team with specialties; add a stylist or open one.",
+      "lead": "Your team and what each does best",
+      "empty": "No stylists yet. Invite your first stylist from People."
+    },
+    {
+      "id": "owner-stylist",
+      "surface": "owner",
+      "path": "/owner/stylists/[id]",
+      "title": "Stylist",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "StylistProfile",
+      "about": "One stylist's profile, appointments and payments taken.",
+      "lead": "Profile, bookings and takings"
+    },
+    {
+      "id": "owner-stylist-edit",
+      "surface": "owner",
+      "path": "/owner/stylists/[id]/edit",
+      "title": "Edit stylist",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "StylistProfile",
+      "about": "Edit a stylist's name, email, specialties, bio and photo.",
+      "lead": "Update how this stylist appears"
+    },
+    {
+      "id": "owner-services",
+      "surface": "owner",
+      "path": "/owner/services",
+      "title": "Services",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Service",
+      "about": "Services with length, price and whether offered; add or open one.",
+      "lead": "The menu, with lengths and prices",
+      "empty": "No services yet. Add your first service so clients can book."
+    },
+    {
+      "id": "owner-service-new",
+      "surface": "owner",
+      "path": "/owner/services/new",
+      "title": "New service",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Add a service with name, length in minutes, price and offered switch.",
+      "lead": "Add something clients can book"
+    },
+    {
+      "id": "owner-service",
+      "surface": "owner",
+      "path": "/owner/services/[id]",
+      "title": "Service",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Service",
+      "about": "One service with length, price and offered state; edit or remove it.",
+      "lead": "Length, price and availability"
+    },
+    {
+      "id": "owner-service-edit",
+      "surface": "owner",
+      "path": "/owner/services/[id]/edit",
+      "title": "Edit service",
+      "roles": "OWNER",
+      "kind": "form",
+      "entity": "Service",
+      "about": "Change a service's name, length, price or whether it is offered.",
+      "lead": "Prices apply to new bookings only"
+    },
+    {
+      "id": "owner-payments",
+      "surface": "owner",
+      "path": "/owner/payments",
+      "title": "Payments",
+      "roles": "OWNER",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "Every payment taken, filtered by stylist and method, with amount and time.",
+      "lead": "Every payment taken in the salon",
+      "empty": "No payments yet. They appear when appointments are marked paid."
+    },
+    {
+      "id": "owner-payment",
+      "surface": "owner",
+      "path": "/owner/payments/[id]",
+      "title": "Payment",
+      "roles": "OWNER",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "One payment with appointment, stylist, amount, method and time.",
+      "lead": "What was taken and by whom"
+    },
+    {
+      "id": "owner-people",
+      "surface": "owner",
+      "path": "/owner/people",
+      "title": "People",
+      "roles": "OWNER",
+      "kind": "content",
+      "about": "Accounts and invitations: invite stylists, see who has signed in, manage accounts, using userAdmin.",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Salon accounts",
+            "intent": "The owner searches every account (stylists and clients), sees who has signed in, and manages or closes accounts.",
+            "uses": [
+              "userAdmin"
+            ]
+          },
+          {
+            "id": "invite-stylist",
+            "title": "Invite a stylist",
+            "intent": "The owner invites a new stylist by email so they can sign in and see their day.",
+            "links": [
+              "owner-stylists"
+            ],
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-settings",
+      "surface": "owner",
+      "path": "/owner/settings",
+      "title": "Your account",
+      "roles": "OWNER",
+      "kind": "settings",
+      "about": "The owner's accountSettings (password, email, two-step sign-in, closing the account) and sessions.",
+      "lead": "Your sign-in and security",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "The owner changes password and email, turns on two-step sign-in, or closes the account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "signed-in-devices",
+            "title": "Where you're signed in",
+            "intent": "The owner reviews signed-in devices and signs out any they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "owner-inbox",
+      "surface": "owner",
+      "path": "/owner/notifications",
+      "title": "Notifications",
+      "roles": "OWNER",
+      "kind": "inbox",
+      "about": "Cancellations and changes across the salon, using notificationCenter.",
+      "components": [
+        "notificationCenter"
+      ]
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "client": {
+      "layout": "account",
+      "access": "CLIENT",
+      "basePath": "/client",
+      "home": "client-home",
+      "menu": "client"
+    },
+    "stylist": {
+      "layout": "console",
+      "access": "STYLIST",
+      "basePath": "/stylist",
+      "home": "stylist-day",
+      "menu": "stylist"
+    },
+    "owner": {
+      "layout": "console",
+      "access": "OWNER",
+      "basePath": "/owner",
+      "home": "owner-takings",
+      "menu": "owner"
+    }
+  },
+  "navbar": {
+    "notifications": {
+      "roles": "CLIENT|STYLIST|OWNER",
+      "page": "client-inbox"
+    },
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "Scissors"
+        }
+      ],
+      "byRole": {
+        "CLIENT": [
+          {
+            "label": "Your details",
+            "page": "client-settings",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Notifications",
+            "page": "client-inbox",
+            "icon": "BellRing"
+          }
+        ],
+        "STYLIST": [
+          {
+            "label": "Your profile",
+            "page": "stylist-settings",
+            "icon": "Brush"
+          },
+          {
+            "label": "Notifications",
+            "page": "stylist-inbox",
+            "icon": "BellRing"
+          }
+        ],
+        "OWNER": [
+          {
+            "label": "Your account",
+            "page": "owner-settings",
+            "icon": "KeyRound"
+          },
+          {
+            "label": "Notifications",
+            "page": "owner-inbox",
+            "icon": "BellRing"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "Chairside · salon bookings and takings"
+  },
+  "menus": {
+    "client": [
+      {
+        "label": "Your visits",
+        "items": [
+          {
+            "label": "My appointments",
+            "page": "client-home",
+            "icon": "CalendarCheck"
+          },
+          {
+            "label": "Book an appointment",
+            "page": "book-appointment",
+            "icon": "CalendarPlus"
+          }
+        ]
+      },
+      {
+        "label": "The salon",
+        "items": [
+          {
+            "label": "Services",
+            "page": "client-services",
+            "icon": "SprayCan"
+          },
+          {
+            "label": "Our stylists",
+            "page": "client-stylists",
+            "icon": "Users"
+          }
+        ]
+      }
+    ],
+    "stylist": [
+      {
+        "label": "Today",
+        "items": [
+          {
+            "label": "My day",
+            "page": "stylist-day",
+            "icon": "CalendarClock",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "BOOKED"
+              ]
+            }
+          },
+          {
+            "label": "All appointments",
+            "page": "stylist-appointments",
+            "icon": "CalendarDays"
+          }
+        ]
+      },
+      {
+        "label": "Salon",
+        "items": [
+          {
+            "label": "Clients",
+            "page": "stylist-clients",
+            "icon": "Contact"
+          },
+          {
+            "label": "Services",
+            "page": "stylist-services",
+            "icon": "SprayCan"
+          },
+          {
+            "label": "Payments",
+            "page": "stylist-payments",
+            "icon": "Receipt"
+          }
+        ]
+      }
+    ],
+    "owner": [
+      {
+        "label": "Money",
+        "items": [
+          {
+            "label": "Takings",
+            "page": "owner-takings",
+            "icon": "PiggyBank"
+          },
+          {
+            "label": "Payments",
+            "page": "owner-payments",
+            "icon": "Receipt"
+          }
+        ]
+      },
+      {
+        "label": "Appointments",
+        "items": [
+          {
+            "label": "Salon day",
+            "page": "owner-schedule",
+            "icon": "CalendarClock"
+          },
+          {
+            "label": "All appointments",
+            "page": "owner-appointments",
+            "icon": "CalendarDays",
+            "badge": {
+              "entity": "Appointment",
+              "states": [
+                "COMPLETED"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Salon",
+        "items": [
+          {
+            "label": "Clients",
+            "page": "owner-clients",
+            "icon": "Contact"
+          },
+          {
+            "label": "Stylists",
+            "page": "owner-stylists",
+            "icon": "Scissors"
+          },
+          {
+            "label": "Services",
+            "page": "owner-services",
+            "icon": "SprayCan"
+          },
+          {
+            "label": "People",
+            "page": "owner-people",
+            "icon": "UserCog"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "ClientProfile": {
+        "name": "Client",
+        "plural": "Clients",
+        "icon": "Contact"
+      },
+      "StylistProfile": {
+        "name": "Stylist",
+        "plural": "Stylists",
+        "icon": "Scissors"
+      },
+      "Service": {
+        "name": "Service",
+        "plural": "Services",
+        "icon": "SprayCan"
+      },
+      "Appointment": {
+        "name": "Appointment",
+        "plural": "Appointments",
+        "icon": "CalendarCheck"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "Receipt"
+      }
+    },
+    "states": {
+      "appointmentFlow": {
+        "BOOKED": {
+          "text": "Booked",
+          "tone": "info",
+          "icon": "CalendarCheck"
+        },
+        "COMPLETED": {
+          "text": "Done, awaiting payment",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "PAID": {
+          "text": "Paid",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "CANCELLED": {
+          "text": "Cancelled",
+          "tone": "muted",
+          "icon": "CalendarX"
+        },
+        "NO_SHOW": {
+          "text": "No show",
+          "tone": "danger",
+          "icon": "UserX"
+        }
+      }
+    },
+    "enums": {
+      "Payment.method": {
+        "CARD": {
+          "text": "Card",
+          "icon": "CreditCard"
+        },
+        "CASH": {
+          "text": "Cash",
+          "icon": "Banknote"
+        },
+        "BANK_TRANSFER": {
+          "text": "Bank transfer",
+          "icon": "Landmark"
+        }
+      }
+    },
+    "fields": {
+      "Appointment.startsAt": "Starts",
+      "Appointment.notes": "Notes for the stylist",
+      "ClientProfile.hairNotes": "Hair notes"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "CLIENT": "client-home",
+      "STYLIST": "stylist-day",
+      "OWNER": "owner-takings"
+    },
+    "registerPage": "join"
+  },
+  "entities": {
+    "ClientProfile": {
+      "api": {
+        "list": "STYLIST|OWNER",
+        "detail": "STYLIST|OWNER|CLIENT",
+        "create": "STYLIST|OWNER",
+        "update": "STYLIST|OWNER|CLIENT",
+        "delete": "STYLIST|OWNER"
+      },
+      "ui": {
+        "list": [
+          "fullName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "fullName",
+          "phone",
+          "hairNotes",
+          "email"
+        ],
+        "search": [
+          "fullName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "service",
+            "stylist",
+            "state"
+          ]
+        }
+      }
+    },
+    "StylistProfile": {
+      "api": {
+        "list": "STYLIST|OWNER|CLIENT",
+        "detail": "STYLIST|OWNER|CLIENT",
+        "create": "OWNER",
+        "update": "STYLIST|OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "photo",
+          "displayName",
+          "specialties"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "specialties",
+          "bio",
+          "photo"
+        ],
+        "search": [
+          "displayName"
+        ]
+      },
+      "detail": {
+        "include": {
+          "appointments": [
+            "reference",
+            "startsAt",
+            "service",
+            "state"
+          ],
+          "payments": [
+            "reference",
+            "amount",
+            "method",
+            "paidAt"
+          ]
+        }
+      }
+    },
+    "Service": {
+      "api": {
+        "list": "CLIENT|STYLIST|OWNER",
+        "detail": "CLIENT|STYLIST|OWNER",
+        "create": "OWNER",
+        "update": "OWNER",
+        "delete": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "form": [
+          "name",
+          "durationMinutes",
+          "price",
+          "active"
+        ],
+        "search": [
+          "name"
+        ]
+      }
+    },
+    "Appointment": {
+      "api": {
+        "list": "CLIENT|STYLIST|OWNER",
+        "detail": "CLIENT|STYLIST|OWNER",
+        "update": "OWNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "client",
+          "stylist",
+          "service",
+          "startsAt",
+          "price",
+          "state"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "startsAt"
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "OWNER|STYLIST",
+        "detail": "OWNER|STYLIST"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "appointment",
+          "stylist",
+          "amount",
+          "method",
+          "paidAt"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "paidAt",
+        "filters": {
+          "methodFilter": {
+            "field": "method",
+            "op": "in"
+          }
+        }
+      }
+    }
+  },
+  "lead": {
+    "page": "stylist-day",
+    "because": "because stylists open their day first, and clients book into it"
+  }
+}

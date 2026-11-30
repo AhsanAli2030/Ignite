@@ -174,9 +174,32 @@ export const sitePreparedSchema = z.object({
 });
 export type SitePrepared = z.infer<typeof sitePreparedSchema>;
 
+/**
+ * One concrete thing the person asked for (2026-11-30, docs/superpowers/specs/2026-11-30-website-asks-design.md): a short quote of their own
+ * words, the page that carries it, and the kit piece that best does it. The interviewer records them; the Plan gives each a section, the
+ * composers build that section with the piece, and the Build reports whether it is on the site (site-specs/<slug>/asks.json).
+ */
+export const siteAskSchema = z.object({
+  /** Short and stable: sections are tagged with it (`asks: ["prices"]`). */
+  id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'a short kebab-case id'),
+  /** What they asked for, in their own words: a short quote. */
+  said: z.string().min(1).max(240),
+  /** The key of the page that carries it (a path is read as its page; a page that is gone means the home page). */
+  page: z.string().default(''),
+  /** The kit piece, ready-made section, chart ("Chart:line") or move ("count-up") that best does it. Plain prose needs none. */
+  piece: z.string().max(60).optional(),
+  /** Set instead when a website can't do it (sign-in, payments, stored data): the nearest thing the site offers, in plain words. */
+  cannot: z.string().max(240).optional(),
+});
+export type SiteAsk = z.infer<typeof siteAskSchema>;
+
 export const siteBriefSchema = z.preprocess(withExperience, z.object({
   /** Present only on a site started from a URL. */
   source: siteSourceSchema.optional(),
+  /** The person's description as they typed it. Only code writes it (the interviewer's run), never a model. Absent on briefs made before asks. */
+  said: z.string().optional(),
+  /** Each concrete thing they asked for, in the description or a later answer. Absent on briefs made before asks. */
+  asks: z.array(siteAskSchema).max(30).optional(),
   site: z.object({
     name: z.string().default(''),
     slug: z.string().default(''),

@@ -1,0 +1,21 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "bookAppointment",
+    "label": "Book an appointment",
+    "roles": "PATIENT",
+    "input": {
+      "dentist": {"type": "ref", "entity": "Dentist", "required": true, "label": "Dentist"},
+      "treatment": {"type": "enum", "values": ["CHECK_UP", "HYGIENE", "FILLING", "CONSULTATION", "EMERGENCY"], "required": true, "label": "Treatment"},
+      "startsAt": {"type": "datetime", "required": true, "label": "When"}
+    },
+    "steps": [
+      {
+        "create": "Appointment",
+        "data": {"dentist": "$input.dentist", "patient": "$actor.patientProfile.id", "startsAt": "$input.startsAt", "treatment": "$input.treatment", "durationMinutes": 30},
+        "as": "made"
+      },
+      {"notify": {"to": {"roles": ["RECEPTION"]}, "title": "New appointment booked online", "kind": "appointments"}}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}

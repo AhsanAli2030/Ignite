@@ -203,6 +203,14 @@ site is copied from is `studio/sitekit` (its reference for the writers is `KIT.m
   `block-source.ts` compiles it to an ordinary section file. `build-run.ts` writes those at scaffold, `Inspector.fit` measures them on the running site as the
   writers start, `block-judge.ts` (Haiku) looks at each in place once its neighbours exist, and anything that fails goes to a writer (`.studio/blocks-replaced.json`).
   `result.json` counts all of it.
+- **What the person asked for (`site/asks.ts`, `--check`, no model; spec `docs/superpowers/specs/2026-11-30-website-asks-design.md`; `STUDIO_ASKS`, on unless `off`):**
+  the Brief keeps `said` (the description as typed, written by the interviewer's run in code) and `asks` (`{ id, said, page, piece?, cannot? }`, one a concrete
+  thing asked for). The interviewer reads a catalog built from the kit's own sources (`askCatalog`: the ready-made sections, the pieces any site can name, all 16
+  chart types as `Chart:<type>`, the moves, a line each) and names the piece that does each ask; `update_brief` refuses a piece that isn't in it and a page that
+  isn't in the Brief (`checkAsks`), and `finish` is held while a described site has no asks. In the Plan a page writer is told its page's asks and tags the
+  section that does each (`asks: ["<id>"]`; `done` is refused twice at most while one has none), the composer is told the ask and its piece, and
+  `settleAskPieces` adds a piece its tagged section wasn't given when the words fit it (`checkKit`). The section's writer reads the person's words. After the
+  Build `site-specs/<slug>/asks.json` says of each ask `met`, `nearest`, `cannot` or `missing`, with a summary in the job's log; an unmet ask never fails a build.
 - **`site/kit-fit.ts` (`bun run kit:fit`, no model):** gate 1. The kit's gallery under every real look on the machine, four tones, desktop and phone, motion off,
   JavaScript off and motion played: colours that don't follow the look, words read against the pixels behind them, marks, type, corners, overflow, clipping, labels
   over labels, anything hidden or still moving. It proves itself first on `/kit/planted`, and stops if a planted misfit gets through. Run it after any change
@@ -222,6 +230,24 @@ bun studio/builder/src/site/block-judge.ts --calibrate <slug> ...   # the block 
 Agents never run commands or write files: they call tools, and Studio runs `tsc`, `next build` and the page visits. Previews run
 with `STUDIO_PREVIEW=1`, so a site's forms never send email from Studio: messages stay in `gen-sites/<slug>/.outbox/`, which
 the Preview shows as its Inbox. Outside Studio a site sends through `SMTP_URL`, `MAIL_FROM` and `MAIL_TO` in its `.env`.
+
+## Measuring variety: the before/after switches
+
+A measurement round builds the same requests twice and compares the results. Three variables make the two rounds comparable.
+All are unset in normal use, and Studio's API hands them on to the builder (`INHERIT` in `studio/api/src/studio/proc.ts`).
+
+- `STUDIO_VARIETY2=off`: the second round of variety is off (inner-page openings, demo names, form looks, house details): the "before".
+- `STUDIO_HISTORY_IGNORE`: names of apps and sites left out of history, comma-separated, or the path of a file with one name a line
+  (`hiddenFromHistory` in `src/site/common.ts`). Every reader of history skips them: variety cards, design picks, recent headings,
+  app seeds, saved looks and lookalikes. The "after" round is then drawn against the same past as the "before" round.
+- `STUDIO_HISTORY_IGNORE_BEFORE`: a time, as an ISO date-time (`2026-11-30T09:00:00Z`) or epoch milliseconds. With it, a listed name
+  is hidden only for entries older than that time. Set it to when the round starts whenever the round rebuilds requests whose names
+  are on the list: the rebuilt sites get the same names, and without the cutoff they would be hidden from each other. An entry's time
+  is the card's or pick's `at`, an app's `look.json` `drawnAt`, else the file's date on disk.
+
+`bun studio/builder/src/site/variety.ts --replay=slug1,slug2 [--without=slugA,slugB]` draws website variety cards again at no cost,
+in the order given, against the real record less the named sites, and prints each card and how many different values each field
+took. It writes nothing.
 
 ## The benchmark (`src/bench.ts`)
 

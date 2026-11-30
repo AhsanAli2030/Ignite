@@ -9,6 +9,7 @@
 import * as React from 'react';
 import { Loader2Icon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { house } from './spec';
 import { hasKindControl, KindControl, type KindInfo } from './controls';
 import { part, type ElBase, type ElForm } from './el-kit';
 import { t } from './text';
@@ -211,7 +212,7 @@ export function ElFormFields({
           {form.error}
         </p>
       ) : null}
-      <div className={cn(back && 'flex flex-wrap items-center gap-3', span)}>
+      <div data-form-actions={house().formActions} className={cn(back && 'flex flex-wrap items-center gap-3', house().formActions === 'end' && 'flex justify-end', house().formActions === 'full' && '[&>button[type=submit]]:w-full', span)}>
         {back ? (
           <button
             type="button"

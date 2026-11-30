@@ -13,6 +13,7 @@ import { controlFromField, FieldInput, initialValue, missingRequired, sendValue,
 import type { EntitySpec } from './types';
 import { useRoles } from './ui';
 import { cn } from '@/lib/utils';
+import { house } from './spec';
 import { t } from './text';
 
 function Problem({ text }: { text?: string }) {
@@ -155,10 +156,25 @@ export function EntityForm({
   const spanned = (c: Control) => (c.type === 'text' || c.type === 'boolean' || wide(c) ? 'sm:col-span-2' : undefined);
   const last = shape !== 'steps' || at === groups.length - 1;
   const finish = submitLabel ?? (record ? t('form.saveChanges') : t('form.create', { entity: entity.label }));
+  // where this app puts a form's buttons (design.house.formActions): at the end of the row (the kit's own), at the
+  // start with the main one first, one full-width button with the others under it, Cancel and Save at opposite ends,
+  // or a bar that stays at the foot of the screen while the form scrolls
+  const actions = house().formActions ?? 'end';
   const buttons = (
-    <div className={shape === 'inline' ? 'flex justify-end gap-2 pt-2' : 'flex justify-end gap-2'}>
+    <div
+      data-form-actions={actions}
+      className={cn(
+        'flex gap-2',
+        shape === 'inline' && 'pt-2',
+        actions === 'end' && 'justify-end',
+        actions === 'start' && 'flex-row-reverse justify-end',
+        actions === 'full' && 'flex-col-reverse',
+        actions === 'split' && 'justify-between',
+        actions === 'bar' && 'sticky bottom-[var(--frame-bottom,0px)] z-10 -mx-4 justify-end border-t border-border bg-background/95 px-4 py-3 backdrop-blur',
+      )}
+    >
       {onCancel && (
-        <Button type="button" variant="outline" onClick={onCancel}>
+        <Button type="button" variant={actions === 'full' ? 'ghost' : 'outline'} onClick={onCancel}>
           {t('common.cancel')}
         </Button>
       )}
@@ -167,7 +183,7 @@ export function EntityForm({
           {t('common.back')}
         </Button>
       )}
-      <Button type="submit" disabled={busy}>
+      <Button type="submit" disabled={busy} size={actions === 'full' ? 'lg' : undefined} className={cn(actions === 'split' && 'ms-auto')}>
         {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
         {last ? finish : t('common.continue')}
       </Button>

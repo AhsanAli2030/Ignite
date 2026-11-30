@@ -24,7 +24,7 @@ import { initials, part, usePrefersReducedMotion, type ElBase, type IconComp } f
 import { menuHref, RING, useActive, useHref } from './el-nav';
 import { imageUrl } from './image';
 import { NotificationBell, useMenu, useMenuBadge, useSignOut, CAN_SIGN_OUT } from './layouts';
-import { footerNote, hasAny, pathFor, roleLabel, SPEC } from './spec';
+import { copyrightLine, footerNote, hasAny, house, pathFor, roleLabel, SPEC } from './spec';
 import type { MenuItem, NavLink } from './types';
 import { t } from './text';
 import type { ViewCtx } from './view-hooks';
@@ -111,19 +111,25 @@ export function ElBrand({ home, label, tagline, variant: asked = 'inline', studi
   const labelUnder = !!inSide && !!label && variant !== 'mark';
   const Mark = iconOf(b.logoIcon);
   const showName = variant !== 'mark';
-  const markBox = 'flex shrink-0 items-center justify-center bg-primary text-primary-foreground';
+  // how this app draws its mark (design.house.brandMark): a filled tile (the kit's own), a filled circle, an outlined
+  // box, the glyph alone in the brand colour, or no mark at all beside the name
+  const how = house().brandMark ?? 'tile';
+  const filled = how === 'tile' || how === 'circle';
+  const markBox = cn('flex shrink-0 items-center justify-center', filled ? 'bg-primary text-primary-foreground' : how === 'outline' ? 'border-2 border-primary text-primary' : 'text-primary');
+  const round = how === 'circle' ? 'rounded-full' : 'rounded-md';
+  const ink = filled ? 'text-primary-foreground' : 'text-primary';
   const mark =
     variant === 'name' ? null : b.logoUrl ? (
       // eslint-disable-next-line @next/next/no-img-element
       <img src={imageUrl(b.logoUrl, 96)} alt="" {...part('brand', 'mark', parts, 'size-8 shrink-0 object-contain')} />
-    ) : Mark ? (
-      <span {...part('brand', 'mark', parts, cn(markBox, 'size-8 rounded-md'))}>
+    ) : how === 'none' && showName ? null : Mark ? (
+      <span data-house={how} {...part('brand', 'mark', parts, cn(markBox, how === 'bare' ? 'size-7' : cn('size-8', round)))}>
         {/* the glyph keeps its own colour: a restyled box (parts.mark) never paints it in the box's colour */}
-        <Mark className="size-[18px] text-primary-foreground" aria-hidden />
+        <Mark className={cn(how === 'bare' ? 'size-6' : 'size-[18px]', ink)} aria-hidden />
       </span>
     ) : variant === 'mark' || variant === 'stacked' ? (
-      <span aria-hidden {...part('brand', 'mark', parts, cn(markBox, 'size-9 rounded-md text-sm font-bold'))}>
-        <span className="text-primary-foreground">{b.name.slice(0, 1)}</span>
+      <span aria-hidden data-house={how} {...part('brand', 'mark', parts, cn(markBox, how === 'bare' ? 'ds-display size-9 text-2xl font-bold' : cn('size-9 text-sm font-bold', round)))}>
+        <span className={ink}>{b.name.slice(0, 1)}</span>
       </span>
     ) : null;
   const words = showName ? (
@@ -1050,9 +1056,11 @@ export function ElSmallPrint({ note, payments, variant = 'inline', studio, parts
   const year = new Date().getFullYear();
   const noteText = footerNote(note ?? SPEC.footer?.note);
   const methods = payments ? (SPEC.footer?.payments ?? []) : [];
+  const words = { year: String(year), brand: SPEC.brand.name };
+  const line = copyrightLine({ standard: t('shell.copyright', words), plain: t('shell.copyrightPlain', words) }, noteText);
   return (
-    <div {...part('smallPrint', 'root', parts, cn(variant === 'stacked' ? 'grid gap-2' : 'flex flex-wrap items-center gap-x-4 gap-y-2', 'text-xs text-muted-foreground', className))} data-studio={studio}>
-      <p {...part('smallPrint', 'copyright', parts)}>{t('shell.copyright', { year: String(year), brand: SPEC.brand.name })}</p>
+    <div {...part('smallPrint', 'root', parts, cn(variant === 'stacked' ? 'grid gap-2' : 'flex flex-wrap items-center gap-x-4 gap-y-2', house().smallPrint === 'split' && variant !== 'stacked' && 'justify-between', 'text-xs text-muted-foreground', className))} data-studio={studio} data-house={house().smallPrint}>
+      {line ? <p {...part('smallPrint', 'copyright', parts)}>{line}</p> : null}
       {noteText ? <p {...part('smallPrint', 'note', parts)}>{noteText}</p> : null}
       {methods.length ? (
         <ul aria-label={t('shell.paymentMethods')} {...part('smallPrint', 'payments', parts, 'flex flex-wrap items-center gap-1.5')}>

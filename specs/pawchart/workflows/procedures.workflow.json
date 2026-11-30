@@ -1,0 +1,17 @@
+{"kind": "procedures", "procedures": [
+  {
+    "name": "requestAppointment",
+    "label": "Request an appointment",
+    "roles": "OWNER",
+    "input": {"animal": {"type": "ref", "entity": "Animal", "required": true, "label": "Animal"}, "reason": {"type": "string", "required": true, "label": "Reason for visit"}, "startsAt": {"type": "datetime", "required": true, "label": "Preferred time"}},
+    "steps": [
+      {
+        "create": "Appointment",
+        "data": {"owner": "$actor.ownerProfile.id", "animal": "$input.animal", "reason": "$input.reason", "startsAt": "$input.startsAt"},
+        "as": "made"
+      },
+      {"notify": {"to": {"roles": ["RECEPTION"]}, "title": "New appointment request", "kind": "appointments"}}
+    ],
+    "returns": {"id": "$made.id"}
+  }
+]}
