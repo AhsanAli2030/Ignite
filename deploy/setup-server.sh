@@ -166,6 +166,9 @@ for unit in studio-api studio-web; do
 done
 sudo systemctl daemon-reload
 sudo systemctl enable studio-api studio-web
+# Caddy was started with its own default page when it was installed: start it again with Studio's settings (with a
+# domain on Cloudflare, only after the origin certificate is in place: the steps below say so)
+if [[ "$MODE" == "nodomain" ]]; then sudo systemctl restart caddy; fi
 
 # deploy.sh reads the address from here when deploy/studio.env leaves DOMAIN empty
 echo "$DOMAIN" > "$REPO/deploy/.domain"
