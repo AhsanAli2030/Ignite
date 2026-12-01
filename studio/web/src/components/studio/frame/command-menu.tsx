@@ -160,6 +160,7 @@ function Menu({ onClose }: { onClose: () => void }) {
     running && <Row key="stop" icon="stop" label="Stop" end={<Kbds keys={['Esc']} />} onSelect={run(() => jobAction.mutateAsync({ id: running.id, action: 'cancel' }).catch(fail('Studio couldn’t stop.', running.kind === 'CHANGE' ? 'This change isn’t here any more.' : 'This run isn’t here any more.')))} />,
     startPointing && <Row key="point" icon="cursor-click" label="Point at something" end={<Kbds keys={['.']} />} onSelect={run(startPointing)} />,
     p?.preview && <Row key="tab" icon="arrow-square-out" label="Open in a new tab" onSelect={run(() => window.open(p.preview!.webUrl, '_blank', 'noopener'))} />,
+    p?.preview && <Row key="run" icon="browser" label="Run in your browser" onSelect={run(() => window.open(`/run/${p.slug}`, '_blank', 'noopener'))} />,
     <Row key="detail" icon="eye" label={detail === 'technical' ? 'Switch to Simple' : 'Switch to Technical'} end={<Kbds keys={['⇧', '⌘', 'T']} />} onSelect={run(() => setDetail(detail === 'technical' ? 'simple' : 'technical'))} />,
     <Row key="theme" icon={resolvedTheme === 'light' ? 'moon' : 'sun'} label={resolvedTheme === 'light' ? 'Use the dark theme' : 'Use the light theme'} onSelect={run(() => setTheme(resolvedTheme === 'light' ? 'dark' : 'light'))} />,
     <Row key="swap" icon="arrows-left-right" label="Swap sides" end={<Kbds keys={['⌘', '\\']} />} onSelect={run(toggleSwap)} />,

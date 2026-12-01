@@ -9,9 +9,10 @@ import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { RolesGuard } from "./common/guards/roles.guard";
 import { UploadsModule } from "./uploads/uploads.module";
 import { StudioModule } from "./studio/studio.module";
+import { AccountModule } from "./account/account.module";
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, UploadsModule, StudioModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, AccountModule, UploadsModule, StudioModule],
   controllers: [HealthController, UsersController],
   providers: [
     // Secure-by-default: every route is authenticated unless @Public(); then

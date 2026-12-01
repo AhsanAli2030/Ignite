@@ -7,7 +7,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { JobsService, throughOn } from '../jobs/jobs.service';
 import { gaveUpWords, readStop, stopInfo, type Stop } from '../jobs/stop-reason';
 import { REPO, SITE_BUILD_ENTRY, SITE_CHANGE_ENTRY, SITE_EXPLORE_ENTRY, SITE_PLAN_ENTRY, claudeChildEnv, claudeProblem, designLibraryEnv, jobDir } from '../paths';
-import { PreviewService, previewHost } from '../preview.service';
+import { PreviewService, previewUrl } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
 import {
@@ -455,7 +455,7 @@ export class SiteWorker {
       return;
     }
     // by the name Studio is opened by: the Build page shows it in a frame
-    await this.emit(run, { type: 'site.live', url: `http://${previewHost()}:${run.webPort}` });
+    await this.emit(run, { type: 'site.live', url: previewUrl(run.webPort, run.slug) });
   }
 
   private async build(run: SiteRun): Promise<Done> {

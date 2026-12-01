@@ -1,0 +1,19 @@
+# Studio's website (Next.js production build).
+# Installed by deploy/setup-server.sh to /etc/systemd/system/studio-web.service.
+[Unit]
+Description=Studio web
+After=network-online.target studio-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__REPO__/studio/web
+Environment=NODE_ENV=production
+Environment=PATH=__HOME__/.bun/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=__HOME__/.bun/bin/bun run start -p 3200
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

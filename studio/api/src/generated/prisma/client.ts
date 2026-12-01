@@ -45,6 +45,11 @@ export { Prisma }
  */
 export type User = Prisma.UserModel
 /**
+ * Model Account
+ * A way to sign in other than the password: one row per provider identity (Google's `sub`).
+ */
+export type Account = Prisma.AccountModel
+/**
  * Model RefreshToken
  * 
  */

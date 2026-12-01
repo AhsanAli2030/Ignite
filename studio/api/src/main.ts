@@ -19,8 +19,18 @@ async function bootstrap() {
   // Parse cookies so the JWT strategy can read the httpOnly access-token cookie.
   app.use(cookieParser());
 
+  // Deployed (STUDIO_WEB_URL set to an address other than localhost): only Studio's own web origin may call with cookies.
+  // On a laptop any origin may, as before (a LAN or tailnet name, the template app).
+  const web = (() => {
+    try {
+      return new URL(process.env.STUDIO_WEB_URL ?? "").origin;
+    } catch {
+      return null;
+    }
+  })();
+  const locked = !!web && web !== "null" && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(web);
   app.enableCors({
-    origin: true,
+    origin: locked ? [web as string] : true,
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "HEAD"],
     allowedHeaders: [
@@ -50,8 +60,11 @@ async function bootstrap() {
     .addBearerAuth()
     .build();
 
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup("apis/v1/docs", app, document);
+  // The API's own documentation is for development: a deployed Studio does not publish it.
+  if (process.env.NODE_ENV !== "production") {
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup("apis/v1/docs", app, document);
+  }
 
   const port = process.env.PORT || 3001;
   await app.listen(port);

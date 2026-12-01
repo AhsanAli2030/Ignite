@@ -1,4 +1,7 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { currentMachine, machineScope } from '../machine/machine';
+import { MachinesService } from '../machine/machines.service';
+import { hostname } from 'node:os';
 import { copyFileSync, createWriteStream, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
 import path from 'node:path';
@@ -8,7 +11,7 @@ import { AssetsService, assetKeys } from '../assets.service';
 import { writeBriefRow } from '../brief-write';
 import { seededLogins } from '../logins';
 import { BUILDER_ENTRY, CRAWL, FORMS_WALK, PAGES_ENTRY, REPO, SPECS, SPEC_ENTRY, buildSkipEnv, claudeChildEnv, claudeProblem, jobDir, playwrightEntry } from '../paths';
-import { PreviewService, previewHost } from '../preview.service';
+import { PreviewService, previewUrl } from '../preview.service';
 import { killGroup, listening, spawnGroup, type Running } from '../proc';
 import { SettingsService, type Limits } from '../settings.service';
 import { snapshotSpec, versionAtEnd } from '../spec-versions';
@@ -29,6 +32,17 @@ import { fromExit, readStop, resumeInfo, stopInfo, stopReason, stopSummary, type
 export const crawlEnv = (playwright?: string): NodeJS.ProcessEnv => ({ ...process.env, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '', ...(playwright ? { EDGE_PLAYWRIGHT: playwright } : {}) });
 
 /** The pictures a build launched before taking (build-shots.ts `--owed`), taken after its `done`. */
+/**
+ * Which part of Studio this process is (Phase 3, deploy/aws): `all` (one process does everything, the default), `web`
+ * (serves people, runs no builds) or `worker` (takes jobs from the database queue; many can run on other machines).
+ */
+export const STUDIO_ROLE = (['web', 'worker'].includes(process.env.STUDIO_ROLE ?? '') ? process.env.STUDIO_ROLE : 'all') as 'all' | 'web' | 'worker';
+/** This process's name on the jobs it runs. */
+export const WORKER_ID = process.env.STUDIO_WORKER_ID || `${hostname()}-${process.pid}`;
+/** How often a worker says it is alive, and how long silence means it is gone. */
+const BEAT_MS = 15_000;
+const GONE_MS = 90_000;
+
 const SHOTS_ENTRY = path.join(path.dirname(PAGES_ENTRY), 'build-shots.ts');
 const OWED_SHOTS = 'shots-owed.json';
 /** A launch that didn't wait for the compiler (pages-run COMPILE_AFTER): the parts compiled after its `done`, by GENERATOR_ENTRY. */
@@ -160,6 +174,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger('Worker');
   private readonly runs = new Map<string, Run | SiteRun>();
   private timer?: NodeJS.Timeout;
+  private beat?: NodeJS.Timeout;
   private polling = false;
 
   constructor(
@@ -170,16 +185,57 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     private readonly usage: UsageService,
     private readonly sites: SiteWorker,
     private readonly assets: AssetsService,
+    private readonly machines: MachinesService,
   ) {}
+
+  /**
+   * A job's work, on its project's machine when jobs run in sandboxes (STUDIO_RUNNER=e2b, machine/machines.service.ts): every
+   * process it starts runs there. The machine is let go when the work ends, with whether the job passed.
+   */
+  private async onMachine(slug: string, jobId: string, work: () => Promise<unknown>): Promise<void> {
+    const m = await this.machines.acquire(slug, jobId);
+    try {
+      await (m ? machineScope.run(m, work) : work());
+    } finally {
+      if (m) {
+        const row = await this.prisma.buildJob.findUnique({ where: { id: jobId }, select: { status: true } }).catch(() => null);
+        await this.machines.release(slug, { ok: row?.status === 'PASSED' });
+      }
+    }
+  }
+
+  /** Work that outlives its job's own promise (a companion run, the checks after done): holds the job's machine while it runs. */
+  private held<T>(slug: string, work: Promise<T>): Promise<T> {
+    if (!currentMachine() || !this.machines.retain(slug)) return work;
+    return work.finally(() => this.machines.release(slug, { ok: true }));
+  }
 
   async onModuleInit() {
     // a website's one-run Build is started by its Plan, beside the queue: it is a run like any other here
-    this.sites.onCompanion = (run, done) => { this.runs.set(run.id, run); void done.finally(() => this.runs.delete(run.id)); };
+    this.sites.onCompanion = (run, done) => { this.runs.set(run.id, run); void this.held(run.slug, done.finally(() => this.runs.delete(run.id))); };
     this.jobs.onCancel = (id, reason) => this.cancel(id, reason);
     // (a job queued starts now, not up to two seconds later at the next poll: Approve's Plan and Build at once)
     this.jobs.onQueued = () => { setTimeout(() => void this.poll(), 50); };
-    // A build can't survive the API that drove it: close any left RUNNING.
-    const stale = await this.prisma.buildJob.findMany({ where: { status: 'RUNNING' }, include: { project: { select: { kind: true } } } });
+    // A web process runs no builds: it only serves (and finds the jobs of workers that stopped, below).
+    if (STUDIO_ROLE === 'web') {
+      this.timer = setInterval(() => void this.closeStale(false), 60_000);
+      return;
+    }
+    await this.closeStale(true);
+    this.beat = setInterval(() => void this.heartbeat(), BEAT_MS);
+    this.timer = setInterval(() => void this.poll(), 2000);
+  }
+
+  /**
+   * A build can't survive the process that drove it: close the RUNNING jobs that were this process's (at its start: `mine`),
+   * had no owner (from before workers), or whose worker stopped beating. Never another live worker's.
+   */
+  private async closeStale(mine: boolean) {
+    const gone = new Date(Date.now() - GONE_MS);
+    const stale = await this.prisma.buildJob.findMany({
+      where: { status: 'RUNNING', OR: [...(mine ? [{ workerId: WORKER_ID }, { workerId: null }] : []), { heartbeatAt: { lt: gone } }] },
+      include: { project: { select: { kind: true } } },
+    });
     for (const j of stale) {
       // a look prepared for a Brief (an app's or a website's) is made again when the brief changes, or at Approve
       if ((j.project.kind === 'SITE' && j.kind !== 'EXPLORE') || j.kind === 'LOOK') {
@@ -207,11 +263,27 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       });
       await this.jobs.finish(j.id, 'FAILED', 'The API restarted during this build');
     }
-    this.timer = setInterval(() => void this.poll(), 2000);
+  }
+
+  /** This worker is alive: its jobs' heartbeat moves on, and a stop asked elsewhere (cancelRequest) is acted on. */
+  private async heartbeat() {
+    const ids = [...this.runs.keys()];
+    if (!ids.length) return;
+    try {
+      await this.prisma.buildJob.updateMany({ where: { id: { in: ids }, status: 'RUNNING' }, data: { heartbeatAt: new Date(), workerId: WORKER_ID } });
+      const asked = await this.prisma.buildJob.findMany({ where: { id: { in: ids }, cancelRequest: { not: null } }, select: { id: true, cancelRequest: true } });
+      for (const a of asked) {
+        const run = this.runs.get(a.id);
+        if (run) this.stop(run, a.cancelRequest ?? 'Cancelled by you', 'user');
+      }
+    } catch (e) {
+      this.log.warn(`heartbeat failed: ${(e as Error).message}`);
+    }
   }
 
   async onApplicationShutdown() {
     clearInterval(this.timer);
+    clearInterval(this.beat);
     await Promise.all([...this.runs.values()].map(async (r) => { r.cancelled = true; await killGroup(r.current?.child.pid, 2000); }));
   }
 
@@ -225,7 +297,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       while (this.runs.size < concurrency) {
         const next = await this.prisma.buildJob.findFirst({ where: { status: 'QUEUED' }, orderBy: { createdAt: 'asc' }, include: { project: true } });
         if (!next) break;
-        const claimed = await this.prisma.buildJob.updateMany({ where: { id: next.id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: new Date() } });
+        const claimed = await this.prisma.buildJob.updateMany({ where: { id: next.id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: new Date(), workerId: WORKER_ID, heartbeatAt: new Date() } });
         if (claimed.count !== 1) continue;
         // a website runs its own pipeline: nothing of an app's (its Brief, its Spec) applies to it
         if (next.project.kind === 'SITE') await this.startSite(next);
@@ -243,7 +315,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
           orderBy: { createdAt: 'asc' }, include: { project: true },
         });
         if (lent) {
-          const claimed = await this.prisma.buildJob.updateMany({ where: { id: lent.id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: new Date() } });
+          const claimed = await this.prisma.buildJob.updateMany({ where: { id: lent.id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: new Date(), workerId: WORKER_ID, heartbeatAt: new Date() } });
           if (claimed.count === 1) {
             if (lent.project.kind === 'SITE') await this.startSite(lent);
             else await this.startApp(lent);
@@ -259,9 +331,11 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
 
   private async startSite(next: Parameters<SiteWorker['begin']>[0]) {
     if (next.kind === 'SPEC' || next.kind === 'BUILD') await this.makeRoom({ slug: next.project.slug });
-    const run = await this.sites.begin(next, await this.settings.limits());
-    this.runs.set(next.id, run);
-    void this.sites.execute(run).finally(() => this.runs.delete(next.id));
+    void this.onMachine(next.project.slug, next.id, async () => {
+      const run = await this.sites.begin(next, await this.settings.limits());
+      this.runs.set(next.id, run);
+      await this.sites.execute(run).finally(() => this.runs.delete(next.id));
+    }).catch((e) => this.log.error(`${next.project.slug}: ${(e as Error).message}`));
   }
 
   /**
@@ -275,7 +349,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     const run = new Run(next.id, next.projectId, next.project.slug, briefSchema.parse(brief?.data ?? {}), next.webPort, next.apiPort, limits, next.kind as Exclude<typeof next.kind, 'EXPLORE'>, next.prompt, frozen, next.ref, next.pagePath, assetKeys(next.assets), next.target as Target | null, storedNotes(next.notes));
     this.runs.set(next.id, run);
     if (next.kind === 'SPEC' || next.kind === 'BUILD') await this.makeRoom(run);
-    void this.execute(run).finally(() => this.runs.delete(next.id));
+    void this.onMachine(run.slug, next.id, () => this.execute(run).finally(() => this.runs.delete(next.id)))
+      .catch((e) => this.log.error(`${run.slug}: ${(e as Error).message}`));
   }
 
   /** Apps whose build is over but still worked on behind it (its last pictures and compile check, then every page opened as every role): their previews are in use. */
@@ -310,6 +385,11 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       return;
     }
     const j = await this.prisma.buildJob.findUnique({ where: { id: jobId } });
+    if (j?.status === 'RUNNING') {
+      // running in another process (a worker): it stops it at its next beat, and tells the stream itself
+      await this.prisma.buildJob.update({ where: { id: jobId }, data: { cancelRequest: reason } });
+      return;
+    }
     if (j?.status === 'QUEUED') {
       await this.jobs.emit(jobId, { type: 'error', message: reason, phase: 'queued' });
       await this.jobs.emit(jobId, { type: 'done', ok: false, summary: 'Cancelled before it started.', gaps: [] });
@@ -389,13 +469,13 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       // journeys played and every page opened as every role, in the background, for the Build page to show
       if (pages) {
         this.finishing.add(run.slug);
-        void Promise.all([(later ? this.afterStart(run) : Promise.resolve(true)).then((up) => (up ? this.lateShots(run) : undefined)), this.lateCompile(run)])
+        void this.held(run.slug, Promise.all([(later ? this.afterStart(run) : Promise.resolve(true)).then((up) => (up ? this.lateShots(run) : undefined)), this.lateCompile(run)])
           .catch((e: Error) => this.log.warn(`after done ${run.id}: ${e.message}`))
           .then(() => this.jobs.emit(run.id, { type: 'late.done' }))
           .catch(() => undefined)
           .finally(() => this.late.delete(run.id))
           .then(() => this.qa(run))
-          .finally(() => this.finishing.delete(run.slug));
+          .finally(() => this.finishing.delete(run.slug)));
       }
     } catch (e) {
       const cancelled = run.cancelled && run.reason === 'Cancelled by you';
@@ -542,7 +622,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const b = new Run(row.id, spec.projectId, spec.slug, brief, row.webPort, row.apiPort, await this.settings.limits(), 'BUILD', null, true, spec.id, null);
       b.follow = dir;
       this.runs.set(row.id, b);
-      void this.execute(b).finally(() => this.runs.delete(row.id));
+      void this.held(spec.slug, this.execute(b).finally(() => this.runs.delete(row.id)));
       await this.emit(spec, { type: 'note', text: `Build #${row.number} follows this run: each page is written as soon as its map is ready` });
     } catch (e) {
       this.log.warn(`the build of ${spec.slug} couldn't start beside its spec: ${(e as Error).message}`);
@@ -597,7 +677,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   private async tellApp(run: Run) {
     if (run.appTold || run.cancelled) return;
     run.appTold = true;
-    await this.emit(run, { type: 'build.app', webUrl: `http://${previewHost()}:${run.webPort}`, logins: seededLogins(run.slug) })
+    await this.emit(run, { type: 'build.app', webUrl: previewUrl(run.webPort, run.slug), logins: seededLogins(run.slug) })
       .catch((e: Error) => this.log.warn(`build.app for ${run.id}: ${e.message}`));
     this.warmLive(run);
   }

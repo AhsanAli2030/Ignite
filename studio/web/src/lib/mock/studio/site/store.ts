@@ -314,7 +314,7 @@ export function siteProjectView(r: Row): Project & { kind: 'SITE' } {
     id: r.id, slug: r.slug, name: r.name, oneLiner: r.oneLiner, status, kind: 'SITE',
     coverage: brief?.coverage ?? 0, briefVersion: brief?.version ?? 1,
     lastBuild: last ? { id: last.id, number: last.number, status: last.status, startedAt: last.startedAt, endedAt: last.endedAt } : null,
-    preview: passed ? { webUrl: `${origin}/api/mock/studio/site-preview/${r.slug}`, awake: r.awake, logins: [] } : null,
+    preview: passed ? { webUrl: `${origin}/api/mock/studio/site-preview/${r.slug}`, awake: r.awake, logins: [], runtime: 'server' as const } : null,
     thumb: passed ? `/api/mock/studio/site-shot/${r.slug}?mode=desktop` : null,
     costUsd: jobs.reduce((n, j) => n + j.costUsd, 0) + 0.08 * (sdb().messages[r.slug]?.length ?? 0),
     changing: jobs.some((j) => j.kind === 'CHANGE' && active(j)),

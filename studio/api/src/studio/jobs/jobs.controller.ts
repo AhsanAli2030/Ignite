@@ -1,4 +1,5 @@
 import { Controller, Get, HttpCode, NotFoundException, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { STUDIO_ROLE } from './worker.service';
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Request, Response } from 'express';
@@ -58,6 +59,15 @@ export class JobsController {
     for (const e of await this.jobs.eventsAfter(id, sent)) deliver(e);
     replaying = false;
     for (const e of pending.sort((a, b) => a.seq - b.seq)) deliver(e);
+    // a build run by another process (a worker, STUDIO_ROLE) reaches this one through the database: what it stored is read
+    // every second (seq keeps each event once, whichever way it came)
+    if (STUDIO_ROLE === 'web') {
+      const tail = setInterval(async () => {
+        if (ended || !sse.open) return clearInterval(tail);
+        for (const e of await this.jobs.eventsAfter(id, sent).catch(() => [])) deliver(e);
+      }, 1000);
+      sse.onClose(() => clearInterval(tail));
+    }
     // A finished build with no stored `done` (older data) ends the stream with one made from its row: the page closes on a `done`, where a stream that just ends is opened again, for ever.
     const fresh = await this.jobs.find(user, id);
     if (sse.open && !ended && !lateTimer && !this.worker.lateRunning(id) && !['QUEUED', 'RUNNING'].includes(fresh.status) && !(await this.jobs.eventsAfter(id, sent)).length) {

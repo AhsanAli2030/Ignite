@@ -39,6 +39,8 @@ import { autoseed, type SeedNames, type Volume } from '../app/autoseed';
 import { loadApp, type AppModel } from '../app/model';
 import { planApp, type AppPlan } from '../app/pipeline';
 import { pointAtOwnClient } from '../app/prisma-client';
+import { adaptFiles, adaptOwnSchemaFiles, chooseDb, projectDb, type AppDb } from '../app/dialect';
+import { applyPgliteSchema } from '../app/pglite-db';
 import { applySetupAdmin } from '../app/setup-admin';
 import { applyBaseFixes } from '../app/base-fixes';
 import { isPristineChassis, pruneChassis, type PruneResult } from '../app/prune';
@@ -78,6 +80,8 @@ export interface AppOpts {
   strictBehaviour?: boolean;
   /** app:gen only: write the code and run `prisma generate`, but leave the app's database alone (no push, no seed). */
   noDb?: boolean;
+  /** app:create / app:data on a new project: `pglite` makes a file-database app (app/dialect.ts); later runs keep the project's own. */
+  db?: string;
 }
 
 function report(plan: { diagnostics: AppPlan['diagnostics'] }, json?: boolean, building = false): boolean {
@@ -235,6 +239,18 @@ export async function dbPushAndSeed(root: string, opts: { reset: boolean; seed: 
   // Prisma 7's push no longer generates, so the two don't depend on each other: run them side by side
   // (the seed below still waits for both).
   // Never destructive by default: a plain push only adds/changes structure.
+  if (projectDb(root) === 'pglite') {
+    // a file database: no server to push to — Prisma writes the SQL, PGlite applies it to api/pgdata (app/pglite-db.ts)
+    console.log(`\n  db: ${keepClient ? 'the client is up to date · ' : 'prisma generate · '}pglite schema${opts.reset ? ' (reset)' : ''} …`);
+    await Promise.all([keepClient ? Promise.resolve() : generateClient(root), applyPgliteSchema(root, { reset: opts.reset, acceptDataLoss: opts.acceptDataLoss })]);
+    if (hash) writeFileSync(schemaStamp(root), hash);
+    if (opts.seed) {
+      console.log('  db: seed …');
+      const seed = localBin(join(root, 'api'), 'tsx', ['prisma/seed.ts']);
+      await execa(seed.cmd, seed.args, { cwd: join(root, 'api'), stdio: 'inherit' });
+    }
+    return;
+  }
   // --reset-db (user-requested) wipes the dev database; Prisma itself also
   // refuses that from an AI agent without the user's explicit consent.
   console.log(`\n  db: ${keepClient ? 'the client is up to date (an index changes only the database) · ' : 'prisma generate · '}prisma db push${opts.reset ? ' --force-reset' : ''} …`);
@@ -310,14 +326,16 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
     console.log(`  replace: removing gen-projects/${app} (generated project)`);
     rmSync(root, { recursive: true, force: true });
   }
+  const db: AppDb = chooseDb(root, opts.db);
   const shell = await createProjectShell(app, {
     webPort: opts.webPort ?? model.webPort,
     apiPort: opts.apiPort ?? model.apiPort,
     extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000', APP_WEB_URL: `http://localhost:${model.webPort}`, ...(model.dispatch?.simulate ? { APP_DISPATCH_SIM: 'on' } : {}) },
+    db,
   });
   if (typeof shell === 'number') return shell;
 
-  const result = writeOutputs(plan.files, { root, moduleName: app, force: true, owner: appOwner(app) });
+  const result = writeOutputs(adaptFiles(plan.files, db), { root, moduleName: app, force: true, owner: appOwner(app) });
   printGenResult(app, false, result);
   // The base project's own screens and every base file the app never imports go (see app/prune.ts).
   if (!opts.keepChassis) printPruneResult(pruneChassis(root, plan.files, { fresh: true }), false);
@@ -329,6 +347,7 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
   await ensureEnginePackages(root, webPackages(webEngines(plan.model)));
   const pins = applyAppPins(root, plan.pins);
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
+  for (const f of adaptOwnSchemaFiles(root, db)) console.log(`  db:     ${f} made Postgres`);
   if (!ownPrismaClient(root, false, plan.model)) return 1;
 
   await dbPushAndSeed(root, { reset: false, seed: true });
@@ -364,14 +383,16 @@ export async function runAppData(app: string, opts: AppOpts = {}): Promise<numbe
   const { model } = plan;
   const root = join(REPO, 'gen-projects', app);
   const fresh = !existsSync(root);
+  const db: AppDb = fresh ? chooseDb(root, opts.db) : projectDb(root);
   if (fresh) {
-    const shell = await createProjectShell(app, { webPort: opts.webPort ?? model.webPort, apiPort: opts.apiPort ?? model.apiPort, extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000', APP_WEB_URL: `http://localhost:${opts.webPort ?? model.webPort}`, ...(model.dispatch?.simulate ? { APP_DISPATCH_SIM: 'on' } : {}) } });
+    const shell = await createProjectShell(app, { webPort: opts.webPort ?? model.webPort, apiPort: opts.apiPort ?? model.apiPort, extraApiEnv: { APP_TIMER_INTERVAL_MS: '30000', APP_WEB_URL: `http://localhost:${opts.webPort ?? model.webPort}`, ...(model.dispatch?.simulate ? { APP_DISPATCH_SIM: 'on' } : {}) }, db });
     if (typeof shell === 'number') return shell;
     clock.lap('project');
   }
   // the web's config as app:gen leaves it, from the start: a build starts the app on this project as soon as its data is in, and a config
   // changed under a running dev server restarts it (its first page compiled again, a minute on a busy machine)
   ensureWebConfig(root);
+  plan.files = adaptFiles(plan.files, db);
   if (!fresh && (await clientFirst(root, app, plan))) clock.lap('client');
   const result = writeOutputs(plan.files, { root, moduleName: app, force: fresh || opts.force, owner: appOwner(app), partial: true, adopt: (rel) => isPristineChassis(root, rel) });
   printGenResult(app, false, result);
@@ -381,6 +402,7 @@ export async function runAppData(app: string, opts: AppOpts = {}): Promise<numbe
   clock.lap('packages');
   const pins = applyAppPins(root, plan.pins);
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
+  for (const f of adaptOwnSchemaFiles(root, db)) console.log(`  db:     ${f} made Postgres`);
   clock.lap('pins');
   if (!ownPrismaClient(root, false, plan.model)) return 1;
   // --reset-db: a data model the rows already loaded can't take (Studio's Spec stage, as its user approved)
@@ -403,6 +425,8 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
     console.error(`✗ gen-projects/${app} doesn't exist — run \`bun run app:create ${app}\` first.`);
     return 1;
   }
+  const appDb = projectDb(root);
+  plan.files = adaptFiles(plan.files, appDb);
   if (!opts.check && !opts.noDb && (await clientFirst(root, app, plan))) clock.lap('client');
   const result = writeOutputs(plan.files, {
     root,
@@ -431,6 +455,7 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
   clock.lap('packages');
   const pins = applyAppPins(root, plan.pins);
   for (const c of pins.changes) console.log(`  pin:    ${c}`);
+  for (const f of adaptOwnSchemaFiles(root, appDb)) console.log(`  db:     ${f} made Postgres`);
   clock.lap('pins');
   if (!ownPrismaClient(root, false, plan.model)) return 1;
   clock.lap('client');

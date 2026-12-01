@@ -82,3 +82,7 @@ html[data-enter="fade"]::view-transition-new(root) { animation: s-enter-in var(-
 html[data-enter="fallback"] .s-app { animation: s-enter-app var(--dur-enter) var(--ease-out) both; }
 @keyframes s-enter-app { from { opacity: 0; transform: scale(.985); } }
 @media (prefers-reduced-motion: reduce) { html[data-enter="fallback"] .s-app { animation-name: s-enter-in; } }
+
+/* the account button shows the Google picture when the person has one (else their initials) */
+.s-avatar-btn { overflow: hidden; }
+.s-avatar-img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }

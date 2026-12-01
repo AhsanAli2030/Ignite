@@ -52,6 +52,7 @@ export const AnyNull = runtime.AnyNull
 
 export const ModelName = {
   User: 'User',
+  Account: 'Account',
   RefreshToken: 'RefreshToken',
   Project: 'Project',
   UsageEntry: 'UsageEntry',
@@ -85,13 +86,26 @@ export const UserScalarFieldEnum = {
   passwordHash: 'passwordHash',
   firstName: 'firstName',
   lastName: 'lastName',
+  avatarUrl: 'avatarUrl',
   role: 'role',
   isActive: 'isActive',
+  lastLoginAt: 'lastLoginAt',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
 
 export type UserScalarFieldEnum = (typeof UserScalarFieldEnum)[keyof typeof UserScalarFieldEnum]
+
+
+export const AccountScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  provider: 'provider',
+  providerAccountId: 'providerAccountId',
+  createdAt: 'createdAt'
+} as const
+
+export type AccountScalarFieldEnum = (typeof AccountScalarFieldEnum)[keyof typeof AccountScalarFieldEnum]
 
 
 export const RefreshTokenScalarFieldEnum = {
@@ -115,6 +129,7 @@ export const ProjectScalarFieldEnum = {
   kind: 'kind',
   archived: 'archived',
   ownerId: 'ownerId',
+  sandboxId: 'sandboxId',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -206,6 +221,9 @@ export const BuildJobScalarFieldEnum = {
   costUsd: 'costUsd',
   turns: 'turns',
   error: 'error',
+  workerId: 'workerId',
+  heartbeatAt: 'heartbeatAt',
+  cancelRequest: 'cancelRequest',
   startedAt: 'startedAt',
   endedAt: 'endedAt',
   createdAt: 'createdAt'
@@ -278,15 +296,34 @@ export const JsonNullValueInput = {
 export type JsonNullValueInput = (typeof JsonNullValueInput)[keyof typeof JsonNullValueInput]
 
 
+export const NullsOrder = {
+  first: 'first',
+  last: 'last'
+} as const
+
+export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
+
+
 export const UserOrderByRelevanceFieldEnum = {
   id: 'id',
   email: 'email',
   passwordHash: 'passwordHash',
   firstName: 'firstName',
-  lastName: 'lastName'
+  lastName: 'lastName',
+  avatarUrl: 'avatarUrl'
 } as const
 
 export type UserOrderByRelevanceFieldEnum = (typeof UserOrderByRelevanceFieldEnum)[keyof typeof UserOrderByRelevanceFieldEnum]
+
+
+export const AccountOrderByRelevanceFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  provider: 'provider',
+  providerAccountId: 'providerAccountId'
+} as const
+
+export type AccountOrderByRelevanceFieldEnum = (typeof AccountOrderByRelevanceFieldEnum)[keyof typeof AccountOrderByRelevanceFieldEnum]
 
 
 export const RefreshTokenOrderByRelevanceFieldEnum = {
@@ -298,20 +335,13 @@ export const RefreshTokenOrderByRelevanceFieldEnum = {
 export type RefreshTokenOrderByRelevanceFieldEnum = (typeof RefreshTokenOrderByRelevanceFieldEnum)[keyof typeof RefreshTokenOrderByRelevanceFieldEnum]
 
 
-export const NullsOrder = {
-  first: 'first',
-  last: 'last'
-} as const
-
-export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
-
-
 export const ProjectOrderByRelevanceFieldEnum = {
   id: 'id',
   slug: 'slug',
   name: 'name',
   oneLiner: 'oneLiner',
-  ownerId: 'ownerId'
+  ownerId: 'ownerId',
+  sandboxId: 'sandboxId'
 } as const
 
 export type ProjectOrderByRelevanceFieldEnum = (typeof ProjectOrderByRelevanceFieldEnum)[keyof typeof ProjectOrderByRelevanceFieldEnum]
@@ -378,7 +408,9 @@ export const BuildJobOrderByRelevanceFieldEnum = {
   billing: 'billing',
   phase: 'phase',
   sessionId: 'sessionId',
-  error: 'error'
+  error: 'error',
+  workerId: 'workerId',
+  cancelRequest: 'cancelRequest'
 } as const
 
 export type BuildJobOrderByRelevanceFieldEnum = (typeof BuildJobOrderByRelevanceFieldEnum)[keyof typeof BuildJobOrderByRelevanceFieldEnum]

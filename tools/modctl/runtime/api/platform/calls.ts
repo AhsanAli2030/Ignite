@@ -11,6 +11,7 @@
  * Address finding for browsers behind routers: STUN from RTC_STUN (default Google's public server; "none" turns it off),
  * and a relay (TURN) from RTC_TURN_URL with RTC_TURN_USER / RTC_TURN_PASS, or RTC_TURN_SECRET for short-lived passwords.
  */
+import { postgres } from './dialect';
 import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, Injectable, NotFoundException, OnModuleInit, Param, Post } from '@nestjs/common';
 import { createHmac } from 'node:crypto';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
@@ -19,6 +20,9 @@ import { ChatService } from './chat';
 import { LiveBus } from './live';
 import { TX_OPTS, withTxRetry } from './tx';
 import type { Actor } from './types';
+
+/** A call message's state inside its JSON `meta`: a key path on Postgres, a JSON path on MySQL. */
+const statePath = () => (postgres() ? ['state'] : '$.state') as never;
 
 const MAX = 4;
 const RING_MS = Number(process.env.CALL_RING_S ?? 45) * 1000;
@@ -75,7 +79,7 @@ export class CallService implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     // calls this process didn't finish: they are over
     try {
-      const open = await this.prisma.chatMessage.findMany({ where: { kind: 'CALL', OR: [{ meta: { path: '$.state', equals: 'ringing' } }, { meta: { path: '$.state', equals: 'active' } }] }, take: 200 });
+      const open = await this.prisma.chatMessage.findMany({ where: { kind: 'CALL', OR: [{ meta: { path: statePath(), equals: 'ringing' } }, { meta: { path: statePath(), equals: 'active' } }] }, take: 200 });
       for (const m of open) await this.prisma.chatMessage.update({ where: { id: m.id }, data: { meta: { ...(m.meta as object), state: 'ended', interrupted: true } } });
     } catch {
       /* no chat tables yet */

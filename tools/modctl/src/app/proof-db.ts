@@ -10,7 +10,7 @@
  * A browser run keeps using the app's own web dev server and reroutes its API calls with `routeApi`.
  */
 import { execa, type ResultPromise } from 'execa';
-import { existsSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, openSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +18,8 @@ import { waitForHttp } from './client';
 import type { AppModel } from './model';
 import { localBin } from './local-bin';
 import { replicaSuffixOf, scopedDbName } from '../db-name';
+import { isPgliteUrl } from './dialect';
+import { applyPgliteSchema, pgliteDir } from './pglite-db';
 
 export function readEnvUrl(root: string): string {
   const env = readFileSync(join(root, 'api', '.env'), 'utf8');
@@ -117,12 +119,21 @@ export function proofDbName(app: string, devUrl = ''): string {
 }
 
 export function withDatabase(url: string, db: string): string {
+  // a file database: a proof database is a throwaway folder under the system's temp folder
+  if (isPgliteUrl(url)) return `pglite:${join(tmpdir(), 'modctl-proof', db)}`;
   return url.replace(/\/[^/?]+(\?|$)/, `/${db}$1`);
 }
 
 /** Only a database this run made, by the name it gave it: never one that holds anyone's data. */
 export async function dropThrowaway(root: string, url: string, name: string): Promise<void> {
   if (!/^[a-z0-9-]+_proof_[a-z0-9]+$/.test(name) && !/^[a-z0-9_-]+_proof_[a-z0-9]+_wt_[A-Za-z0-9_]+$/.test(name)) throw new Error(`refusing to drop "${name}": not a proof database`);
+  if (isPgliteUrl(url)) {
+    const dir = pgliteDir(join(root, 'api'), url);
+    if (!dir.startsWith(join(tmpdir(), 'modctl-proof')) || !dir.endsWith(name)) throw new Error(`refusing to remove "${dir}": not a proof folder`);
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(`${dir}.schema`, { recursive: true, force: true });
+    return;
+  }
   const drop = localBin(join(root, 'api'), 'prisma', ['db', 'execute', '--stdin']);
   await execa(drop.cmd, drop.args, { cwd: join(root, 'api'), env: { ...process.env, DATABASE_URL: url }, input: `DROP DATABASE \`${name}\`;`, stdout: 'ignore', stderr: 'inherit' });
 }
@@ -130,6 +141,12 @@ export async function dropThrowaway(root: string, url: string, name: string): Pr
 /** Push the app's schema into `url` (a new proof database) and load its seed. */
 export async function pushAndSeed(root: string, url: string): Promise<void> {
   const env = { ...process.env, DATABASE_URL: url };
+  if (isPgliteUrl(url)) {
+    await applyPgliteSchema(root, { url, reset: true });
+    const seed = localBin(join(root, 'api'), 'tsx', ['prisma/seed.ts']);
+    await execa(seed.cmd, seed.args, { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
+    return;
+  }
   const push = localBin(join(root, 'api'), 'prisma', ['db', 'push']);
   await execa(push.cmd, push.args, { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
   const seed = localBin(join(root, 'api'), 'tsx', ['prisma/seed.ts']);

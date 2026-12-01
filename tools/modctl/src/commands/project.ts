@@ -155,7 +155,7 @@ export async function runProjectCreate(name: string, opts: ProjectOpts): Promise
  */
 export async function createProjectShell(
   name: string,
-  opts: { webPort: number; apiPort: number; extraApiEnv?: Record<string, string> },
+  opts: { webPort: number; apiPort: number; extraApiEnv?: Record<string, string>; db?: 'mysql' | 'pglite' },
 ): Promise<{ root: string; dbName: string } | number> {
   if (!NAME_RE.test(name)) {
     console.error(`✗ project name "${name}" must match ${NAME_RE}`);
@@ -232,7 +232,8 @@ export async function createProjectShell(
 
   // ── 5. Env: own DB + ports (from the copied .env.example dev defaults) ─────
   let apiEnv = readFileSync(join(root, 'api', '.env.example'), 'utf8');
-  apiEnv = setEnvLine(apiEnv, 'DATABASE_URL', `"${projectDatabaseUrl(dbName)}"`);
+  // pglite: a file database in api/pgdata (app/dialect.ts) — no server, nothing to create
+  apiEnv = setEnvLine(apiEnv, 'DATABASE_URL', `"${opts.db === 'pglite' ? 'pglite:./pgdata' : projectDatabaseUrl(dbName)}"`);
   apiEnv = setEnvLine(apiEnv, 'PORT', String(opts.apiPort));
   for (const [k, v] of Object.entries(opts.extraApiEnv ?? {})) apiEnv = setEnvLine(apiEnv, k, v);
   writeFileSync(join(root, 'api', '.env'), apiEnv, 'utf8');

@@ -5,6 +5,7 @@ import { User } from '../prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import type { GoogleProfile } from './google.service';
 
 const UNIT_MS: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 
@@ -31,6 +32,7 @@ export interface SessionUser {
   firstName: string;
   lastName: string;
   fullName: string;
+  avatarUrl: string | null;
   roles: string[];
 }
 
@@ -107,6 +109,7 @@ export class AuthService {
       firstName: u.firstName,
       lastName: u.lastName,
       fullName: `${u.firstName} ${u.lastName}`.trim(),
+      avatarUrl: u.avatarUrl,
       roles: [u.role], // one-element array — the frontend consumes User.roles: string[]
     };
   }
@@ -153,7 +156,8 @@ export class AuthService {
     let right = false;
     try {
       user = await this.prisma.user.findUnique({ where: { email } });
-      right = !!user && user.isActive && (await bcrypt.compare(password, user.passwordHash));
+      // an account made by Google sign-in has no password: no password signs in to it
+      right = !!user && user.isActive && !!user.passwordHash && (await bcrypt.compare(password, user.passwordHash));
     } catch (e) {
       // the database (or the check) failed, which says nothing about the password: the attempt is given back, so an outage cannot lock a person out
       this.release(key, slot);
@@ -161,6 +165,59 @@ export class AuthService {
     }
     if (!user || !right) throw new UnauthorizedException('Invalid email or password');
     this.attempts.delete(key);
+    user = await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    return this.issueSession(user);
+  }
+
+  /** Emails in STUDIO_ADMIN_EMAILS (comma-separated) become ADMIN when their account is first made by Google sign-in. */
+  private adminEmails(): Set<string> {
+    return new Set(
+      (this.config.get<string>('STUDIO_ADMIN_EMAILS') ?? '')
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean),
+    );
+  }
+
+  /**
+   * Signs in with a verified Google identity, making the account on the first visit. The identity is found by
+   * Google's `sub`; else an account with the same (verified) email gets it linked, so a person who had a password
+   * keeps one account with two ways in; else a new account is made.
+   */
+  async signInWithGoogle(g: GoogleProfile): Promise<IssuedSession> {
+    const linked = await this.prisma.account.findUnique({
+      where: { provider_providerAccountId: { provider: 'google', providerAccountId: g.sub } },
+      include: { user: true },
+    });
+    let user: User;
+    if (linked) {
+      user = linked.user;
+    } else {
+      const byEmail = await this.prisma.user.findUnique({ where: { email: g.email } });
+      if (byEmail) {
+        await this.prisma.account.create({ data: { userId: byEmail.id, provider: 'google', providerAccountId: g.sub } });
+        user = byEmail;
+      } else {
+        user = await this.prisma.user.create({
+          data: {
+            email: g.email,
+            passwordHash: null,
+            firstName: g.firstName.slice(0, 100),
+            lastName: g.lastName.slice(0, 100),
+            avatarUrl: g.picture,
+            role: this.adminEmails().has(g.email) ? 'ADMIN' : 'USER',
+            accounts: { create: { provider: 'google', providerAccountId: g.sub } },
+          },
+        });
+      }
+    }
+    if (!user.isActive) throw new UnauthorizedException('This account is suspended');
+    // an email in STUDIO_ADMIN_EMAILS is an admin at every sign-in, however its account was made
+    const promote = user.role !== 'ADMIN' && this.adminEmails().has(user.email.toLowerCase());
+    user = await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date(), ...(g.picture ? { avatarUrl: g.picture } : {}), ...(promote ? { role: 'ADMIN' as const } : {}) },
+    });
     return this.issueSession(user);
   }
 

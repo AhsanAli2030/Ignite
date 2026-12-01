@@ -63,6 +63,8 @@ model Project {
   archived  Boolean       @default(false)
   ownerId   String
   owner     User          @relation(fields: [ownerId], references: [id])
+  /// Its E2B sandbox (STUDIO_RUNNER=e2b): resumed for its next job, paused between them.
+  sandboxId String?
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
 
@@ -194,6 +196,12 @@ model BuildJob {
   costUsd      Decimal   @default(0) @db.Decimal(10, 4)
   turns        Int       @default(0)
   error        String?   @db.Text
+  /// The process running it (STUDIO_WORKER_ID, or host-pid): several workers share the queue (STUDIO_ROLE=worker).
+  workerId     String?
+  /// Its worker's last sign of life (every 15 s): a RUNNING job whose worker stopped beating is failed by any other process.
+  heartbeatAt  DateTime?
+  /// A stop asked from another process (the web one): the worker running it stops it at its next beat.
+  cancelRequest String?  @db.Text
   startedAt    DateTime?
   endedAt      DateTime?
   createdAt    DateTime  @default(now())

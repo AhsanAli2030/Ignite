@@ -1,4 +1,8 @@
 import { Module } from '@nestjs/common';
+import { MachinesService } from './machine/machines.service';
+import { WorkerScaler } from './cloud/worker-scaler';
+import { RuntimeController } from './runtime/runtime.controller';
+import { RuntimeService } from './runtime/runtime.service';
 import { AdminController } from './admin.controller';
 import { AssetsService } from './assets.service';
 import { FirstReadController } from './first-read.controller';
@@ -18,7 +22,7 @@ import { UsageService } from './usage.service';
 
 /** STUDIO: projects, the interview, briefs, builds (the worker), specs and previews. */
 @Module({
-  controllers: [ProjectsController, JobsController, AdminController, FirstReadController],
-  providers: [InterviewRuns, SettingsService, PreviewService, ProjectsService, InterviewService, JobsService, WorkerService, SpecService, UsageService, SiteService, SiteWorker, AssetsService],
+  controllers: [ProjectsController, JobsController, AdminController, FirstReadController, RuntimeController],
+  providers: [InterviewRuns, SettingsService, PreviewService, ProjectsService, InterviewService, JobsService, WorkerService, SpecService, UsageService, SiteService, SiteWorker, AssetsService, RuntimeService, WorkerScaler, MachinesService],
 })
 export class StudioModule {}

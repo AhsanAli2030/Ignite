@@ -29,7 +29,11 @@ export function AccountMenu({ workspace, onSearch }: { workspace?: { onSearch: (
     <Menu
       label="Account"
       end
-      trigger={(t) => <button type="button" className="k-topbar__avatar" aria-label="Account" {...t}>{initials}</button>}
+      trigger={(t) => (
+        <button type="button" className="k-topbar__avatar s-avatar-btn" aria-label="Account" {...t}>
+          {user?.avatar ? <img className="s-avatar-img" src={user.avatar} alt="" referrerPolicy="no-referrer" /> : initials}
+        </button>
+      )}
     >
       {workspace ? (
         <>
@@ -42,6 +46,8 @@ export function AccountMenu({ workspace, onSearch }: { workspace?: { onSearch: (
       ) : (
         <>
           {onSearch && <MenuItem icon="magnifying-glass" label="Search" keys={['⌘', 'K']} onSelect={onSearch} />}
+          {path !== '/account' && <MenuItem icon="identification-card" label="Your account" onSelect={() => router.push('/account')} />}
+          {hasRole('ADMIN') && path !== '/users' && <MenuItem icon="users-three" label="Users" onSelect={() => router.push('/users')} />}
           {path !== '/characters' && <MenuItem icon="user-circle" label="Characters" onSelect={() => router.push('/characters')} />}
           {hasRole('ADMIN') && path !== '/settings' && (
             <>

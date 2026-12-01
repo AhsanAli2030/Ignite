@@ -1,10 +1,12 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { currentMachine } from './machine/machine';
+import { machineFor } from './machine/machines.service';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { GEN, GEN_SITES, PREVIEW_API_ENTRY, REPO, SNAP_ENTRY, previewDir, shotsDir, thumbsDir } from './paths';
-import { alive, killGroup, listening, spawnGroup, waitHttp } from './proc';
+import { alive, killGroup, listening, onMachine, spawnGroup, waitHttp } from './proc';
 
 /**
  * `pid`: the app's website (an older preview's, and a website's: the whole app); `apiPid`: its API, run apart (start); `slow`: that API started the old
@@ -52,18 +54,60 @@ export function studioOrigin(): string | undefined {
 }
 
 /**
+ * The address a person opens a preview port by. STUDIO_PREVIEW_URL is the pattern for a deployed Studio, `{port}` standing for the port
+ * (`https://p{port}.example.com`, served by the reverse proxy in deploy/Caddyfile); unset, it is this machine's way:
+ * `http://<host of STUDIO_WEB_URL>:<port>`.
+ */
+export function previewUrl(port: number, slug?: string): string {
+  // a project being built in its sandbox (STUDIO_RUNNER=e2b): the sandbox's own address for that port
+  const m = slug ? machineFor(slug) : undefined;
+  if (m) return m.url(port);
+  const pattern = process.env.STUDIO_PREVIEW_URL?.trim();
+  if (pattern && pattern.includes('{port}')) return pattern.replace(/\{port\}/g, String(port)).replace(/\/$/, '');
+  return `http://${previewHost()}:${port}`;
+}
+
+/** The host name of a preview port as people open it (what `next dev` must be told it is opened by). */
+function previewUrlHost(port: number): string {
+  try {
+    return new URL(previewUrl(port)).hostname;
+  } catch {
+    return previewHost();
+  }
+}
+
+/**
  * What a preview's processes are told about where they run. `DEV_ALLOWED_ORIGINS`: the host `next dev` is opened by (it serves its dev resources to no host
  * it was not given, and the page then never comes to life). `NEXT_PUBLIC_STUDIO_ORIGIN`: the address Studio is opened by, which the app's bridge answers
  * (and no other page); without it the bridge answers only a Studio on this machine, and a Studio opened by another name takes the app for one built before the link.
  * It is left out when STUDIO_WEB_URL is not an address, and the bridge keeps that rule. `AUTH_COOKIE_PREFIX` (an app): a host's cookies are shared by all its
  * ports, so an app's session cookies carry its own name, and signing in to one preview does not replace Studio's session or another preview's.
+ * With STUDIO_PREVIEW_URL set (a deployed Studio) an app is also told its public addresses: its website calls its API by `NEXT_PUBLIC_API_URL`, and its API
+ * accepts calls from `APP_WEB_URL` (and from its own localhost port, which Studio's checks open). The environment wins over the app's .env files, so an app
+ * made before the deploy needs no regenerating.
  */
-export const previewEnv = (slug: string, kind: 'app' | 'site'): NodeJS.ProcessEnv => {
+export const previewEnv = (slug: string, kind: 'app' | 'site', ports: { webPort: number; apiPort?: number }): NodeJS.ProcessEnv => {
   const origin = studioOrigin();
+  // in a sandbox, the app is opened (and calls its API) at the sandbox's addresses
+  const m = currentMachine();
+  if (m) {
+    const web = m.url(ports.webPort);
+    return {
+      DEV_ALLOWED_ORIGINS: [previewHost(), new URL(web).hostname].join(','),
+      ...(origin ? { NEXT_PUBLIC_STUDIO_ORIGIN: origin } : {}),
+      ...(kind === 'app' ? { AUTH_COOKIE_PREFIX: `${slug}_` } : {}),
+      ...(kind === 'app' && ports.apiPort ? { NEXT_PUBLIC_API_URL: m.url(ports.apiPort), APP_WEB_URL: `${web},http://localhost:${ports.webPort}` } : {}),
+    };
+  }
+  const deployed = !!process.env.STUDIO_PREVIEW_URL?.trim();
+  const hosts = new Set([previewHost(), previewUrlHost(ports.webPort)]);
   return {
-    DEV_ALLOWED_ORIGINS: previewHost(),
+    DEV_ALLOWED_ORIGINS: [...hosts].join(','),
     ...(origin ? { NEXT_PUBLIC_STUDIO_ORIGIN: origin } : {}),
     ...(kind === 'app' ? { AUTH_COOKIE_PREFIX: `${slug}_` } : {}),
+    ...(kind === 'app' && deployed && ports.apiPort
+      ? { NEXT_PUBLIC_API_URL: previewUrl(ports.apiPort), APP_WEB_URL: `${previewUrl(ports.webPort)},http://localhost:${ports.webPort}` }
+      : {}),
   };
 };
 
@@ -198,7 +242,7 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     writeFileSync(logFile, `--- ${new Date().toISOString()} start ${slug} web :${webPort} api :${apiPort}\n`);
     if (!existsSync(path.join(GEN, slug))) return { ok: false, logTail: `gen-projects/${slug} does not exist` };
     // its website and its API side by side, each its own group (the API reads api/.env from where it runs, as under `dev`)
-    const env = previewEnv(slug, 'app');
+    const env = previewEnv(slug, 'app', { webPort, apiPort });
     const web = spawnGroup('bun', ['--cwd', path.join('gen-projects', slug, 'web'), 'dev'], { cwd: REPO, log: logFile, env });
     const api = spawnGroup('bun', [PREVIEW_API_ENTRY], { cwd: path.join(GEN, slug, 'api'), log: logFile, env });
     const p: Preview = { slug, pid: web.child.pid!, apiPid: api.child.pid!, webPort, apiPort, startedAt: Date.now(), lastSeen: Date.now() };
@@ -237,7 +281,7 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     if (stopped()) return false;
     this.log.warn(`${p.slug}: the fast API ${alive(p.apiPid) ? `didn't answer in ${FAST_API_MS / 1000} s` : 'stopped'}: started with nest instead`);
     await killGroup(p.apiPid, 2000);
-    const slow = spawnGroup('sh', ['-c', 'bun run prisma:generate && bun run start:dev'], { cwd: path.join(GEN, p.slug, 'api'), log: logFile, env: previewEnv(p.slug, 'app') });
+    const slow = spawnGroup('sh', ['-c', 'bun run prisma:generate && bun run start:dev'], { cwd: path.join(GEN, p.slug, 'api'), log: logFile, env: previewEnv(p.slug, 'app', { webPort: p.webPort, apiPort: p.apiPort }) });
     p.apiPid = slow.child.pid!;
     p.slow = true;
     this.save(p);
@@ -289,7 +333,7 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     const one = async () => {
       for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
         if (this.running.get(slug) !== p) return;
-        await fetch(`http://localhost:${p.webPort}${next}`, { signal: AbortSignal.timeout(60_000) }).then((r) => r.arrayBuffer()).catch(() => undefined);
+        await fetch(onMachine(`http://localhost:${p.webPort}${next}`), { signal: AbortSignal.timeout(60_000) }).then((r) => r.arrayBuffer()).catch(() => undefined);
       }
     };
     await Promise.all(Array.from({ length: Math.max(1, at) }, one));
@@ -305,7 +349,7 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     writeFileSync(logFile, `--- ${new Date().toISOString()} start site ${slug} web :${webPort}\n`);
     if (!existsSync(path.join(GEN_SITES, slug))) return { ok: false, logTail: `gen-sites/${slug} does not exist` };
     if (await listening(webPort)) return { ok: false, logTail: `Something else is already using port ${webPort}.` };
-    const { child } = spawnGroup('bun', ['--cwd', path.join('gen-sites', slug), 'dev'], { cwd: REPO, log: logFile, env: { STUDIO_PREVIEW: '1', ...previewEnv(slug, 'site') } });
+    const { child } = spawnGroup('bun', ['--cwd', path.join('gen-sites', slug), 'dev'], { cwd: REPO, log: logFile, env: { STUDIO_PREVIEW: '1', ...previewEnv(slug, 'site', { webPort }) } });
     const p: Preview = { slug, pid: child.pid!, webPort, apiPort: 0, startedAt: Date.now(), lastSeen: Date.now() };
     this.running.set(slug, p);
     writeFileSync(path.join(previewDir(), `${slug}.json`), JSON.stringify(p));

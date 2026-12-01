@@ -1,0 +1,48 @@
+# Studio behind Caddy, with Cloudflare in front (docs/studio-deployment-guide.md).
+#
+# Cloudflare serves the public HTTPS certificate; Caddy serves the Cloudflare Origin certificate
+# (a free 15-year wildcard for *.<domain> and <domain>, made in Cloudflare > SSL/TLS > Origin Server).
+# Cloudflare SSL mode: Full (strict).
+#
+#   studio.<domain>      → Studio's website   (127.0.0.1:3200)
+#   api.<domain>         → Studio's API       (127.0.0.1:3201)
+#   p<port>.<domain>     → a preview's port   (127.0.0.1:5100–5999 only), e.g. p5100.<domain>
+#
+# STUDIO_DOMAIN comes from /etc/default/caddy (written by deploy/setup-server.sh), e.g. STUDIO_DOMAIN=example.com.
+{
+	# Caddy never asks Let's Encrypt for certificates here: Cloudflare's Origin certificate is used for every name.
+	auto_https disable_certs
+}
+
+(origin_tls) {
+	tls /etc/caddy/origin.pem /etc/caddy/origin.key
+}
+
+studio.{$STUDIO_DOMAIN} {
+	import origin_tls
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3200
+}
+
+api.{$STUDIO_DOMAIN} {
+	import origin_tls
+	encode zstd gzip
+	# Build progress and the interview stream are server-sent events: pass each event through at once.
+	reverse_proxy 127.0.0.1:3201 {
+		flush_interval -1
+	}
+}
+
+# Previews. Only the preview port range is reachable this way, never another local port (MySQL, Studio itself).
+*.{$STUDIO_DOMAIN} {
+	import origin_tls
+	@preview header_regexp port Host ^p(5[1-9][0-9][0-9])\.
+	handle @preview {
+		reverse_proxy 127.0.0.1:{re.port.1} {
+			flush_interval -1
+		}
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

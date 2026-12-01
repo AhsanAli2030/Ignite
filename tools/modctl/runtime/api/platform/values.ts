@@ -17,6 +17,7 @@ import * as bcrypt from 'bcryptjs';
 import { randomInt } from 'node:crypto';
 import { Prisma } from '../prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ident, param, postgres } from './dialect';
 import { afterCommit } from './tx';
 import { AppRegistry } from './registry';
 import { Runtime } from './runtime';
@@ -469,7 +470,9 @@ export class Values implements OnApplicationBootstrap {
       // the subtree follows: every descendant's path starts with the new one (one statement, in this write)
       const table = meta.table ?? meta.name;
       await tx.$executeRawUnsafe(
-        `UPDATE \`${table}\` SET treePath = CONCAT(?, SUBSTRING(treePath, ?)), treeDepth = treeDepth + ? WHERE treePath LIKE ? AND id <> ?`,
+        postgres()
+          ? `UPDATE ${ident(table)} SET "treePath" = $1::text || SUBSTRING("treePath" FROM $2::int), "treeDepth" = "treeDepth" + $3::int WHERE "treePath" LIKE $4::text AND id <> $5::text`
+          : `UPDATE \`${table}\` SET treePath = CONCAT(?, SUBSTRING(treePath, ?)), treeDepth = treeDepth + ? WHERE treePath LIKE ? AND id <> ?`,
         path,
         was.length + 1,
         depth - (old?.treeDepth ?? row.treeDepth ?? 0),
@@ -500,7 +503,7 @@ export class Values implements OnApplicationBootstrap {
     }
     for (const [parent, ids] of [...want].sort(([a], [b]) => a.localeCompare(b))) {
       const pm = this.registry.entity(parent);
-      for (const id of [...ids].sort()) await tx.$queryRawUnsafe(`SELECT id FROM \`${pm.table ?? pm.name}\` WHERE id = ? FOR UPDATE`, id);
+      for (const id of [...ids].sort()) await tx.$queryRawUnsafe(`SELECT id FROM ${ident(pm.table ?? pm.name)} WHERE id = ${param(1)} FOR UPDATE`, id);
     }
   }
 
@@ -533,7 +536,7 @@ export class Values implements OnApplicationBootstrap {
     if (!rollups.length) return;
     const table = pm.table ?? pm.name;
     // the parent's row lock first: two children written at once are counted one after the other (read committed)
-    const locked = (await tx.$queryRawUnsafe(`SELECT id FROM \`${table}\` WHERE id = ? FOR UPDATE`, id)) as unknown[];
+    const locked = (await tx.$queryRawUnsafe(`SELECT id FROM ${ident(table)} WHERE id = ${param(1)} FOR UPDATE`, id)) as unknown[];
     if (!locked.length) return;
     const current = await this.db(tx, pm).findUnique({ where: { id } });
     if (!current) return;

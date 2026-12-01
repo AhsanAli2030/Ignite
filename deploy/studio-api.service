@@ -1,0 +1,28 @@
+# Studio's API (NestJS). It also runs the build queue and starts previews as child processes.
+# Installed by deploy/setup-server.sh to /etc/systemd/system/studio-api.service.
+[Unit]
+Description=Studio API
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__REPO__/studio/api
+Environment=NODE_ENV=production
+Environment=PATH=__HOME__/.bun/bin:/usr/local/bin:/usr/bin:/bin
+# studio/api/.env is read by the API itself (it holds the secrets).
+ExecStart=/usr/local/bin/node dist/api/src/main
+Restart=on-failure
+RestartSec=5
+# A stop ends running builds and previews: give them time to write what they have.
+TimeoutStopSec=60
+KillMode=mixed
+LimitNOFILE=65536
+# the API and what it starts (a browser package bundle takes about 3 GB) may use 5 GB, leaving room for the database;
+# when one of them goes over, the kernel ends it and the API keeps running
+MemoryMax=5G
+OOMPolicy=continue
+
+[Install]
+WantedBy=multi-user.target

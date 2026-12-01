@@ -48,6 +48,12 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return process.env.NEXT_PUBLIC_STUDIO_MOCK === '1' ? [] : { beforeFiles: [{ source: '/api/mock/:path*', destination: '/not-here' }], afterFiles: [], fallback: [] };
   },
+  // The browser runtime (/run/[slug]: a generated app or website running in a WebContainer in this tab) needs the page
+  // cross-origin isolated. `credentialless` rather than `require-corp`: pictures and fonts from other sites still load (without
+  // cookies). Only this page: the rest of Studio frames server previews, which isolation would block.
+  async headers() {
+    return [{ source: '/run/:path*', headers: [{ key: 'Cross-Origin-Embedder-Policy', value: 'credentialless' }, { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' }] }];
+  },
   // A project is one workspace now (/p/[slug]?view=, spec §11.2): the old stage pages land on their view. Next passes the
   // request's own query (?ask=, ?job=) through to the destination.
   async redirects() {

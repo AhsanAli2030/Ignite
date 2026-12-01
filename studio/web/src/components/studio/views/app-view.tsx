@@ -46,7 +46,35 @@ const clock = () => Date.now();
 const SIGN_IN_WAIT_MS = 16_000;
 const personOf = (label: string) => label.split(' · ')[0] || label;
 
+/**
+ * The App view. With builds in sandboxes (STUDIO_RUNNER=e2b) a project nothing is working on runs in its owner's browser
+ * (the API says `preview.runtime: 'browser'`): no server runs it, so the view says so and opens it there (/run/<slug>).
+ * While a build or a change runs, the project's sandbox serves it, and the live preview below shows it as before.
+ */
 export default function AppView() {
+  const { project: p, slug } = useWorkspace();
+  if (p?.preview?.runtime === 'browser') return <BrowserRuntimePanel slug={slug} site={p.kind === 'SITE'} />;
+  return <ServerAppView />;
+}
+
+function BrowserRuntimePanel({ slug, site }: { slug: string; site: boolean }) {
+  return (
+    <div className="s-run-panel">
+      <Icon name="browser" size="lg" />
+      <h2 className="s-run-panel__title">{site ? 'Your website runs in your browser' : 'Your app runs in your browser'}</h2>
+      <p className="s-run-panel__text">
+        {site
+          ? 'It starts on this computer, with nothing running on a server.'
+          : 'It starts on this computer with its own data, saved as you use it. Nothing runs on a server until you ask Studio for a change.'}
+      </p>
+      <button type="button" className="k-btn k-btn--primary" onClick={() => window.open(`/run/${slug}`, '_blank', 'noopener')}>
+        <span className="k-btn__label">{site ? 'Open website' : 'Open app'}</span>
+      </button>
+    </div>
+  );
+}
+
+function ServerAppView() {
   const { project: p, slug, cinder, pointApp } = useWorkspace();
   const site = p?.kind === 'SITE';
   const ch = useChange();
@@ -305,6 +333,10 @@ export default function AppView() {
         {site && <SiteInbox slug={slug} />}
         <button type="button" className="k-iconbtn" aria-label="Open in a new tab" {...tip('Open in a new tab')} onClick={() => window.open(`${base}${at}`, '_blank', 'noopener')}>
           <Icon name="arrow-square-out" />
+        </button>
+        {/* the same project running in the person's own browser (/run/[slug]: a file-database app or a website) */}
+        <button type="button" className="k-iconbtn" aria-label="Run in your browser" {...tip('Run in your browser')} onClick={() => window.open(`/run/${slug}`, '_blank', 'noopener')}>
+          <Icon name="browser" />
         </button>
       </div>
       <div className="k-deviceframe__ground">

@@ -1,0 +1,51 @@
+# Studio without a domain (for testing): names on sslip.io, which point any <name>.<ip>.sslip.io back to <ip>,
+# with free HTTPS certificates from Let's Encrypt that Caddy gets by itself (port 80 must be open).
+#
+#   studio.<ip>.sslip.io   → Studio's website   (127.0.0.1:3200)
+#   api.<ip>.sslip.io      → Studio's API       (127.0.0.1:3201)
+#   p<port>.<ip>.sslip.io  → a preview's port   (127.0.0.1:5100–5999 only), e.g. p5100.<ip>.sslip.io
+#
+# STUDIO_DOMAIN (<ip>.sslip.io) comes from /etc/default/caddy, written by deploy/setup-server.sh.
+{
+	# A preview's certificate is made the first time its address is opened. Caddy asks the small check below
+	# first, so certificates are only ever made for preview names, never for any name someone points here.
+	on_demand_tls {
+		ask http://127.0.0.1:5555/allowed
+	}
+}
+
+# The check Caddy asks before making a preview certificate (reachable only from the server itself).
+http://127.0.0.1:5555 {
+	@preview expression `{query.domain}.matches("^p5[1-9][0-9][0-9]\\.{$STUDIO_DOMAIN}$")`
+	respond @preview 200
+	respond 403
+}
+
+studio.{$STUDIO_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3200
+}
+
+api.{$STUDIO_DOMAIN} {
+	encode zstd gzip
+	# Build progress and the interview stream are server-sent events: pass each event through at once.
+	reverse_proxy 127.0.0.1:3201 {
+		flush_interval -1
+	}
+}
+
+# Previews: every other HTTPS name, certificate made on first visit (if the check above allows it).
+https:// {
+	tls {
+		on_demand
+	}
+	@preview header_regexp port Host ^p(5[1-9][0-9][0-9])\.
+	handle @preview {
+		reverse_proxy 127.0.0.1:{re.port.1} {
+			flush_interval -1
+		}
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

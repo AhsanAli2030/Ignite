@@ -2,6 +2,8 @@
  * Child processes for builds and previews. Each runs in its own process group (detached) so a
  * cancel or stop takes down everything it started (bun → next, nest, chrome …).
  */
+import https from 'node:https';
+import { currentMachine, isRemotePid, remoteProc, standIn } from './machine/machine';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import http from 'node:http';
@@ -16,7 +18,8 @@ export type Running = { child: ChildProcess; done: Promise<number> };
  */
 // STUDIO_VARIETY2, STUDIO_HISTORY_IGNORE and STUDIO_HISTORY_IGNORE_BEFORE: a measurement's before/after switches (studio/builder/src/site/page-variety.ts, site/common.ts)
 // STUDIO_ASKS: `off` stops the website runners keeping and checking what the person asked for (studio/builder/src/site/asks.ts)
-const INHERIT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'TERM', 'STUDIO_CHROME', 'STUDIO_VARIETY2', 'STUDIO_HISTORY_IGNORE', 'STUDIO_HISTORY_IGNORE_BEFORE', 'STUDIO_ASKS'];
+// MODCTL_DB: `pglite` makes the apps the generator creates file-database apps, which run in people's browsers (the browser runtime)
+const INHERIT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'TERM', 'STUDIO_CHROME', 'STUDIO_VARIETY2', 'STUDIO_HISTORY_IGNORE', 'STUDIO_HISTORY_IGNORE_BEFORE', 'STUDIO_ASKS', 'MODCTL_DB'];
 
 /**
  * The environment for a child process. This API runs with studio/api/.env loaded (DATABASE_URL =
@@ -29,6 +32,10 @@ export function childEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   for (const [k, v] of Object.entries(process.env)) {
     if (v !== undefined && (INHERIT.includes(k) || k.startsWith('LC_') || k.startsWith('STUDIO_MODEL_') || k.startsWith('STUDIO_EFFORT_'))) env[k] = v;
   }
+  // builds in sandboxes: new apps keep their data in a file database (no MySQL there), and run in browsers between jobs
+  if (process.env.STUDIO_RUNNER === 'e2b' && !env.MODCTL_DB) env.MODCTL_DB = 'pglite';
+  // Claude on a subscription in a sandbox: the long-lived token (`claude setup-token`) stands for this computer's login
+  if (process.env.CLAUDE_CODE_OAUTH_TOKEN) env.CLAUDE_CODE_OAUTH_TOKEN = process.env.CLAUDE_CODE_OAUTH_TOKEN;
   return { ...env, ...extra };
 }
 
@@ -37,6 +44,13 @@ export function spawnGroup(
   args: string[],
   opts: { cwd: string; env?: NodeJS.ProcessEnv; log?: string; onLine?: (line: string) => void; onErrLine?: (line: string) => void },
 ): Running {
+  // a job running on a machine (STUDIO_RUNNER=e2b: its project's sandbox) starts its processes there (machine/machine.ts)
+  const m = currentMachine();
+  if (m) {
+    const rp = m.exec(cmd, args, { cwd: opts.cwd, env: childEnv(opts.env), log: opts.log, onLine: opts.onLine, onErrLine: opts.onErrLine });
+    const { child } = standIn(rp);
+    return { child, done: rp.done };
+  }
   const child = spawn(cmd, args, { cwd: opts.cwd, env: childEnv(opts.env), detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   const log = opts.log ? createWriteStream(opts.log, { flags: 'a' }) : null;
   const lines = (fn?: (l: string) => void) => {
@@ -67,6 +81,7 @@ export function spawnGroup(
 
 export function alive(pid: number | null | undefined): boolean {
   if (!pid) return false;
+  if (isRemotePid(pid)) return remoteProc(pid)?.running() ?? false;
   try {
     process.kill(pid, 0);
     return true;
@@ -78,6 +93,7 @@ export function alive(pid: number | null | undefined): boolean {
 /** SIGTERM the whole group, then SIGKILL whatever is left after a grace period. */
 export async function killGroup(pid: number | null | undefined, graceMs = 5000) {
   if (!pid) return;
+  if (isRemotePid(pid)) return remoteProc(pid)?.kill();
   const sig = (s: NodeJS.Signals) => {
     try { process.kill(-pid, s); } catch { try { process.kill(pid, s); } catch { /* gone */ } }
   };
@@ -89,8 +105,17 @@ export async function killGroup(pid: number | null | undefined, graceMs = 5000) 
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** A `http://localhost:<port>/…` address as this computer reaches it: on the job's machine when it has one. */
+export function onMachine(url: string): string {
+  const m = currentMachine();
+  const hit = m && /^http:\/\/(?:localhost|127\.0\.0\.1):(\d+)(.*)$/.exec(url);
+  return hit ? `${m!.url(Number(hit[1]))}${hit[2]}` : url;
+}
+
 /** True when something accepts connections on the port. */
 export function listening(port: number): Promise<boolean> {
+  // a job's machine is its own: nothing of this computer's is on its ports
+  if (currentMachine()) return Promise.resolve(false);
   return new Promise((resolve) => {
     const s = net.connect({ port, host: '127.0.0.1' });
     const done = (v: boolean) => { s.destroy(); resolve(v); };
@@ -106,7 +131,7 @@ export function listening(port: number): Promise<boolean> {
  */
 function statusOf(url: string, timeoutMs: number): Promise<number> {
   return new Promise((resolve, reject) => {
-    const req = http.get(url, (res) => {
+    const req = (url.startsWith('https:') ? https : http).get(url, (res) => {
       res.resume();
       resolve(res.statusCode ?? 0);
     });
@@ -117,6 +142,7 @@ function statusOf(url: string, timeoutMs: number): Promise<number> {
 
 /** Polls a URL until it answers below 500, or the time runs out. */
 export async function waitHttp(url: string, timeoutMs: number, stop?: () => boolean): Promise<boolean> {
+  url = onMachine(url);
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
     if (stop?.()) return false;

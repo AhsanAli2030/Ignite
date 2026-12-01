@@ -1,5 +1,5 @@
 /**
- * Sign in (signin.html, Kiln TextField and Button): a single centred form with the demo accounts as quick buttons. Every
+ * Sign in (signin.html, Kiln TextField and Button): Continue with Google, then a single centred email form. Every
  * way it can fail is one sentence under the form; a wrong password takes you back to the password field, emptied, with the
  * email kept. One sign-in at a time: while it works the button says so and nothing else sends. Signed in already, or once you
  * are, you go back to where you were (`?next=`, set when a session ended in the middle of something) or to Home.
@@ -28,18 +28,13 @@ const loginSchema = z.object({
 });
 type Values = z.infer<typeof loginSchema>;
 
-/** The accounts studio/api/prisma/seed.ts creates; POST /auth/login decides. */
-const DEMO = [
-  { key: 'admin', label: 'Admin', email: 'admin@studio.dev', password: 'admin123' },
-  { key: 'maker', label: 'Maker', email: 'maker@studio.dev', password: 'user123' },
-] as const;
-type Who = 'form' | (typeof DEMO)[number]['key'];
+type Who = 'form';
 
 type Problem = { text: string; field: 'password' | null };
 /** What a failed sign-in says, in one sentence: never the API's own words. */
-function problemOf(e: unknown, demo: boolean): Problem {
+function problemOf(e: unknown): Problem {
   const status = (e as { status?: unknown } | null)?.status;
-  if (status === 401) return { text: demo ? 'That demo account isn’t on this server' : 'That email and password don’t match an account', field: 'password' };
+  if (status === 401) return { text: 'That email and password don’t match an account', field: 'password' };
   if (status === 429) return { text: 'Too many tries, so try again in a minute', field: null };
   if (status === 0) {
     const timedOut = (e as { timedOut?: unknown }).timedOut;   // the wait ran out: not the network's fault
@@ -47,6 +42,28 @@ function problemOf(e: unknown, demo: boolean): Problem {
   }
   if (typeof status === 'number' && status >= 500) return { text: 'Something went wrong on Studio’s side, so try again in a moment', field: null };
   return { text: 'Sign in didn’t work, so try again in a moment', field: null };
+}
+
+/** What coming back from Google with `?error=` says (the API sends the person here when Google sign-in did not finish). */
+const GOOGLE_ERRORS: Record<string, string> = {
+  google: 'Signing in with Google didn’t work, so try again',
+  google_denied: 'Google sign-in was cancelled',
+  google_off: 'Google sign-in isn’t set up on this server',
+  suspended: 'This account is suspended, so ask an admin',
+};
+
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3201';
+
+/** Google's "G", in its own colours (Google's sign-in branding asks for the mark as it is). */
+function GoogleMark() {
+  return (
+    <svg className="s-signin-google__mark" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
 }
 
 /** Where signing in leads: the page a session ended on, else Home. */
@@ -69,6 +86,24 @@ export default function LoginPage() {
   const [busy, setBusy] = useState<Who | null>(null);
   const working = useRef(false);
   const cinder = useRef<HTMLSpanElement>(null);
+  const [leaving, setLeaving] = useState(false);
+
+  // a failed return from Google says why, once (a server without Google set up answers `google_off`)
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const why = url.searchParams.get('error');
+    if (why) {
+      setProblem({ text: GOOGLE_ERRORS[why] ?? GOOGLE_ERRORS.google, field: null });
+      url.searchParams.delete('error');
+      window.history.replaceState(null, '', url);
+    }
+  }, []);
+  const withGoogle = () => {
+    if (working.current) return;
+    working.current = true;
+    setLeaving(true);
+    window.location.href = `${API}/apis/v1/auth/google?next=${encodeURIComponent(destination())}`;
+  };
 
   useEffect(() => { if (hasHydrated && signedIn) router.replace(destination()); }, [hasHydrated, signedIn, router]);
   useEffect(() => { if (cinder.current) window.Kiln.cinder.mount(cinder.current); }, [mounted]);
@@ -92,7 +127,7 @@ export default function LoginPage() {
       login(res.user);
       router.replace(destination());   // stays busy: the page is leaving
     } catch (e) {
-      const p = problemOf(e, who !== 'form');
+      const p = problemOf(e);
       working.current = false;
       setBusy(null);
       setProblem(p);
@@ -101,13 +136,6 @@ export default function LoginPage() {
         setFocus('password');
       }
     }
-  };
-  const demo = (d: (typeof DEMO)[number]) => {
-    if (working.current) return;
-    clearErrors();
-    setValue('email', d.email);
-    setValue('password', d.password);
-    void attempt({ email: d.email, password: d.password }, d.key);
   };
 
   if (mounted && signedIn) return null;   // already in: Home (or the page they came from) is on its way
@@ -133,6 +161,15 @@ export default function LoginPage() {
         {mounted && <span ref={cinder} className="k-cinder" data-cinder="portrait" data-scale="3" data-mood="idle" data-cinder-listen="#s-signin-email" />}
       </span>
       <h1 className="s-signin-title">Sign in to Studio</h1>
+      <>
+          <button
+            type="button" className="k-btn k-btn--secondary k-btn--lg s-signin-google" onClick={withGoogle}
+            aria-busy={leaving ? true : undefined} aria-disabled={!!busy || leaving ? true : undefined}
+          >
+            <GoogleMark /><span className="k-btn__label">Continue with Google</span><span className="k-spinner" />
+          </button>
+          <div className="s-signin-or" role="separator"><span>or with email</span></div>
+      </>
       <div className="k-field">
         <label className="k-field__label" htmlFor="s-signin-email">Email</label>
         <input
@@ -165,17 +202,6 @@ export default function LoginPage() {
       <button className="k-btn k-btn--primary k-btn--lg s-signin-submit" type={mounted ? 'submit' : 'button'} aria-busy={busy === 'form' ? true : undefined} aria-disabled={!mounted || (busy && busy !== 'form') ? true : undefined}>
         <span className="k-btn__label">Sign in</span><span className="k-spinner" />
       </button>
-      <div className="s-signin-demo">
-        <span>Demo accounts</span>
-        {DEMO.map((d) => (
-          <button
-            key={d.key} type="button" className="k-btn k-btn--secondary k-btn--sm" aria-label={`Sign in as ${d.label}`} {...tip(d.email)}
-            aria-busy={busy === d.key ? true : undefined} aria-disabled={!mounted || (busy && busy !== d.key) ? true : undefined} onClick={() => demo(d)}
-          >
-            <span className="k-btn__label">{d.label}</span><span className="k-spinner" />
-          </button>
-        ))}
-      </div>
     </form>
   );
 }

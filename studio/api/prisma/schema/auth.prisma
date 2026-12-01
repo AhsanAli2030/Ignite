@@ -10,16 +10,34 @@ enum Role {
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
-  passwordHash String
+  /// Null for an account that only signs in with Google.
+  passwordHash String?
   firstName    String
   lastName     String
-  role         Role     @default(USER)
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  /// The picture Google gives (refreshed at every Google sign-in).
+  avatarUrl    String?   @db.Text
+  role         Role      @default(USER)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   refreshTokens RefreshToken[]
   projects      Project[]
+  accounts      Account[]
+}
+
+/// A way to sign in other than the password: one row per provider identity (Google's `sub`).
+model Account {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          String
+  providerAccountId String
+  createdAt         DateTime @default(now())
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
 }
 
 // One row per issued refresh token (id == the token's `jti`). Enables rotation

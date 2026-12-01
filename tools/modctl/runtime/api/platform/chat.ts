@@ -9,6 +9,7 @@
  * "seen". Everything that changes is told to the members on the live channel once it has committed; someone with no
  * tab open gets a notification instead.
  */
+import { postgres } from './dialect';
 import {
   BadRequestException,
   Body,
@@ -214,7 +215,16 @@ export class ChatService implements OnModuleInit {
 
   /** Unread messages per conversation for this person: newer than their marker, not their own, not removed. */
   async unreadBy(userId: string): Promise<Map<string, number>> {
-    const rows = await this.prisma.$queryRaw<{ conversationId: string; n: bigint | number }[]>`
+    const rows = postgres()
+      ? await this.prisma.$queryRaw<{ conversationId: string; n: bigint | number }[]>`
+      SELECT m."conversationId" AS "conversationId", COUNT(*) AS n
+      FROM "ChatMessage" m
+      JOIN "ChatMember" b ON b."conversationId" = m."conversationId" AND b."userId" = ${userId} AND b."leftAt" IS NULL
+      WHERE (b."lastReadAt" IS NULL OR m."createdAt" > b."lastReadAt")
+        AND (m."senderId" IS NULL OR m."senderId" <> ${userId})
+        AND m."deletedAt" IS NULL
+      GROUP BY m."conversationId"`
+      : await this.prisma.$queryRaw<{ conversationId: string; n: bigint | number }[]>`
       SELECT m.conversationId AS conversationId, COUNT(*) AS n
       FROM ChatMessage m
       JOIN ChatMember b ON b.conversationId = m.conversationId AND b.userId = ${userId} AND b.leftAt IS NULL

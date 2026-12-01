@@ -655,7 +655,7 @@ export function projectView(p: ProjectRow): Project {
     thinking, interview, interviewError: interview === 'stalled' || interview === 'legacy' ? stalledOf(p.slug) : null,
     lastBuild: last ? { id: last.id, number: last.number, status: last.status, startedAt: last.startedAt, endedAt: last.endedAt } : null,
     // Harbour's app is a page the mock serves; every other app would answer on its own port
-    preview: passed?.webPort ? { webUrl: p.slug === 'harbour' ? `${previewOrigin()}/api/mock/studio/app-preview/harbour` : `http://localhost:${passed.webPort}`, awake: p.previewAwake, logins: loginsOf(p.slug) } : null,
+    preview: passed?.webPort ? { webUrl: p.slug === 'harbour' ? `${previewOrigin()}/api/mock/studio/app-preview/harbour` : `http://localhost:${passed.webPort}`, awake: p.previewAwake, logins: loginsOf(p.slug), runtime: 'server' as const } : null,
     thumb: null,
     costUsd: jobs.reduce((n, j) => n + j.costUsd, 0) + 0.08 * (db().messages[p.slug]?.length ?? 0),
     changing: jobs.some((j) => j.kind === 'CHANGE' && activeJob(j)),

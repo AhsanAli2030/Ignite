@@ -30,6 +30,8 @@ import { PageCount } from './page-count';
 import { usePlan } from './plan';
 
 const RUNNING = 'It’s running. Try it, then tell me what to change.';
+/** Builds in sandboxes: a finished project runs in its owner's browser (the App view's Open). */
+const IN_BROWSER = 'It’s built. Open it to try it in your browser, then tell me what to change.';
 const ASLEEP = 'It’s built and asleep. Wake it to try it, then tell me what to change.';
 const LATER = 'I’ll make that change once the build is done.';
 /** A build needs help this many times before Try again is gone (Technical: "attempt 1 of 3"). */
@@ -226,7 +228,7 @@ function TurnBody({ turn, newest, project: p, setView }: { turn: Turn; newest: b
           onFix={() => build.fix()} onRetry={build.retry}
         />
       )}
-      {run.outcome?.ok && <Line text={asleep ? ASLEEP : RUNNING} stream={run.watched} />}
+      {run.outcome?.ok && <Line text={p.preview?.runtime === 'browser' ? IN_BROWSER : asleep ? ASLEEP : RUNNING} stream={run.watched} />}
     </>
   );
 }

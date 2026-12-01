@@ -76,6 +76,9 @@ export type BuildJobMinAggregateOutputType = {
   costUsd: runtime.Decimal | null
   turns: number | null
   error: string | null
+  workerId: string | null
+  heartbeatAt: Date | null
+  cancelRequest: string | null
   startedAt: Date | null
   endedAt: Date | null
   createdAt: Date | null
@@ -107,6 +110,9 @@ export type BuildJobMaxAggregateOutputType = {
   costUsd: runtime.Decimal | null
   turns: number | null
   error: string | null
+  workerId: string | null
+  heartbeatAt: Date | null
+  cancelRequest: string | null
   startedAt: Date | null
   endedAt: Date | null
   createdAt: Date | null
@@ -141,6 +147,9 @@ export type BuildJobCountAggregateOutputType = {
   costUsd: number
   turns: number
   error: number
+  workerId: number
+  heartbeatAt: number
+  cancelRequest: number
   startedAt: number
   endedAt: number
   createdAt: number
@@ -198,6 +207,9 @@ export type BuildJobMinAggregateInputType = {
   costUsd?: true
   turns?: true
   error?: true
+  workerId?: true
+  heartbeatAt?: true
+  cancelRequest?: true
   startedAt?: true
   endedAt?: true
   createdAt?: true
@@ -229,6 +241,9 @@ export type BuildJobMaxAggregateInputType = {
   costUsd?: true
   turns?: true
   error?: true
+  workerId?: true
+  heartbeatAt?: true
+  cancelRequest?: true
   startedAt?: true
   endedAt?: true
   createdAt?: true
@@ -263,6 +278,9 @@ export type BuildJobCountAggregateInputType = {
   costUsd?: true
   turns?: true
   error?: true
+  workerId?: true
+  heartbeatAt?: true
+  cancelRequest?: true
   startedAt?: true
   endedAt?: true
   createdAt?: true
@@ -384,6 +402,9 @@ export type BuildJobGroupByOutputType = {
   costUsd: runtime.Decimal
   turns: number
   error: string | null
+  workerId: string | null
+  heartbeatAt: Date | null
+  cancelRequest: string | null
   startedAt: Date | null
   endedAt: Date | null
   createdAt: Date
@@ -441,6 +462,9 @@ export type BuildJobWhereInput = {
   costUsd?: Prisma.DecimalFilter<"BuildJob"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFilter<"BuildJob"> | number
   error?: Prisma.StringNullableFilter<"BuildJob"> | string | null
+  workerId?: Prisma.StringNullableFilter<"BuildJob"> | string | null
+  heartbeatAt?: Prisma.DateTimeNullableFilter<"BuildJob"> | Date | string | null
+  cancelRequest?: Prisma.StringNullableFilter<"BuildJob"> | string | null
   startedAt?: Prisma.DateTimeNullableFilter<"BuildJob"> | Date | string | null
   endedAt?: Prisma.DateTimeNullableFilter<"BuildJob"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"BuildJob"> | Date | string
@@ -478,6 +502,9 @@ export type BuildJobOrderByWithRelationInput = {
   costUsd?: Prisma.SortOrder
   turns?: Prisma.SortOrder
   error?: Prisma.SortOrderInput | Prisma.SortOrder
+  workerId?: Prisma.SortOrderInput | Prisma.SortOrder
+  heartbeatAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  cancelRequest?: Prisma.SortOrderInput | Prisma.SortOrder
   startedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   endedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -520,6 +547,9 @@ export type BuildJobWhereUniqueInput = Prisma.AtLeast<{
   costUsd?: Prisma.DecimalFilter<"BuildJob"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFilter<"BuildJob"> | number
   error?: Prisma.StringNullableFilter<"BuildJob"> | string | null
+  workerId?: Prisma.StringNullableFilter<"BuildJob"> | string | null
+  heartbeatAt?: Prisma.DateTimeNullableFilter<"BuildJob"> | Date | string | null
+  cancelRequest?: Prisma.StringNullableFilter<"BuildJob"> | string | null
   startedAt?: Prisma.DateTimeNullableFilter<"BuildJob"> | Date | string | null
   endedAt?: Prisma.DateTimeNullableFilter<"BuildJob"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"BuildJob"> | Date | string
@@ -557,6 +587,9 @@ export type BuildJobOrderByWithAggregationInput = {
   costUsd?: Prisma.SortOrder
   turns?: Prisma.SortOrder
   error?: Prisma.SortOrderInput | Prisma.SortOrder
+  workerId?: Prisma.SortOrderInput | Prisma.SortOrder
+  heartbeatAt?: Prisma.SortOrderInput | Prisma.SortOrder
+  cancelRequest?: Prisma.SortOrderInput | Prisma.SortOrder
   startedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   endedAt?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -599,6 +632,9 @@ export type BuildJobScalarWhereWithAggregatesInput = {
   costUsd?: Prisma.DecimalWithAggregatesFilter<"BuildJob"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntWithAggregatesFilter<"BuildJob"> | number
   error?: Prisma.StringNullableWithAggregatesFilter<"BuildJob"> | string | null
+  workerId?: Prisma.StringNullableWithAggregatesFilter<"BuildJob"> | string | null
+  heartbeatAt?: Prisma.DateTimeNullableWithAggregatesFilter<"BuildJob"> | Date | string | null
+  cancelRequest?: Prisma.StringNullableWithAggregatesFilter<"BuildJob"> | string | null
   startedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"BuildJob"> | Date | string | null
   endedAt?: Prisma.DateTimeNullableWithAggregatesFilter<"BuildJob"> | Date | string | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"BuildJob"> | Date | string
@@ -632,6 +668,9 @@ export type BuildJobCreateInput = {
   costUsd?: runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: number
   error?: string | null
+  workerId?: string | null
+  heartbeatAt?: Date | string | null
+  cancelRequest?: string | null
   startedAt?: Date | string | null
   endedAt?: Date | string | null
   createdAt?: Date | string
@@ -669,6 +708,9 @@ export type BuildJobUncheckedCreateInput = {
   costUsd?: runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: number
   error?: string | null
+  workerId?: string | null
+  heartbeatAt?: Date | string | null
+  cancelRequest?: string | null
   startedAt?: Date | string | null
   endedAt?: Date | string | null
   createdAt?: Date | string
@@ -704,6 +746,9 @@ export type BuildJobUpdateInput = {
   costUsd?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFieldUpdateOperationsInput | number
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  heartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  cancelRequest?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -741,6 +786,9 @@ export type BuildJobUncheckedUpdateInput = {
   costUsd?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFieldUpdateOperationsInput | number
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  heartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  cancelRequest?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -777,6 +825,9 @@ export type BuildJobCreateManyInput = {
   costUsd?: runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: number
   error?: string | null
+  workerId?: string | null
+  heartbeatAt?: Date | string | null
+  cancelRequest?: string | null
   startedAt?: Date | string | null
   endedAt?: Date | string | null
   createdAt?: Date | string
@@ -810,6 +861,9 @@ export type BuildJobUpdateManyMutationInput = {
   costUsd?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFieldUpdateOperationsInput | number
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  heartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  cancelRequest?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -844,6 +898,9 @@ export type BuildJobUncheckedUpdateManyInput = {
   costUsd?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFieldUpdateOperationsInput | number
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  heartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  cancelRequest?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -899,6 +956,9 @@ export type BuildJobCountOrderByAggregateInput = {
   costUsd?: Prisma.SortOrder
   turns?: Prisma.SortOrder
   error?: Prisma.SortOrder
+  workerId?: Prisma.SortOrder
+  heartbeatAt?: Prisma.SortOrder
+  cancelRequest?: Prisma.SortOrder
   startedAt?: Prisma.SortOrder
   endedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -942,6 +1002,9 @@ export type BuildJobMaxOrderByAggregateInput = {
   costUsd?: Prisma.SortOrder
   turns?: Prisma.SortOrder
   error?: Prisma.SortOrder
+  workerId?: Prisma.SortOrder
+  heartbeatAt?: Prisma.SortOrder
+  cancelRequest?: Prisma.SortOrder
   startedAt?: Prisma.SortOrder
   endedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -973,6 +1036,9 @@ export type BuildJobMinOrderByAggregateInput = {
   costUsd?: Prisma.SortOrder
   turns?: Prisma.SortOrder
   error?: Prisma.SortOrder
+  workerId?: Prisma.SortOrder
+  heartbeatAt?: Prisma.SortOrder
+  cancelRequest?: Prisma.SortOrder
   startedAt?: Prisma.SortOrder
   endedAt?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -1109,6 +1175,9 @@ export type BuildJobCreateWithoutProjectInput = {
   costUsd?: runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: number
   error?: string | null
+  workerId?: string | null
+  heartbeatAt?: Date | string | null
+  cancelRequest?: string | null
   startedAt?: Date | string | null
   endedAt?: Date | string | null
   createdAt?: Date | string
@@ -1144,6 +1213,9 @@ export type BuildJobUncheckedCreateWithoutProjectInput = {
   costUsd?: runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: number
   error?: string | null
+  workerId?: string | null
+  heartbeatAt?: Date | string | null
+  cancelRequest?: string | null
   startedAt?: Date | string | null
   endedAt?: Date | string | null
   createdAt?: Date | string
@@ -1209,6 +1281,9 @@ export type BuildJobScalarWhereInput = {
   costUsd?: Prisma.DecimalFilter<"BuildJob"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFilter<"BuildJob"> | number
   error?: Prisma.StringNullableFilter<"BuildJob"> | string | null
+  workerId?: Prisma.StringNullableFilter<"BuildJob"> | string | null
+  heartbeatAt?: Prisma.DateTimeNullableFilter<"BuildJob"> | Date | string | null
+  cancelRequest?: Prisma.StringNullableFilter<"BuildJob"> | string | null
   startedAt?: Prisma.DateTimeNullableFilter<"BuildJob"> | Date | string | null
   endedAt?: Prisma.DateTimeNullableFilter<"BuildJob"> | Date | string | null
   createdAt?: Prisma.DateTimeFilter<"BuildJob"> | Date | string
@@ -1242,6 +1317,9 @@ export type BuildJobCreateWithoutEventsInput = {
   costUsd?: runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: number
   error?: string | null
+  workerId?: string | null
+  heartbeatAt?: Date | string | null
+  cancelRequest?: string | null
   startedAt?: Date | string | null
   endedAt?: Date | string | null
   createdAt?: Date | string
@@ -1278,6 +1356,9 @@ export type BuildJobUncheckedCreateWithoutEventsInput = {
   costUsd?: runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: number
   error?: string | null
+  workerId?: string | null
+  heartbeatAt?: Date | string | null
+  cancelRequest?: string | null
   startedAt?: Date | string | null
   endedAt?: Date | string | null
   createdAt?: Date | string
@@ -1328,6 +1409,9 @@ export type BuildJobUpdateWithoutEventsInput = {
   costUsd?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFieldUpdateOperationsInput | number
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  heartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  cancelRequest?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1364,6 +1448,9 @@ export type BuildJobUncheckedUpdateWithoutEventsInput = {
   costUsd?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFieldUpdateOperationsInput | number
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  heartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  cancelRequest?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1398,6 +1485,9 @@ export type BuildJobCreateWithoutArtifactsInput = {
   costUsd?: runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: number
   error?: string | null
+  workerId?: string | null
+  heartbeatAt?: Date | string | null
+  cancelRequest?: string | null
   startedAt?: Date | string | null
   endedAt?: Date | string | null
   createdAt?: Date | string
@@ -1434,6 +1524,9 @@ export type BuildJobUncheckedCreateWithoutArtifactsInput = {
   costUsd?: runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: number
   error?: string | null
+  workerId?: string | null
+  heartbeatAt?: Date | string | null
+  cancelRequest?: string | null
   startedAt?: Date | string | null
   endedAt?: Date | string | null
   createdAt?: Date | string
@@ -1484,6 +1577,9 @@ export type BuildJobUpdateWithoutArtifactsInput = {
   costUsd?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFieldUpdateOperationsInput | number
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  heartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  cancelRequest?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1520,6 +1616,9 @@ export type BuildJobUncheckedUpdateWithoutArtifactsInput = {
   costUsd?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFieldUpdateOperationsInput | number
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  heartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  cancelRequest?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1554,6 +1653,9 @@ export type BuildJobCreateManyProjectInput = {
   costUsd?: runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: number
   error?: string | null
+  workerId?: string | null
+  heartbeatAt?: Date | string | null
+  cancelRequest?: string | null
   startedAt?: Date | string | null
   endedAt?: Date | string | null
   createdAt?: Date | string
@@ -1587,6 +1689,9 @@ export type BuildJobUpdateWithoutProjectInput = {
   costUsd?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFieldUpdateOperationsInput | number
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  heartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  cancelRequest?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1622,6 +1727,9 @@ export type BuildJobUncheckedUpdateWithoutProjectInput = {
   costUsd?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFieldUpdateOperationsInput | number
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  heartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  cancelRequest?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1657,6 +1765,9 @@ export type BuildJobUncheckedUpdateManyWithoutProjectInput = {
   costUsd?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   turns?: Prisma.IntFieldUpdateOperationsInput | number
   error?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  workerId?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  heartbeatAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  cancelRequest?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   startedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   endedAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1731,6 +1842,9 @@ export type BuildJobSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   costUsd?: boolean
   turns?: boolean
   error?: boolean
+  workerId?: boolean
+  heartbeatAt?: boolean
+  cancelRequest?: boolean
   startedAt?: boolean
   endedAt?: boolean
   createdAt?: boolean
@@ -1771,12 +1885,15 @@ export type BuildJobSelectScalar = {
   costUsd?: boolean
   turns?: boolean
   error?: boolean
+  workerId?: boolean
+  heartbeatAt?: boolean
+  cancelRequest?: boolean
   startedAt?: boolean
   endedAt?: boolean
   createdAt?: boolean
 }
 
-export type BuildJobOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "number" | "projectId" | "briefVersion" | "kind" | "prompt" | "approvedAt" | "ref" | "reply" | "needsSpec" | "unchanged" | "pagePath" | "title" | "assets" | "target" | "notes" | "billing" | "status" | "phase" | "sessionId" | "pid" | "webPort" | "apiPort" | "fixRounds" | "reviewRounds" | "costUsd" | "turns" | "error" | "startedAt" | "endedAt" | "createdAt", ExtArgs["result"]["buildJob"]>
+export type BuildJobOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "number" | "projectId" | "briefVersion" | "kind" | "prompt" | "approvedAt" | "ref" | "reply" | "needsSpec" | "unchanged" | "pagePath" | "title" | "assets" | "target" | "notes" | "billing" | "status" | "phase" | "sessionId" | "pid" | "webPort" | "apiPort" | "fixRounds" | "reviewRounds" | "costUsd" | "turns" | "error" | "workerId" | "heartbeatAt" | "cancelRequest" | "startedAt" | "endedAt" | "createdAt", ExtArgs["result"]["buildJob"]>
 export type BuildJobInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   project?: boolean | Prisma.ProjectDefaultArgs<ExtArgs>
   events?: boolean | Prisma.BuildJob$eventsArgs<ExtArgs>
@@ -1858,6 +1975,18 @@ export type $BuildJobPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     costUsd: runtime.Decimal
     turns: number
     error: string | null
+    /**
+     * The process running it (STUDIO_WORKER_ID, or host-pid): several workers share the queue (STUDIO_ROLE=worker).
+     */
+    workerId: string | null
+    /**
+     * Its worker's last sign of life (every 15 s): a RUNNING job whose worker stopped beating is failed by any other process.
+     */
+    heartbeatAt: Date | null
+    /**
+     * A stop asked from another process (the web one): the worker running it stops it at its next beat.
+     */
+    cancelRequest: string | null
     startedAt: Date | null
     endedAt: Date | null
     createdAt: Date
@@ -2261,6 +2390,9 @@ export interface BuildJobFieldRefs {
   readonly costUsd: Prisma.FieldRef<"BuildJob", 'Decimal'>
   readonly turns: Prisma.FieldRef<"BuildJob", 'Int'>
   readonly error: Prisma.FieldRef<"BuildJob", 'String'>
+  readonly workerId: Prisma.FieldRef<"BuildJob", 'String'>
+  readonly heartbeatAt: Prisma.FieldRef<"BuildJob", 'DateTime'>
+  readonly cancelRequest: Prisma.FieldRef<"BuildJob", 'String'>
   readonly startedAt: Prisma.FieldRef<"BuildJob", 'DateTime'>
   readonly endedAt: Prisma.FieldRef<"BuildJob", 'DateTime'>
   readonly createdAt: Prisma.FieldRef<"BuildJob", 'DateTime'>

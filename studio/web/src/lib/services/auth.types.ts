@@ -26,6 +26,7 @@ export interface BackendUser {
     firstName: string;
     lastName: string;
     fullName?: string;
+    avatarUrl?: string | null;
     roles: string[];
 }
 
@@ -54,7 +55,7 @@ export function transformUser(backendUser: BackendUser): User {
         firstName: backendUser.firstName,
         lastName: backendUser.lastName,
         fullName: backendUser.fullName || `${backendUser.firstName} ${backendUser.lastName}`.trim(),
-        avatar: undefined,
+        avatar: backendUser.avatarUrl ?? undefined,
         roles: backendUser.roles,
     };
 }

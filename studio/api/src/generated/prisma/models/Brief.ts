@@ -488,10 +488,6 @@ export type BriefUncheckedUpdateManyWithoutProjectNestedInput = {
   deleteMany?: Prisma.BriefScalarWhereInput | Prisma.BriefScalarWhereInput[]
 }
 
-export type NullableDateTimeFieldUpdateOperationsInput = {
-  set?: Date | string | null
-}
-
 export type BriefCreateWithoutProjectInput = {
   id?: string
   version: number

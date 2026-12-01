@@ -18,7 +18,6 @@
  * `--fresh` runs on a throwaway database made for this run and dropped after it (`<app>_proof_<id>`), for checks that
  * must not depend on anything left behind. `--out=<file>` writes the results as JSON for Studio.
  */
-import { execa, type ResultPromise } from 'execa';
 import { existsSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -29,12 +28,11 @@ import { ok, Session, waitForHttp, type Res } from './client';
 import { Diagnostics } from './diagnostics';
 import { dispatchChecks } from './dispatch-checks';
 import { browserDoStep, playSignUp, startBrowserProof, type BrowserProof } from './proof-journey';
-import { dropThrowaway, freePort, proofDbName, readEnvUrl, startTestApi, withDatabase } from './proof-db';
+import { dropThrowaway, freePort, proofDbName, pushAndSeed, readEnvUrl, startTestApi, withDatabase } from './proof-db';
 import { replicaSuffixOf, scopedDbName } from '../db-name';
 import { kebab, type AppModel, type EntityModel } from './model';
 import { Replayer, replayScenarios } from './scenarios';
 import type { ScenarioStep } from './schema';
-import { localBin } from './local-bin';
 import { setupAdmin } from './setup-admin';
 
 export interface TestCase {
@@ -609,11 +607,8 @@ async function runOn(
   opts: { only?: string; fresh?: boolean; out?: string; browser?: string; headed?: boolean },
 ): Promise<number> {
   console.log(`  test db: ${testDb} (prisma db push + seed) …`);
-  const env = { ...process.env, DATABASE_URL: testUrl };
-  const push = localBin(join(root, 'api'), 'prisma', ['db', 'push']);
-  await execa(push.cmd, push.args, { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
-  const seed = localBin(join(root, 'api'), 'tsx', ['prisma/seed.ts']);
-  await execa(seed.cmd, seed.args, { cwd: join(root, 'api'), env, stdout: 'ignore', stderr: 'inherit' });
+  // the schema and the seed, on a MySQL database or a file database (proof-db.ts)
+  await pushAndSeed(root, testUrl);
 
   console.log(`  api: starting a test instance on :${port} …`);
   let api: Awaited<ReturnType<typeof startTestApi>>;

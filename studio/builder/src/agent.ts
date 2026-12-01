@@ -4,6 +4,7 @@
  * the model that is running, and its tool input and reasoning are reported while still being written, so the
  * Spec and Build pages can show each agent at work.
  */
+import { NOT_SIGNED_IN } from './engine.ts';
 import { createSdkMcpServer, query, tool, type Options, type SdkMcpToolDefinition } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { estimateCost, priceOf, spendOf, type ModelSpend, type TokenTotals } from 'studio-shared';
@@ -263,7 +264,7 @@ export async function run(a: Agent, text: string, runId: string) {
     totals.live.delete(runId);
     if (abort.signal.aborted) throw new Error(totals.stopped ? `Stopped at the $${totals.maxCost} cost limit` : 'Stopped');
     const msg = (e as Error).message ?? String(e);
-    throw new Error(/login|auth|credential|401|403/i.test(msg) ? 'Claude Code isn’t signed in on this machine. Run `claude` and /login, then build again.' : `The ${a.name} stopped: ${msg.slice(0, 200)}`);
+    throw new Error(/login|auth|credential|401|403/i.test(msg) ? NOT_SIGNED_IN : `The ${a.name} stopped: ${msg.slice(0, 200)}`);
   }
 }
 

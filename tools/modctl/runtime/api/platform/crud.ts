@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AttachmentService } from './attachments';
+import { postgres } from './dialect';
 import { badInput } from './errors';
 import { RANK_MAX, between, spread } from './rank';
 import { AppRegistry } from './registry';
@@ -147,7 +148,11 @@ export class CrudService {
       // operators people type are taken out, and a word too short for the index still matches through "contains"
       if (meta.fulltext?.length) {
         const words = text.replace(/[+\-<>()~*"@]+/g, ' ').split(/\s+/).filter((w) => w.length >= 3).slice(0, 12);
-        if (words.length) or.push({ searchText: { search: words.map((w) => `+${w}*`).join(' ') } });
+        if (words.length) {
+          // Postgres (a file database) has no MySQL full-text index: every word must appear, without case (PrismaService)
+          if (postgres()) or.push({ AND: words.map((w) => ({ searchText: { contains: w } })) });
+          else or.push({ searchText: { search: words.map((w) => `+${w}*`).join(' ') } });
+        }
       }
       and.push(or.length ? { OR: or } : { id: { in: [] } });
     }
@@ -384,6 +389,23 @@ export class CrudService {
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new BadRequestException({ message: 'near is <latitude>,<longitude>', statusCode: 400 });
     const dLat = within / 111_320;
     const dLng = within / (111_320 * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
+    if (postgres()) {
+      // great-circle distance on the same sphere as MySQL's ST_Distance_Sphere (radius 6370986 m)
+      const la = `"${geo}Lat"`;
+      const lo = `"${geo}Lng"`;
+      const d = `2 * 6370986 * asin(sqrt(power(sin(radians(${la} - $1::float8) / 2), 2) + cos(radians($1::float8)) * cos(radians(${la})) * power(sin(radians(${lo} - $2::float8) / 2), 2)))`;
+      const rows = (await this.prisma.$queryRawUnsafe(
+        `SELECT id, d FROM (SELECT id, ${d} AS d FROM "${meta.table ?? meta.name}" WHERE ${la} BETWEEN $3::float8 AND $4::float8 AND ${lo} BETWEEN $5::float8 AND $6::float8) near WHERE d <= $7::float8 ORDER BY d LIMIT ${NEAR_MAX}`,
+        lat,
+        lng,
+        lat - dLat,
+        lat + dLat,
+        lng - dLng,
+        lng + dLng,
+        within,
+      )) as { id: string; d: number }[];
+      return new Map(rows.map((r) => [r.id, Math.round(Number(r.d))]));
+    }
     const la = `\`${geo}Lat\``;
     const lo = `\`${geo}Lng\``;
     const rows = (await this.prisma.$queryRawUnsafe(

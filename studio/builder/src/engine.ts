@@ -248,7 +248,10 @@ export const toolNames = (tools: { name: string }[]) =>
 const resultText = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => (b && typeof b === 'object' && typeof (b as { text?: unknown }).text === 'string' ? (b as { text: string }).text : '')).join(' ') : '');
 
 /** What the person is told when Claude Code has no account to use. */
-const NOT_SIGNED_IN = 'Claude Code isn’t signed in on this machine. Run `claude` in a terminal and /login with your Claude account, then try again.';
+export const NOT_SIGNED_IN = process.env.STUDIO_IN_SANDBOX
+  // a build in an E2B sandbox (STUDIO_RUNNER=e2b) has no login of its own: the Studio server passes one in
+  ? 'Claude isn’t signed in for builds in sandboxes. Set CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY with STUDIO_CLAUDE_AUTH=api-key in the Studio API’s env, then try again.'
+  : 'Claude Code isn’t signed in on this machine. Run `claude` in a terminal and /login with your Claude account, then try again.';
 
 /**
  * What ends a Claude Code run once it has what it came for, for a run that asks for it (`endOnDone`): after each tool call (`PostToolUse`), when

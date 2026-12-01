@@ -30,6 +30,8 @@ export const projectSchema = z.object({
   preview: z.object({
     webUrl: z.string(),
     awake: z.boolean(),
+    /** Where the finished project runs: `browser` with builds in sandboxes (STUDIO_RUNNER=e2b) and nothing working on it (Run in your browser), else `server`. */
+    runtime: z.enum(['browser', 'server']).default('server'),
     /** The generated app's demo people, one per role (its seed's users; an older app's frontend.auth.demoAccounts). `role`: the role's own key (`FRONT_DESK`), absent for those older accounts. */
     logins: z.array(z.object({ label: z.string(), email: z.string(), password: z.string(), role: z.string().optional() })).default([]),
   }).nullable(),
