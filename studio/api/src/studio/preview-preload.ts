@@ -10,6 +10,8 @@
  * Only the API's own source is read (its `src`, under the folder it was started in); everything else loads as Bun would load it.
  */
 
+import { readFileSync } from 'node:fs';
+
 /** `AuthUser` in a value import's braces made type-only (`{ AuthUser, CurrentUser }` → `{ type AuthUser, CurrentUser }`), in any order and over lines. */
 export function typeOnlyAuthUser(src: string): string {
   if (!src.includes('AuthUser')) return src;
@@ -19,7 +21,7 @@ export function typeOnlyAuthUser(src: string): string {
   });
 }
 
-declare const Bun: { plugin(p: { name: string; setup(build: { onLoad(o: { filter: RegExp }, cb: (a: { path: string }) => Promise<{ contents: string; loader: 'ts' }>): void }): void }): void; file(p: string): { text(): Promise<string> } } | undefined;
+declare const Bun: { plugin(p: { name: string; setup(build: { onLoad(o: { filter: RegExp }, cb: (a: { path: string }) => { contents: string; loader: 'ts' }): void }): void }): void; file(p: string): { text(): Promise<string> } } | undefined;
 
 if (typeof Bun !== 'undefined') {
   const src = `${process.cwd().replace(/\/$/, '')}/src/`;
@@ -27,7 +29,9 @@ if (typeof Bun !== 'undefined') {
   Bun.plugin({
     name: 'studio-preview-auth-user',
     setup(build) {
-      build.onLoad({ filter: new RegExp(`^${esc}.*\\.ts$`) }, async ({ path }) => ({ contents: typeOnlyAuthUser(await Bun!.file(path).text()), loader: 'ts' }));
+      // read synchronously: a file loaded by an async onLoad is an "async module" to Bun, and the API's `require()` of one (the file database's
+      // adapter, loaded only for a pglite: app) stops it at boot (2026-12-01: every file-database app fell back to nest, ~90 s slower)
+      build.onLoad({ filter: new RegExp(`^${esc}.*\\.ts$`) }, ({ path }) => ({ contents: typeOnlyAuthUser(readFileSync(path, 'utf8')), loader: 'ts' }));
     },
   });
 }

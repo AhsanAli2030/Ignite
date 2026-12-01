@@ -19,9 +19,8 @@ RestartSec=5
 TimeoutStopSec=60
 KillMode=mixed
 LimitNOFILE=65536
-# the API and what it starts (a browser package bundle takes about 3 GB) may use 5 GB, leaving room for the database;
-# when one of them goes over, the kernel ends it and the API keeps running
-MemoryMax=5G
+# (no memory limit here: a 5 GB one ended a website build that was within the server's memory, 2026-12-01. One of its
+# tasks ended by the kernel does not end the API.)
 OOMPolicy=continue
 
 [Install]

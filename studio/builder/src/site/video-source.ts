@@ -229,12 +229,17 @@ export async function encode(source: string, out: string, opts: { scrub?: boolea
   const length = Math.max(1, Math.min(LOOP_SECONDS, info.duration - start));
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  const h264 = (crf: number) => ['-c:v', 'libx264', '-preset', 'medium', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-movflags', '+faststart'];
+  // `veryfast`: about 5× quicker than `medium` at a slightly larger file, which matters more on a small machine (a site's plan waits for its
+  // clips: on the 2-core server three clips at `medium` took about ten minutes, 2026-12-01). STUDIO_CLIP_PRESET overrides it
+  const preset = process.env.STUDIO_CLIP_PRESET || 'veryfast';
+  const h264 = (crf: number) => ['-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-movflags', '+faststart'];
   const clip = async (crf: number) => ff(['-ss', String(start), '-t', String(length), '-i', source, '-an', '-vf', `${fit(1920, landscape)},fps=30`, ...h264(crf), path.join(out, 'clip.mp4')]);
-  await clip(25);
-  if (statSync(path.join(out, 'clip.mp4')).size > CLIP_BUDGET) await clip(30);
-  await ff(['-ss', String(start), '-t', String(length), '-i', source, '-an', '-vf', `${fit(960, landscape)},fps=30`, ...h264(29), path.join(out, 'mobile.mp4')]);
   await ff(['-ss', String(start + 0.2), '-i', source, '-frames:v', '1', '-vf', fit(1920, landscape), '-q:v', '3', path.join(out, 'poster.jpg')]);
+  // the loop and the phone's at once: two encodes share the machine better than one after the other
+  await Promise.all([
+    clip(26).then(async () => { if (statSync(path.join(out, 'clip.mp4')).size > CLIP_BUDGET) await clip(31); }),
+    ff(['-ss', String(start), '-t', String(length), '-i', source, '-an', '-vf', `${fit(960, landscape)},fps=30`, ...h264(29), path.join(out, 'mobile.mp4')]),
+  ]);
   const files: SiteVideo['files'] = { mp4: 'clip.mp4', mobile: 'mobile.mp4', poster: 'poster.jpg' };
   if (opts.scrub) {
     await ff(['-ss', String(start), '-t', String(Math.min(SCRUB_SECONDS, length)), '-i', source, '-an', '-vf', `${fit(1280, landscape)},fps=24`, ...h264(27), '-x264-params', 'keyint=1:min-keyint=1:scenecut=0', path.join(out, 'scrub.mp4')]);

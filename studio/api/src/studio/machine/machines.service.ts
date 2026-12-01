@@ -10,7 +10,7 @@
  *
  * Between jobs a project's app runs in its owner's browser (/run/<project>), not in the sandbox.
  */
-import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Sandbox } from 'e2b';
@@ -20,8 +20,13 @@ import { E2BMachine, SANDBOX_REPO } from './e2b-machine';
 import type { Machine } from './machine';
 import { CODE_FILE, codeVersion } from './code-version';
 
-export const RUNNER = process.env.STUDIO_RUNNER === 'e2b' ? 'e2b' : 'local';
-const TEMPLATE = process.env.STUDIO_E2B_TEMPLATE || 'studio-builder';
+/**
+ * Where builds run, read when asked (not when this file is loaded: studio/api/.env is loaded after the imports, so a
+ * value read at load time was always "local" on the server, 2026-12-01).
+ */
+export const runner = (): 'e2b' | 'local' => (process.env.STUDIO_RUNNER === 'e2b' ? 'e2b' : 'local');
+/** (read when used: .env loads after the imports) */
+const template = () => process.env.STUDIO_E2B_TEMPLATE || 'studio-builder';
 /** A sandbox's session, renewed while a job runs (the free plan allows at most an hour at a time). */
 const SESSION_MS = 55 * 60_000;
 const RENEW_MS = 10 * 60_000;
@@ -42,7 +47,7 @@ export function filedb(slug: string): boolean {
  * or an app on the file database; an older app on MySQL keeps its server preview).
  */
 export function runsInBrowser(kind: 'APP' | 'SITE', slug: string): boolean {
-  return RUNNER === 'e2b' && !active.has(slug) && (kind === 'SITE' || filedb(slug));
+  return runner() === 'e2b' && !active.has(slug) && (kind === 'SITE' || filedb(slug));
 }
 
 interface Live {
@@ -53,15 +58,19 @@ interface Live {
 }
 
 @Injectable()
-export class MachinesService implements OnApplicationShutdown {
+export class MachinesService implements OnApplicationShutdown, OnModuleInit {
   private log = new Logger('Machines');
   private live = new Map<string, Live>();
   private starting = new Map<string, Promise<Live>>();
 
   constructor(private prisma: PrismaService) {}
 
+  onModuleInit() {
+    this.log.log(runner() === 'e2b' ? `builds run in E2B sandboxes (template ${template()})${process.env.E2B_API_KEY ? '' : ', but E2B_API_KEY is not set'}` : 'builds run on this machine');
+  }
+
   get enabled() {
-    return RUNNER === 'e2b';
+    return runner() === 'e2b';
   }
 
   /** The project's sandbox for a job (null when jobs run on this computer). */
@@ -131,7 +140,7 @@ export class MachinesService implements OnApplicationShutdown {
     }
     if (!sbx) {
       const t0 = Date.now();
-      sbx = await Sandbox.create(TEMPLATE, {
+      sbx = await Sandbox.create(template(), {
         timeoutMs: SESSION_MS,
         // its app's address opens in the person's browser (the live preview of a build)
         network: { allowPublicTraffic: true },
@@ -140,7 +149,7 @@ export class MachinesService implements OnApplicationShutdown {
       });
       fresh = true;
       const code = (await sbx.files.read(CODE_FILE).catch(() => '')).trim();
-      if (code !== codeVersion(REPO)) this.log.warn(`the ${TEMPLATE} template's code (${code || 'unknown'}) is not this checkout's (${codeVersion(REPO)}): run bun run e2b:template`);
+      if (code !== codeVersion(REPO)) this.log.warn(`the ${template()} template's code (${code || 'unknown'}) is not this checkout's (${codeVersion(REPO)}): run bun run e2b:template`);
       await this.prisma.project.update({ where: { id: project.id }, data: { sandboxId: sbx.sandboxId } });
       this.log.log(`${slug}: sandbox ${sbx.sandboxId} made in ${Date.now() - t0} ms`);
     }

@@ -14,7 +14,7 @@
  */
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpus, tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
@@ -138,7 +138,15 @@ export function gradeFilter(grade: Grade, palette?: Palette): string {
 
 /* ---------- making the files ---------- */
 
-const h264 = (crf: number) => ['-c:v', 'libx264', '-preset', 'medium', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-movflags', '+faststart', '-an'];
+/**
+ * How fast clips are encoded (2026-12-01: a site's plan waits for its clips, and on a 2-core server three of them at `medium` with their AV1
+ * copies took about ten minutes). `veryfast` is about five times quicker for a slightly larger file. The AV1 copies (smaller, played first where
+ * a browser can) are made only on a machine with four or more cores; the H.264 files play everywhere. STUDIO_CLIP_PRESET and STUDIO_CLIP_AV1
+ * (`on` | `off`) override both.
+ */
+const PRESET = process.env.STUDIO_CLIP_PRESET || 'veryfast';
+const WITH_AV1 = process.env.STUDIO_CLIP_AV1 === 'on' || (process.env.STUDIO_CLIP_AV1 !== 'off' && cpus().length >= 4);
+const h264 = (crf: number) => ['-c:v', 'libx264', '-preset', PRESET, '-crf', String(crf), '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-movflags', '+faststart', '-an'];
 const av1 = (crf: number) => ['-c:v', 'libsvtav1', '-preset', '10', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an'];
 
 /** Encodes softer and softer until it fits `budget` bytes; still too big (fire, rain, surf), it goes down to 1280 wide. */
@@ -218,16 +226,21 @@ export async function makeClip(source: string, out: string, opts: { grade?: Grad
     // budgets for a 12 s clip at 1920: smaller frames and shorter clips get proportionally less
     const k = Math.max(0.15, ((LONG / 1920) ** 2) * Math.min(1, m.duration / 12));
     const MB = 1024 * 1024;
-    await within(input, 'null', h264, [24, 27, 30, 33], path.join(out, 'clip.mp4'), 4.5 * MB * k);
-    await within(input, 'null', av1, [38, 42, 46, 50], path.join(out, 'clip.av1.mp4'), 2.5 * MB * k);
-    await within(input, phone, h264, [27, 30, 33], path.join(out, 'mobile.mp4'), 2 * MB * Math.max(0.4, k));
-    await within(input, phone, av1, [40, 44, 48], path.join(out, 'mobile.av1.mp4'), 1.2 * MB * Math.max(0.4, k));
+    // the H.264 files a page needs, the wide one and the phone's side by side; then the AV1 copies, where this machine makes them
+    await Promise.all([
+      within(input, 'null', h264, [24, 27, 30, 33], path.join(out, 'clip.mp4'), 4.5 * MB * k),
+      within(input, phone, h264, [27, 30, 33], path.join(out, 'mobile.mp4'), 2 * MB * Math.max(0.4, k)),
+    ]);
+    if (WITH_AV1) {
+      await within(input, 'null', av1, [38, 42, 46, 50], path.join(out, 'clip.av1.mp4'), 2.5 * MB * k);
+      await within(input, phone, av1, [40, 44, 48], path.join(out, 'mobile.av1.mp4'), 1.2 * MB * Math.max(0.4, k));
+    }
     await sharp(posterBuf).extract(landscape ? { left: Math.round((cx / m.width) * (await sharp(posterBuf).metadata()).width!), top: 0, width: Math.round((cropW / m.width) * (await sharp(posterBuf).metadata()).width!), height: (await sharp(posterBuf).metadata()).height! } : { left: 0, top: 0, width: (await sharp(posterBuf).metadata()).width!, height: (await sharp(posterBuf).metadata()).height! }).resize({ width: 540 }).webp({ quality: 78 }).toFile(path.join(out, 'poster-m.webp'));
 
     // a strip of small frames for a pointer to scrub through (one picture, no video)
     await ff(['-i', master, '-vf', `fps=12/${m.duration.toFixed(3)},scale=320:-2,tile=12x1`, '-frames:v', '1', '-q:v', '5', path.join(out, 'sprite.jpg')]);
 
-    const files: SiteVideo['files'] = { mp4: 'clip.mp4', av1: 'clip.av1.mp4', mobile: 'mobile.mp4', mobileAv1: 'mobile.av1.mp4', poster: 'poster.webp', posterMobile: 'poster-m.webp', sprite: 'sprite.jpg' };
+    const files: SiteVideo['files'] = { mp4: 'clip.mp4', ...(WITH_AV1 ? { av1: 'clip.av1.mp4', mobileAv1: 'mobile.av1.mp4' } : {}), mobile: 'mobile.mp4', poster: 'poster.webp', posterMobile: 'poster-m.webp', sprite: 'sprite.jpg' };
 
     if (opts.scrub) {
       // the scroll plays it: every frame a keyframe on a desktop, stills on a phone (drawn on a canvas)

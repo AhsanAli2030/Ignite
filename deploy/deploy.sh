@@ -75,8 +75,11 @@ else
   set_env $API_ENV CLAUDE_CODE_OAUTH_TOKEN "$CLAUDE_CODE_OAUTH_TOKEN"
 fi
 # Builds in E2B sandboxes (docs/studio-e2b-guide.md): this server runs no builder; finished apps run in browsers
+# Where builds run: on this server unless deploy/studio.env says STUDIO_RUNNER=e2b. (2026-12-01: E2B previews are opened at
+# <port>-<sandbox>.e2b.app, and e2b.app is a public suffix, so an app's website and its API there are two sites and browsers drop its
+# sign-in cookies: until they are routed through this server's own address, builds stay here.)
 if [[ -n "${E2B_API_KEY:-}" ]]; then
-  set_env $API_ENV STUDIO_RUNNER e2b
+  set_env $API_ENV STUDIO_RUNNER "${STUDIO_RUNNER:-local}"
   set_env $API_ENV E2B_API_KEY "$E2B_API_KEY"
   set_env $API_ENV STUDIO_E2B_TEMPLATE "${STUDIO_E2B_TEMPLATE:-studio-builder}"
   set_env $API_ENV MODCTL_DB pglite
@@ -85,8 +88,9 @@ set_env $API_ENV GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"
 set_env $API_ENV GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"
 set_env $API_ENV GOOGLE_REDIRECT_URI "$API_URL/apis/v1/auth/google/callback"
 set_env $API_ENV STUDIO_ADMIN_EMAILS "${STUDIO_ADMIN_EMAILS:-}"
-set_env $API_ENV STUDIO_WRITERS "${STUDIO_WRITERS:-6}"
-set_env $API_ENV STUDIO_SITE_WRITERS "${STUDIO_SITE_WRITERS:-6}"
+# writers at once: mostly waiting on Claude, so more than the cores (each about 200 MB)
+set_env $API_ENV STUDIO_WRITERS "${STUDIO_WRITERS:-10}"
+set_env $API_ENV STUDIO_SITE_WRITERS "${STUDIO_SITE_WRITERS:-10}"
 # which model and effort each part of Studio runs on, and the build switches, when deploy/studio.env sets them
 for k in $(compgen -v | grep -E '^STUDIO_(MODEL|EFFORT)_[A-Z]+$' || true) STUDIO_KIT_BLOCKS STUDIO_LIVE STUDIO_QUALITY; do
   [[ -n "${!k:-}" ]] && set_env $API_ENV "$k" "${!k}"
