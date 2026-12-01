@@ -119,7 +119,9 @@ instead, never with a bare "unknown key":
 
 | Asked for | What the app does instead |
 |---|---|
-| Sign-in with Google, Apple, Microsoft, GitHub or SSO | email and password; magic links and two-factor with the account features |
+| Sign-in with Google, Apple, Microsoft, GitHub or SSO | email and password; magic links with the account features |
+| Confirming an email at sign-up | none: `auth.verify` is still read, so older specs stay valid, and ignored (2026-12-01); a person who signs up is in at once |
+| Two-factor sign-in | none: `auth.twoFactor` is still read, so older specs stay valid, and ignored (switched off in every app, 2026-12-01) |
 | A real payment provider (Stripe, PayPal …) | simulated payments: the `checkout` capability takes a test card and keeps the records |
 | A real email provider (SMTP, Resend, SES …) | the Outbox and the dev Mailbox (`backend.emails`, §3.4) |
 | Text messages, WhatsApp, phone push | notifications in the app and by email (`notify.channels`, §6) |

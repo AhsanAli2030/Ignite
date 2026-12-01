@@ -1775,14 +1775,16 @@ function normalize(
     const invite = o.invite === false ? { by: [], roles: [] } : typeof o.invite === 'object' ? { by: roleList(o.invite.by, `${W}/invite/by`), roles: roleList(o.invite.roles, `${W}/invite/roles`) } : { by: o.invite ? roleList(o.invite, `${W}/invite`) : ['ADMIN'], roles: staff };
     for (const r of invite.roles) if (profiled.has(r)) d.error(`${W}/invite`, `${r} has a profile record of its own (${(be.scopes ?? []).find((s) => s.role === r)?.principal}): people join it through its sign-up, not an invitation`);
     const signUps = [...registrations.map((r) => r.role), ...(be.tenancy?.signUp ? ['USER'] : [])];
-    const verify = o.verify === true ? signUps : typeof o.verify === 'string' ? roleList(o.verify, `${W}/verify`) : [];
-    for (const r of verify) if (!signUps.includes(r)) d.warn(`${W}/verify`, `${r} has no sign-up, so nobody of that role has an address to confirm`);
-    const tf = o.twoFactor;
+    // Nobody confirms their email at sign-up (a product decision, 2026-12-01): a person who signs up is saved and signed in at
+    // once. A spec's `verify` is read and ignored, so an older spec still generates, without it.
+    const verify: string[] = [];
+    // Two-factor sign-in is switched off in every app (a product decision, 2026-12-01): a spec's `twoFactor` is read and
+    // ignored, so an older spec that offers or requires it still generates, without it.
     return {
       reset: o.reset !== false,
       verify,
       invite,
-      twoFactor: { offered: tf !== false, require: typeof tf === 'object' ? roleList(tf.require, `${W}/twoFactor/require`) : [] },
+      twoFactor: { offered: false, require: [] },
       magicLink: !!o.magicLink,
       deleteAccount: o.deleteAccount !== false,
       admin: o.admin ? roleList(o.admin, `${W}/admin`) : ['ADMIN'],

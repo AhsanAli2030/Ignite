@@ -115,7 +115,7 @@ export function lint(b: Brief): LintItem[] {
     const label = (k: string) => b.roles.find((r) => r.key === k)?.label ?? k;
     for (const s of access.signUp) if (!roles.has(s.role)) block('Sign-in', `"${s.role}" gets in, but isn't one of the roles`);
     for (const r of b.roles) if (!access.signUp.some((s) => s.role === r.key)) block('Sign-in', `Say how ${r.label} gets an account`);
-    for (const k of [...access.inviteBy, ...access.manageAccountsBy, ...access.requireFor]) if (!roles.has(k)) block('Sign-in', `"${k}" isn't one of the roles`);
+    for (const k of [...access.inviteBy, ...access.manageAccountsBy]) if (!roles.has(k)) block('Sign-in', `"${k}" isn't one of the roles`);
     if (b.roles.length && !access.signUp.some((s) => s.how !== 'invite')) block('Sign-in', 'Everyone is invited, so nobody is there at the start to invite them: make the person who invites the others have an account from the start');
     const invited = access.signUp.filter((s) => s.how === 'invite');
     if (invited.length && !access.inviteBy.length) block('Sign-in', `${invited.map((s) => label(s.role)).join(', ')} ${invited.length === 1 ? 'is' : 'are'} invited, but nobody may invite`);
@@ -125,7 +125,6 @@ export function lint(b: Brief): LintItem[] {
     for (const s of access.signUp.filter((x) => x.how === 'self')) {
       if (b.roles.find((r) => r.key === s.role)?.staff) advise('Sign-in', `${label(s.role)} works there but signs up themselves: staff are usually invited`);
     }
-    if (access.twoFactor === 'required' && !access.requireFor.length) advise('Sign-in', 'Two-step sign-in is required, but for nobody: name the roles');
   }
 
   // the parts the app is told in (the film's modules): advice only, so an older Brief and the Approve gate are untouched

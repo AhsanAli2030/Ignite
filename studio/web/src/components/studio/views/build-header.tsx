@@ -39,7 +39,13 @@ import { CrossText } from './cross-text';
 const fmt = (s: number) => `${Math.floor(s / 60) ? `${Math.floor(s / 60)}m ` : ''}${Math.floor(s % 60)}s`;
 const secsOf = (from?: string | null, to?: string | number | null) => (from ? Math.max(0, ((typeof to === 'number' ? to : to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 1000) : 0);
 
-/** How long Studio has been at it: from Approve, the plan and the build being one turn of work. */
+/**
+ * Where the build time starts: the Site map step (ms since Approve, as the film has it), and null before the run is there. The
+ * steps before it (the database, its schema, the demo data, the look; a website's design) are not counted, and show no time.
+ */
+const clockStart = (start: number | null | undefined, t: number): number | null => (start != null && Number.isFinite(start) && t >= start ? Math.max(0, start) : null);
+
+/** How long Studio has been building: from the Site map step. */
 function Clock({ from }: { from: string | null | undefined }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, []);
@@ -188,7 +194,9 @@ function StageHead({ run, job, plan, turn, detail, project: p, onOpen, stage, on
   // "Building" until the film reaches its end card)
   const state = filmState(th, told === 'running' && run && !run.outcome && job ? ENDED[job.status] ?? told : told);
   const tech = detail === 'technical';
-  const from = plan ? plan.job.startedAt ?? plan.job.createdAt : job?.startedAt;   // the turn began at Approve, with its plan
+  // the build time counts from the Site map step (clockStart): none before it
+  const mapAt = th ? clockStart(th.schedule.intro.sitemap, th.t) : null;
+  const from = th && mapAt !== null ? new Date(th.ev.t0 + mapAt).toISOString() : null;
   const reveal = th?.schedule.reveal.data;
   const schema = th && reveal ? { drawn: reveal.tables.filter((x) => x.at <= th.t).length, tables: reveal.tables.length, links: reveal.relations.length, whole: th.t >= reveal.overviewAt } : null;
   // (a replay shows its own moment: before its events are on the page it is at its start, never the build's end)
@@ -242,7 +250,7 @@ function StageHead({ run, job, plan, turn, detail, project: p, onOpen, stage, on
       </p>
       <span className="k-sr" aria-live="polite">{caption?.title}</span>{/* (the scene is said as it changes; its line, which counts as it goes, is read where it is) */}
       <div className="s-bh__end">
-        {running ? <span className="s-bh__time" {...tip('Since Approve')}><Icon name="timer" size="sm" /><Clock from={from} /></span>
+        {running ? from && <span className="s-bh__time" {...tip('Since the site map')}><Icon name="timer" size="sm" />{th && th.mode !== 'live' && mapAt !== null ? <span className="s-build-clock k-num">{fmt((th.t - mapAt) / 1000)}</span> : <Clock from={from} />}</span>
           : took && <span className="s-bh__time" data-over=""><Icon name="timer" size="sm" /><span className="k-num">Built in {took}</span></span>}
         {tech && <span className="s-bh__cost s-build-cost k-num" aria-live="off" data-k-fade>${cost.toFixed(2)}</span>}
         {running && stop && (
@@ -327,8 +335,9 @@ function SiteHead({ run, job, plan, turn, detail, project: p, onOpen, film, onPi
   // a build that has passed is being made until the film reaches its end card; a replay shows its own moment
   const state: HeadState = film && replay ? (film.frame.end === 'running' ? 'running' : film.frame.end === 'ready' ? 'done' : film.frame.end === 'failed' ? 'failed' : 'stopped')
     : film && base === 'done' && film.frame.end !== 'ready' ? 'running' : base;
-  // the turn began at Approve, with its plan: the clock counts from there, as the film does
-  const from = plan ? plan.job.approvedAt ?? plan.job.startedAt ?? plan.job.createdAt : job?.startedAt;
+  // the build time counts from the Site map step (clockStart): none during the design
+  const mapAt = film ? clockStart(film.schedule.mapStart, film.t) : null;
+  const from = film && mapAt !== null ? new Date(film.ev.t0 + mapAt).toISOString() : null;
   const rail = film?.frame.rail;
   let steps: Step[] = rail
     ? rail.map((r) => ({ key: r.scene as Step['key'], scene: r.scene as SceneKey, label: r.label, s: siteStepState(r.status), text: siteCount(r) }))
@@ -345,9 +354,9 @@ function SiteHead({ run, job, plan, turn, detail, project: p, onOpen, film, onPi
   const shown = current >= 0 ? current : Math.max(0, lastOf((x) => x.s === 'done'));
   const caption = film?.frame.caption;
   const cost = (turn?.runs.reduce((c, x) => c + x.job.costUsd, 0) ?? 0) + (plan?.job.costUsd ?? 0);
-  // from Approve to the Build's end (the film's own clock, where it has it)
+  // from the Site map step to the Build's end (the film's own clock, where it has it)
   const end = film?.state?.end;
-  const took = state !== 'done' ? null : end?.kind === 'ready' && end.at !== null ? fmt(end.at / 1000) : from && job?.endedAt ? fmt(secsOf(from, job.endedAt)) : null;
+  const took = state !== 'done' || mapAt === null ? null : end?.kind === 'ready' && end.at !== null ? fmt(Math.max(0, end.at - mapAt) / 1000) : from && job?.endedAt ? fmt(secsOf(from, job.endedAt)) : null;
   const running = state === 'running';
   return (
     <header className="s-build-head s-bh" data-state={state ?? ''}>
@@ -386,7 +395,7 @@ function SiteHead({ run, job, plan, turn, detail, project: p, onOpen, film, onPi
       </p>
       <span className="k-sr" aria-live="polite">{caption?.title}</span>
       <div className="s-bh__end">
-        {running ? <span className="s-bh__time" {...tip('Since Approve')}><Icon name="timer" size="sm" />{replay && film ? <span className="s-build-clock k-num">{fmt(film.t / 1000)}</span> : <Clock from={from} />}</span>
+        {running ? from && mapAt !== null && <span className="s-bh__time" {...tip('Since the site map')}><Icon name="timer" size="sm" />{replay && film ? <span className="s-build-clock k-num">{fmt((film.t - mapAt) / 1000)}</span> : <Clock from={from} />}</span>
           : took && <span className="s-bh__time" data-over=""><Icon name="timer" size="sm" /><span className="k-num">Built in {took}</span></span>}
         {tech && <span className="s-bh__cost s-build-cost k-num" aria-live="off" data-k-fade>${cost.toFixed(2)}</span>}
         {running && stop && (

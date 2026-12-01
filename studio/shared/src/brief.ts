@@ -264,18 +264,21 @@ export const accessSchema = z.object({
   manageAccountsBy: z.array(key).default([]),
   /** a reset link by email when someone forgets their password */
   reset: z.boolean().default(true),
-  /** people who sign up themselves confirm their email address first */
-  verifyEmail: z.boolean().default(false),
-  /** a code from an authenticator app at sign-in: off, offered to whoever wants it, or required for some roles */
-  twoFactor: z.enum(['off', 'offered', 'required']).default('offered'),
-  requireFor: z.array(key).default([]),
+  /** Confirming an email at sign-up: generated apps never ask (2026-12-01). Still read, so an older brief parses; always off. */
+  verifyEmail: z.preprocess(() => false, z.boolean()),
+  /**
+   * Two-factor sign-in: generated apps have none (2026-12-01). Both keys are still read, so an older brief parses, and
+   * whatever it says becomes off, for nobody.
+   */
+  twoFactor: z.preprocess(() => 'off', z.enum(['off', 'offered', 'required'])),
+  requireFor: z.preprocess(() => [], z.array(key)),
   /** sign in from a link sent by email, besides the password */
   magicLink: z.boolean().default(false),
   /** people may close their own account */
   closeAccount: z.boolean().default(true),
 });
 export type BriefAccess = z.infer<typeof accessSchema>;
-const ACCESS_DEFAULT: BriefAccess = { signIn: 'accounts', signUp: [], inviteBy: [], manageAccountsBy: [], reset: true, verifyEmail: false, twoFactor: 'offered', requireFor: [], magicLink: false, closeAccount: true };
+const ACCESS_DEFAULT: BriefAccess = { signIn: 'accounts', signUp: [], inviteBy: [], manageAccountsBy: [], reset: true, verifyEmail: false, twoFactor: 'off', requireFor: [], magicLink: false, closeAccount: true };
 
 export const SCREEN_KINDS = ['dashboard', 'list', 'record', 'board', 'calendar', 'form', 'public'] as const;
 export const PUBLIC_SITE = ['none', 'pages', 'site'] as const;

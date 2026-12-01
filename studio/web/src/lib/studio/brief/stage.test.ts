@@ -485,13 +485,16 @@ describe('each app looks like itself: its brand on its poster, its people as pro
     expect(desk.persona?.name).toBe('Priya Shah');
     expect(desk.works.map((w) => `${w.n} ${w.label}`)).toEqual(['1 Bookings', '3 Billing']);
     const facts = new Map(roleFacts(desk).map((f) => [f.kind, f]));
-    expect(facts.get('gets')).toMatchObject({ text: 'Invited by the operations manager', items: ['Two-step sign-in'] });
+    // (no two-factor badge: generated apps have none, whatever an older brief asks)
+    expect(facts.get('gets')).toMatchObject({ text: 'Invited by the operations manager' });
+    expect(facts.get('gets')?.items ?? []).not.toContain('Two-step sign-in');
     expect(facts.get('works')?.items).toEqual(['01 Bookings', '03 Billing']);
     // all they do: the first `CAN_MAX` as chips, the rest counted (none dropped unsaid)
     const can = facts.get('can')!;
     expect(desk.does).toHaveLength(7);
     expect([can.items.length, can.more]).toEqual([CAN_MAX, 7 - CAN_MAX]);
-    expect(roleFacts(patient).find((f) => f.kind === 'gets')).toMatchObject({ text: 'Signs up on their own', items: ['Confirms their email'] });
+    // (no email to confirm: a person who signs up is in at once, whatever an older brief asks)
+    expect(roleFacts(patient).find((f) => f.kind === 'gets')).toMatchObject({ text: 'Signs up on their own', items: [] });
     // where they start, and how many more pages they use
     const start = facts.get('starts');
     if (desk.landsOn) expect(start).toMatchObject({ text: desk.landsOnTitle, more: desk.pages - 1 });

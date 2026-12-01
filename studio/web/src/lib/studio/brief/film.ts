@@ -52,8 +52,8 @@ export type FilmIntro = {
 export type FilmModule = { key: string; label: string; summary: string; records: string[]; things: string[]; roles: string[]; derived: boolean };
 /** How a person gets in: signs up, is invited, has an account made for them, or the app opens with no sign-in at all. */
 export type FilmGets = 'self' | 'invite' | 'created' | 'none';
-/** What a person's sign-in asks of them besides their password: a code from an authenticator app (`twoStep`), their email confirmed first (`email`). */
-export type FilmBadge = 'twoStep' | 'email';
+/** What a person's sign-in asks of them besides their password: their email confirmed first (`email`). */
+export type FilmBadge = 'email';
 /** A kind of page, as the Brief writes its screens. */
 export type FilmPageKind = Brief['screens'][number]['kind'];
 /**
@@ -303,11 +303,8 @@ function make(stored: Brief, spec: FilmSpec | null, name: string): Film {
     const getsWords = gets === 'self' ? 'Signs up on their own'
       : gets === 'invite' ? (inviters.length ? `Invited by ${listOf(inviters, 'or')}` : 'Invited by an admin')
       : gets === 'created' ? 'Account made for them' : gets === 'none' ? 'No sign-in needed' : '';
-    // (what their sign-in asks besides: a code where the Brief requires one for them, their email confirmed where they sign up on their own)
-    const badges: FilmBadge[] = gets === 'none' || !gets ? [] : [
-      ...(access.twoFactor !== 'off' && access.requireFor.includes(r.key) ? ['twoStep' as const] : []),
-      ...(access.verifyEmail && gets === 'self' ? ['email' as const] : []),
-    ];
+    // (what their sign-in asks besides the password: nothing now; apps have no two-factor sign-in and no email to confirm)
+    const badges: FilmBadge[] = [];
     const screen = r.landsOn ? b.screens.find((s) => s.key === r.landsOn) : undefined;
     const does = [...new Set([
       ...b.lifecycles.flatMap((l) => l.moves.filter((mv) => mv.roles.includes(r.key)).map((mv) => mv.label)),
@@ -435,7 +432,7 @@ export const ROLE_FACTS = { gets: 'Gets in', starts: 'Starts on', works: 'Works 
 /** The most of what a person can do their card shows as chips: the rest is one chip that counts them ("+3 more"; five are shown as five). */
 export const CAN_MAX = 4;
 /** What a person's sign-in asks of them besides their password, in words. */
-export const BADGE_WORDS: Record<FilmBadge, string> = { twoStep: 'Two-step sign-in', email: 'Confirms their email' };
+export const BADGE_WORDS: Record<FilmBadge, string> = { email: 'Confirms their email' };
 /** The rest of a row of chips counted, and the pages a person uses besides the one they start on. */
 export const moreOf = (n: number) => `+${n} more`;
 export const morePages = (n: number) => `${moreOf(n)} ${n === 1 ? 'page' : 'pages'}`;

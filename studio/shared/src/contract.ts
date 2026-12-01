@@ -46,12 +46,10 @@ export function authOf(b: Pick<Brief, 'roles' | 'access'>): AppAuth | undefined 
   const invited = expr([...a.signUp.filter((s) => s.how === 'invite').map((s) => s.role), ...a.signUp.filter((s) => s.how === 'created' && a.inviteBy.includes(s.role)).map((s) => s.role)]);
   const by = expr(a.inviteBy);
   const admin = expr(a.manageAccountsBy);
-  const required = expr(a.requireFor);
   return {
     reset: a.reset,
-    ...(a.verifyEmail && self ? { verify: self } : {}),
     invite: by && invited ? { by, roles: invited } : false,
-    twoFactor: a.twoFactor === 'off' ? false : a.twoFactor === 'required' && required ? { require: required } : true,
+    twoFactor: false,   // (generated apps have no two-factor sign-in)
     magicLink: a.magicLink,
     deleteAccount: a.closeAccount,
     ...(admin ? { admin } : {}),

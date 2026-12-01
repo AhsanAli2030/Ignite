@@ -102,6 +102,8 @@ export type LiveWindowState = {
   opening: boolean;
   /** Following waits: the person is moving around in the frame. */
   paused: boolean;
+  /** The build has passed and no page is pinned: the window rests (it moves and signs in only when the person asks). */
+  rest: boolean;
   link: LiveLink;
   /** A page of the build (or of the plan) by id: what a pinned page that is not live yet is called. */
   pageOf: (id: string) => { title: string; path?: string; state?: string } | null;
@@ -178,7 +180,7 @@ export function useLiveWindow(stage: BuildStage, project: Project): LiveWindowSt
   const [follow] = useState(() => new LiveFollow());
   const [frame] = useState(() => new FrameLink());
   useEffect(() => () => follow.dispose(), [follow]);
-  useEffect(() => { follow.set(live, logins, run); }, [follow, live, logins, run]);
+  useEffect(() => { follow.set(live, logins, run, over === 'ready'); }, [follow, live, logins, run, over]);
   const snap = useSyncExternalStore(follow.subscribe, follow.snapshot, follow.snapshot);
   const ids = useMemo(() => new Set(live.map((p) => p.id)), [live]);
   const link = useMemo<LiveLink>(() => ({ setWho: follow.setWho, touch: follow.touch, shown: follow.shown, skip: follow.skip }), [follow]);
@@ -188,7 +190,7 @@ export function useLiveWindow(stage: BuildStage, project: Project): LiveWindowSt
   }, [pages, plan]);
   return useMemo(() => ({
     webUrl, live: ids, showing: snap.showing, pinned: snap.pinned, pin: follow.pin, logins, frame, viewAs: frame.viewAs,
-    pages: live, opening: snap.opening, paused: snap.paused, link, pageOf, over, replay, blocked, name: project.name, roles: book,
+    pages: live, opening: snap.opening, paused: snap.paused, rest: snap.rest, link, pageOf, over, replay, blocked, name: project.name, roles: book,
   }), [webUrl, ids, snap, follow, logins, frame, live, link, pageOf, over, replay, blocked, project.name, book]);   // (the same object while the window's state is: the theater's clock moves many times a second)
 }
 
@@ -279,14 +281,16 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
   const meta = live.showing ? live.pageOf(live.showing) : null;
   const key = target ? `${target.id}@${target.v}` : '';
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());   // the people the app would not sign in (a 2FA account, a changed password)
-  const needIn = (b: (typeof bridges)[number]) => (target ? needOf(target, b.ready ? b.who : null, live.logins) : null);
+  // at rest the window changes nobody's sign-in by itself (the person's own tab shares the app's cookies): a page opens as whoever is there
+  const needFor = (p: LivePage, w: string | null): Need => (live.rest ? { kind: 'any' } : needOf(p, w, live.logins));
+  const needIn = (b: (typeof bridges)[number]) => (target ? needFor(target, b.ready ? b.who : null) : null);
   // the frame the page is to open in: the one behind, once there is a page on screen to keep there
   const drive: Slot = shown ? (front === 0 ? 1 : 0) : front;
   const driven = bridges[drive];
   const need = needIn(driven);
   // there: at the page, signed in as it needs, and (an app that says so) drawn
   const arrivedIn = (b: (typeof bridges)[number]) =>
-    !!target && b.ready && same(b.path, target.path) && (!b.paints || same(b.painted, target.path)) && whoFits(needOf(target, b.who, live.logins), b.who, b.version >= 4, failed);
+    !!target && b.ready && same(b.path, target.path) && (!b.paints || same(b.painted, target.path)) && whoFits(needFor(target, b.who), b.who, b.version >= 4, failed);
 
   // what each frame was loaded with (`k`: a new number loads it anew). Both share the app's cookies, so a sign-in in one leaves the other holding the
   // person before it (`epoch`): it is loaded anew before it is used again
@@ -333,7 +337,7 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
     return () => stops.forEach((stop) => stop());
   }, [listenFirst, listenSecond]);
   const asked = useRef<string | null>(null);   // the page Studio asked for last: a move it did not ask for is the person's own
-  const { link, logins, opening } = live;
+  const { link, logins, opening, rest } = live;
   const { ready, who: whoNow, path: pathNow, signIn, signOut, navigate } = driven;
   const driveSrc = srcs[drive], gen = answered.n;
   const onScreenThere = arrivedIn(bridge);
@@ -359,7 +363,7 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
       if (silent && driveSrc && !same(driveSrc.path, target.path)) { asked.current = target.path; const t = setTimeout(() => load(drive, target.path, gen)); return () => clearTimeout(t); }
       return;
     }
-    const n = needOf(target, whoNow, logins);
+    const n = rest ? ({ kind: 'any' } as Need) : needOf(target, whoNow, logins);
     const can = driven.version >= 4;
     const step = n.kind === 'in' && can && whoNow !== n.login.email && !failed.has(n.login.email) ? `in:${n.login.email}`
       : n.kind === 'out' && can && whoNow ? 'out'
@@ -379,7 +383,7 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
       queueMicrotask(() => signedAnew(drive));
       void signOut(target.path).then((a) => { if (!a.ok && a.error !== BUSY) { setFailed((s) => new Set(s).add('')); doing.current = null; } });
     } else navigate(target.path);
-  }, [target, key, opening, up, onScreenThere, usable, link, ready, whoNow, pathNow, signIn, signOut, navigate, logins, failed, silent, driveSrc, driven.version, base, gen, loads, shown, drive, load, signedAnew, holdOnScreen]);
+  }, [target, key, opening, up, onScreenThere, usable, link, ready, whoNow, pathNow, signIn, signOut, navigate, logins, failed, silent, driveSrc, driven.version, base, gen, loads, shown, drive, load, signedAnew, holdOnScreen, rest]);
 
   // the app came back while the window rests on a page: the frame on screen loads where it was
   const resting = shown && !opening && up !== false && !!src && src.base === base && src.n !== gen;
@@ -399,7 +403,7 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
   useLayoutEffect(() => {
     giveUp.current = () => {
       if (!showingId) return;
-      if (driven.paints) { link.skip(showingId); return; }
+      if (driven.paints && !rest) { link.skip(showingId); return; }   // (at rest: shown as it is, e.g. the front door sending a signed-in person on)
       if (drive !== front && driven.ready) setFront(drive);
       link.shown(showingId);
     };
@@ -409,6 +413,17 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
     const t = setInterval(() => giveUp.current(), says ? PAINT_MS : OPEN_MS);   // (again while it stays on its way: another page may have come in since)
     return () => clearInterval(t);
   }, [showingId, key, waiting, aimed, says]);
+
+  /* ---- the build has passed: the window goes to the app's front door, once, and stays (a replay, a pinned page and an app that is asleep are left as they are) ---- */
+  const restedFor = useRef<string | null>(null);
+  const canRest = rest && !live.replay && shown && !opening && up !== false && bridge.ready;
+  const goHome = bridge.navigate;
+  useEffect(() => {
+    if (!rest) { restedFor.current = null; return; }
+    if (!canRest || restedFor.current === base) return;
+    restedFor.current = base;
+    if (bridge.path && !same(bridge.path, '/')) { asked.current = '/'; goHome('/'); }
+  }, [rest, canRest, base, goHome]);   // eslint-disable-line react-hooks/exhaustive-deps -- once per rest, wherever the frame is then
 
   /* ---- the person moving around in the frame: following waits (a click into it takes the window's focus; a move Studio did not ask for) ---- */
   const landing = useRef(true);
@@ -535,7 +550,8 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
               <MenuItem label="Sign out" icon="sign-out" disabled={!canSign ? 'Not from here: this app was built before Studio could sign in' : who === '' ? 'Nobody is signed in' : null} onSelect={() => switchTo(null)} />
             </Menu>
           )}
-          <button
+          {/* (at rest there is nothing to follow: the switch shows only a pinned page, and lets it go) */}
+          {!live.rest && <button
             type="button" className="s-lw__follow" data-on={live.pinned ? undefined : ''} data-paused={!live.pinned && live.paused ? '' : undefined}
             onClick={() => live.pin(live.pinned ? null : live.showing)} disabled={!live.pinned && !live.showing}
             {...tip(live.pinned ? 'Show each page as soon as it is ready' : 'Stay on this page')}
@@ -545,7 +561,7 @@ export const LiveWindow = memo(function LiveWindow({ live, project, className, r
             ) : (
               <><span className="s-lw__dot" aria-hidden="true" /><span className="s-lw__follow-words" data-trunc>{live.paused ? 'Following · paused' : 'Following the build'}</span><span className="s-lw__follow-short">{live.paused ? 'Paused' : 'Following'}</span></>
             )}
-          </button>
+          </button>}
           <Seg label="Device" size="sm" className="s-lw__size">
             {(Object.keys(DEVICES) as Device[]).map((k) => (
               <SegItem key={k} pressed={device === k} aria-label={DEVICES[k].label} {...tip(DEVICES[k].label)} onClick={() => setDevice(k)}><Icon name={DEVICES[k].icon} size="sm" /></SegItem>

@@ -1983,7 +1983,7 @@ still wins over both. Rules:
 | `account.email.sent` | `Check the new inbox for a confirmation link` |  |
 | `account.email.pending` | `Waiting for {email}` | `{email}` |
 | `account.security.title` | `Security` |  |
-| `account.security.lead` | `Your password and two-factor sign-in.` |  |
+| `account.security.lead` | `Your password.` |  |
 | `account.password.title` | `Password` |  |
 | `account.password.current` | `Current password` |  |
 | `account.password.new` | `New password` |  |

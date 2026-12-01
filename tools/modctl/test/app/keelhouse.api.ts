@@ -23,7 +23,7 @@ const CARD_OK = { number: '4242 4242 4242 4242', expMonth: 12, expYear: year, cv
 const CARD_DECLINED = { number: '4000 0000 0000 0002', expMonth: 12, expYear: year, cvc: '123' };
 const totp = (secret: string, ahead = 0) => codeAt(secret, Math.floor(Date.now() / STEP_MS) + ahead);
 
-/** An owner's session: two-factor set up the first time (their role requires it), kept for the rest of the run. */
+/** An owner's session, kept for the rest of the run. The spec requires two-factor of owners: apps have none, so they sign in with the password alone. */
 const owners = new Map<string, Session>();
 async function owner(t: TestKit, who: { email: string; password: string }): Promise<Session> {
   const key = `${t.runId}:${who.email}`;
@@ -31,11 +31,9 @@ async function owner(t: TestKit, who: { email: string; password: string }): Prom
   if (have) return have;
   const s = device(t);
   const r = await s.req('POST', '/auth/login', who);
-  t.assert(r.status === 200 && r.body.twoFactorSetup, `${who.email} signs in and is asked to set up two-factor (${JSON.stringify(r.body).slice(0, 160)})`);
-  const blocked = await s.req('GET', '/keelhouse/tasks');
-  t.eq([blocked.status, blocked.body.code], [403, 'TWO_FACTOR_SETUP'], `${who.email} reaching tasks before setting it up`);
-  const setup = await s.req('POST', '/auth/two-factor/setup', {});
-  t.eq((await s.req('POST', '/auth/two-factor/enable', { code: totp(setup.body.secret) })).status, 200, 'two-factor on');
+  t.assert(r.status === 200 && r.body.user && !r.body.twoFactorSetup && !r.body.twoFactor, `${who.email} signs in with the password alone (${JSON.stringify(r.body).slice(0, 160)})`);
+  t.eq((await s.req('GET', '/keelhouse/tasks')).status, 200, `${who.email} reaches tasks at once`);
+  t.eq((await s.req('POST', '/auth/two-factor/setup', {})).status, 404, 'no two-factor to set up');
   owners.set(key, s);
   return s;
 }
@@ -171,23 +169,16 @@ export const tests: TestCase[] = [
   },
   {
     id: 'KH-U2',
-    name: 'U2 + U5: sign up with a new workspace; confirm the address first; an owner must turn on two-factor before reaching the work',
+    name: 'U2 + U5: sign up with a new workspace and be in at once: no email to confirm, no two-factor step (apps have neither)',
     async run(t) {
       const email = `founder-${t.uid()}@example.com`;
       const up = await device(t).req('POST', '/workspaces/sign-up', { email, password: 'founder-pass-1', firstName: 'Fay', lastName: 'Moss', workspace: 'Moss & Co' });
-      t.eq([up.status, up.body.verify], [200, true], `signed up, asked to confirm (${JSON.stringify(up.body).slice(0, 160)})`);
-      const early = await device(t).req('POST', '/auth/login', { email, password: 'founder-pass-1' });
-      t.eq([early.status, early.body.code], [403, 'VERIFY_EMAIL'], 'signing in before confirming');
-      const token = await linkIn(t, email, 'verify');
-      t.eq((await device(t).req('POST', '/auth/verify', { token })).status, 200, 'confirmed');
+      t.eq([up.status, !!up.body.verify], [200, false], `signed up, nothing to confirm (${JSON.stringify(up.body).slice(0, 160)})`);
       const s = device(t);
       const inNow = await s.req('POST', '/auth/login', { email, password: 'founder-pass-1' });
-      t.eq([inNow.status, inNow.body.twoFactorSetup], [200, true], 'signed in; asked to set up two-factor (owners must)');
-      t.eq((await s.get('/keelhouse/tasks')).body.code, 'TWO_FACTOR_SETUP', 'the work waits for it');
+      t.eq([inNow.status, !!inNow.body.twoFactorSetup], [200, false], 'signed in; no two-factor to set up');
       const mine = (await s.get('/workspaces')).body.data as { name: string; role: string }[];
       t.eq(mine.map((w) => `${w.name}:${w.role}`), ['Moss & Co:OWNER'], 'their own workspace, as its owner');
-      const setup = await s.req('POST', '/auth/two-factor/setup', {});
-      await s.req('POST', '/auth/two-factor/enable', { code: totp(setup.body.secret) });
       const tasks = await s.get('/keelhouse/tasks');
       t.eq([tasks.status, tasks.body.data.length], [200, 0], 'an empty workspace of their own');
       t.eq((await device(t).req('POST', '/workspaces/sign-up', { email, password: 'x-pass-1234', firstName: 'X', workspace: 'Again' })).status, 409, 'the same address again');

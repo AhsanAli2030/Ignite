@@ -238,7 +238,7 @@ export class AccountService {
     if (acct && !acct.emailVerifiedAt && this.cfg.verify.includes(user.role)) {
       throw new ForbiddenException({ message: 'Confirm your email address first: we sent you a link', statusCode: 403, code: 'VERIFY_EMAIL', email: user.email });
     }
-    if (acct?.totpEnabledAt) {
+    if (acct?.totpEnabledAt && this.cfg.twoFactor.offered) {
       const ticket = await this.issue('twofactor', user.email, { userId: user.id, data: { method } });
       return { twoFactor: { ticket, expiresAt: new Date(this.now().getTime() + TTL.twofactor) } };
     }

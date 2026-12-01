@@ -186,8 +186,16 @@ export function homeOf(live: readonly LivePage[], who: string | null, logins: re
   return plain.find((p) => sameAccount(p, who, logins)) ?? plain[0] ?? live[0] ?? null;
 }
 
-/** What the window shows, as the follow policy decided: the page (`showing`), the one the person pinned, whether it is still opening (`opening`: not on screen yet), and whether following waits for the person (`paused`). */
-export type FollowSnap = { showing: string | null; pinned: string | null; opening: boolean; paused: boolean };
+/**
+ * What the window shows, as the follow policy decided: the page (`showing`), the one the person pinned, whether it is still opening (`opening`: not on
+ * screen yet), whether following waits for the person (`paused`), and whether the build is over and the window rests (`rest`: it moves and signs in only
+ * when the person asks).
+ */
+export type FollowSnap = { showing: string | null; pinned: string | null; opening: boolean; paused: boolean; rest: boolean };
+
+/** The page a window at rest opens when it has shown none: the app's front door (`/`), else the first it can show as it is (homeOf). */
+export const frontDoor = (live: readonly LivePage[], who: string | null, logins: readonly DemoLogin[]): LivePage | null =>
+  live.find((p) => p.path === '/') ?? homeOf(live, who, logins);
 
 /**
  * The follow policy as a store: `set` gives it the live pages and the demo people (another `run` starts afresh); the window tells it who is signed in in
@@ -205,17 +213,20 @@ export class LiveFollow {
   private revealed = 0;
   /** When the person last moved around in the frame (ms). */
   private touched = 0;
+  /** The build has passed: nothing is followed any more (the person's own tab keeps who they signed in as). */
+  private ended = false;
   /** The version of each page shown so far, and when each followed page became live (ms: a page left waiting goes first in the end). */
   private seen = new Map<string, string>();
   private waited = new Map<string, number>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private subs = new Set<() => void>();
-  private snap: FollowSnap = { showing: null, pinned: null, opening: false, paused: false };
+  private snap: FollowSnap = { showing: null, pinned: null, opening: false, paused: false, rest: false };
 
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
   snapshot = () => this.snap;
 
-  set(live: readonly LivePage[], logins: readonly DemoLogin[], run: string) {
+  set(live: readonly LivePage[], logins: readonly DemoLogin[], run: string, ended = false) {
+    this.ended = ended;
     if (run !== this.run) {
       this.run = run;
       this.seen.clear(); this.waited.clear();
@@ -243,6 +254,7 @@ export class LiveFollow {
   /** The page following is on its way to wasn't drawn in time: the next one is tried instead, if there is one (else it stays on its way). A pinned page is waited for. */
   skip = (id: string) => {
     if (this.pinned || this.cur !== id || this.revealed) return;
+    if (this.ended) { this.revealed = Date.now(); this.decide(); return; }   // (at rest nothing else is tried: the window shows what it has)
     const p = pickNext(this.live, { seen: this.seen, current: id, who: this.who, logins: this.logins, waited: this.waited, now: Date.now() });
     if (p) { this.go(p); this.decide(); }
   };
@@ -264,6 +276,11 @@ export class LiveFollow {
     if (this.pinned) {
       const p = this.live.find((x) => x.id === this.pinned);
       if (p) this.seen.set(p.id, p.v);
+    } else if (this.ended) {
+      // the app is ready: the window rests. A window that has shown nothing yet opens the front door, once; one that was following stays where it
+      // is (the page on its way counts as arrived), and the window itself goes to the front door (live-window.tsx)
+      if (!this.cur) { const p = frontDoor(this.live, this.who, this.logins); if (p) this.go(p); }
+      else if (!this.revealed && this.snap.showing === this.cur && !this.snap.rest) this.revealed = now;
     } else {
       const here = this.cur ? this.live.find((x) => x.id === this.cur) : undefined;
       const next = () => pickNext(this.live, { seen: this.seen, current: this.cur, who: this.who, logins: this.logins, waited: this.waited, now });
@@ -277,9 +294,10 @@ export class LiveFollow {
         else { const p = next(); if (p) this.go(p); }
       }
     }
-    const snap: FollowSnap = { showing: this.pinned ?? this.cur, pinned: this.pinned, opening: !!(this.pinned ?? this.cur) && !this.revealed, paused };
+    const rest = this.ended && !this.pinned;
+    const snap: FollowSnap = { showing: this.pinned ?? this.cur, pinned: this.pinned, opening: !!(this.pinned ?? this.cur) && !this.revealed, paused: paused && !rest, rest };
     const s = this.snap;
-    if (s.showing !== snap.showing || s.pinned !== snap.pinned || s.opening !== snap.opening || s.paused !== snap.paused) {
+    if (s.showing !== snap.showing || s.pinned !== snap.pinned || s.opening !== snap.opening || s.paused !== snap.paused || s.rest !== snap.rest) {
       this.snap = snap;
       this.subs.forEach((f) => f());
     }

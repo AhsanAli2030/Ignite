@@ -746,36 +746,17 @@ export const tests: TestCase[] = [
   },
   {
     id: 'CP-U5',
-    name: 'U5: two-factor sign-in: set up with a code, then every sign-in needs one (each code once; recovery codes once; five wrong codes end the try)',
+    name: 'U5: no two-factor sign-in (switched off in every app): nothing to set up, the account says so, and sign-in is the password alone',
     async run(t) {
       const { email, password, session } = await t.register();
       const setup = await session.req('POST', '/auth/two-factor/setup', {});
-      t.eq(setup.status, 200, 'setup');
-      t.assert(String(setup.body.uri).startsWith('otpauth://totp/'), `an authenticator link: ${setup.body.uri}`);
-      t.eq((await session.req('POST', '/auth/two-factor/enable', { code: '000000' })).status, 400, 'a wrong code turns nothing on');
-      const on = await session.req('POST', '/auth/two-factor/enable', { code: totp(setup.body.secret) });
-      t.eq(on.status, 200, `turned on (${JSON.stringify(on.body).slice(0, 120)})`);
-      t.eq(on.body.recoveryCodes.length, 10, 'ten recovery codes, shown once');
-      const first = await signIn(t, email, password);
-      t.eq(first.status, 200, 'the password step');
-      t.assert(first.body.twoFactor?.ticket && !first.body.user, 'a ticket for the second step, not a session');
-      t.eq((await first.s.get('/auth/me')).status, 401, 'no session yet');
-      // the code just used to turn it on can't be used again; the next one can
-      const replay = await first.s.req('POST', '/auth/two-factor', { ticket: first.body.twoFactor.ticket, code: totp(setup.body.secret) });
-      t.eq(replay.status, 401, 'the code already used');
-      const next = await first.s.req('POST', '/auth/two-factor', { ticket: first.body.twoFactor.ticket, code: totp(setup.body.secret, 1) });
-      t.eq(next.status, 200, `the next code (${JSON.stringify(next.body).slice(0, 120)})`);
-      t.eq((await first.s.get('/auth/me')).status, 200, 'signed in after the second step');
-      const second = await signIn(t, email, password);
-      const rec = await second.s.req('POST', '/auth/two-factor', { ticket: second.body.twoFactor.ticket, recoveryCode: on.body.recoveryCodes[0].toUpperCase() });
-      t.eq(rec.status, 200, 'a recovery code (any case)');
-      const third = await signIn(t, email, password);
-      t.eq((await third.s.req('POST', '/auth/two-factor', { ticket: third.body.twoFactor.ticket, recoveryCode: on.body.recoveryCodes[0] })).status, 401, 'the same recovery code again');
-      for (let i = 0; i < 4; i++) await third.s.req('POST', '/auth/two-factor', { ticket: third.body.twoFactor.ticket, code: '123456' });
-      const ended = await third.s.req('POST', '/auth/two-factor', { ticket: third.body.twoFactor.ticket, code: totp(setup.body.secret, 1) });
-      t.eq(ended.status, 404, 'after five wrong tries the ticket is spent, even for a right code');
+      t.eq(setup.status, 404, `no setup (${JSON.stringify(setup.body).slice(0, 120)})`);
       const acct = await t.get('/auth/account', email);
-      t.eq([acct.twoFactor.enabled, acct.twoFactor.recoveryLeft], [true, 9], 'on, with nine recovery codes left');
+      t.eq([acct.twoFactor.offered, acct.twoFactor.required, acct.twoFactor.enabled], [false, false, false], 'not offered, not required, not on');
+      const again = await signIn(t, email, password);
+      t.eq(again.status, 200, 'the password step');
+      t.assert(again.body.user && !again.body.twoFactor && !again.body.twoFactorSetup, `a session at once, no second step (${JSON.stringify(again.body).slice(0, 120)})`);
+      t.eq((await again.s.get('/auth/me')).status, 200, 'signed in');
     },
   },
   {
