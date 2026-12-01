@@ -94,6 +94,8 @@ done
 [[ -n "${PIXABAY_API_KEY:-}" ]] && set_env $API_ENV PIXABAY_API_KEY "$PIXABAY_API_KEY"
 [[ -n "${PEXELS_API_KEY:-}" ]] && set_env $API_ENV PEXELS_API_KEY "$PEXELS_API_KEY"
 [[ -n "$CHROME" ]] && set_env $API_ENV STUDIO_CHROME "$CHROME"
+# an app nobody opened for this many days is packed down to its database, settings and spec (made again when opened)
+set_env $API_ENV STUDIO_KEEP_APP_DAYS "${STUDIO_KEEP_APP_DAYS:-3}"
 chmod 600 $API_ENV
 
 WEB_ENV=studio/web/.env.local
@@ -121,6 +123,9 @@ if [[ -n "${E2B_API_KEY:-}" ]]; then
   echo "==> E2B sandbox template"
   bun run e2b:template
 fi
+
+# the package download cache (installed packages are hard links or copies of their own: nothing installed changes)
+bun pm cache rm >/dev/null 2>&1 || true
 
 echo "==> Restart"
 sudo systemctl restart studio-api studio-web

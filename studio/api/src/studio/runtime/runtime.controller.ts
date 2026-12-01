@@ -3,6 +3,8 @@ import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { createReadStream, existsSync } from 'node:fs';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { isPacked } from '../app-storage';
+import { PreviewService } from '../preview.service';
 import { ProjectsService } from '../projects.service';
 import { RuntimeService, type RuntimeKind } from './runtime.service';
 
@@ -17,9 +19,11 @@ const MAX_SAVE = 200 * 1048576;
 @ApiTags('runtime')
 @Controller('studio/runtime')
 export class RuntimeController {
-  constructor(private projects: ProjectsService, private runtime: RuntimeService) {}
+  constructor(private projects: ProjectsService, private runtime: RuntimeService, private preview: PreviewService) {}
 
   private async kind(user: AuthUser, slug: string): Promise<RuntimeKind> {
+    // (an app packed down while idle has its code made again first: app-storage.ts)
+    if (isPacked(slug)) await this.preview.unpackFirst(slug);
     const p = await this.projects.find(user, slug);
     return p.kind === 'SITE' ? 'site' : 'app';
   }

@@ -417,6 +417,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async execute(run: Run) {
+    // (an app packed down while idle has its code made again before anything works on it; a failure shows in the job's own steps)
+    if (!currentMachine()) await this.preview.unpackFirst(run.slug).catch((e: Error) => this.log.warn(e.message));
     if (run.kind === 'SPEC') return this.executeSpec(run);
     if (run.kind === 'LOOK') return this.executeLook(run);
     if (run.kind === 'CHANGE') return this.executeChange(run);

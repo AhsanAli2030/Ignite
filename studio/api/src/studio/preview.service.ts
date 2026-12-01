@@ -7,6 +7,7 @@ import path from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { GEN, GEN_SITES, PREVIEW_API_ENTRY, REPO, SNAP_ENTRY, previewDir, shotsDir, thumbsDir } from './paths';
 import { alive, killGroup, listening, onMachine, spawnGroup, waitHttp } from './proc';
+import { fileDb, isPacked, pack, unpack } from './app-storage';
 
 /**
  * `pid`: the app's website (an older preview's, and a website's: the whole app); `apiPid`: its API, run apart (start); `slow`: that API started the old
@@ -15,6 +16,18 @@ import { alive, killGroup, listening, onMachine, spawnGroup, waitHttp } from './
 type Preview = { slug: string; pid: number; apiPid?: number; slow?: boolean; webPort: number; apiPort: number; startedAt: number; lastSeen: number; welcomed?: boolean };
 
 const IDLE_MS = 30 * 60_000;
+/** How often the apps that are not running are looked at: their build caches removed, the long idle ones packed down (app-storage.ts). */
+const TIDY_MS = 60 * 60_000;
+/** A build cache changed this recently may belong to an app someone runs by hand (`bun --cwd gen-projects/<slug> dev`): left alone. */
+const CACHE_FRESH_MS = 2 * 60 * 60_000;
+/**
+ * After how many days without being opened a file-database app is packed down to its database, settings and spec
+ * (STUDIO_KEEP_APP_DAYS; 0: as soon as it is found stopped). Unset: apps are never packed (a laptop).
+ */
+const keepDays = (): number | null => {
+  const v = process.env.STUDIO_KEEP_APP_DAYS?.trim();
+  return v !== undefined && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null;
+};
 /** How long a port check stands (the project list polls every few seconds). */
 const PROBE_MS = 3_000;
 /** After a failed screenshot, don't try that app again for a while. */
@@ -137,10 +150,67 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
       } catch { /* a broken pid file */ }
     }
     this.timer = setInterval(() => this.sweep(), 60_000);
+    // (a restart leaves the caches of the apps it stopped behind: looked at soon after start, then every hour)
+    setTimeout(() => void this.tidy(), 60_000).unref();
+    this.tidyTimer = setInterval(() => void this.tidy(), TIDY_MS);
+  }
+
+  private tidyTimer?: NodeJS.Timeout;
+  private tidying = false;
+  private readonly unpacking = new Map<string, Promise<void>>();
+
+  /** When the app was last used through Studio (a file touched at each start, stop and visit); else when its database last changed. */
+  private usedAt(slug: string): number {
+    const at = (p: string) => { try { return statSync(p).mtimeMs; } catch { return 0; } };
+    return Math.max(at(path.join(previewDir(), `${slug}.used`)), at(path.join(GEN, slug, 'api', 'pgdata')));
+  }
+  private used(slug: string) {
+    try { writeFileSync(path.join(previewDir(), `${slug}.used`), ''); } catch { /* only a hint */ }
+  }
+
+  /** An app packed down while idle has its code made again, once, whoever asks first (a wake, a change, the browser runtime). */
+  unpackFirst(slug: string): Promise<void> {
+    if (!isPacked(slug)) return Promise.resolve();
+    let p = this.unpacking.get(slug);
+    if (!p) {
+      p = unpack(slug).then((note) => { if (note) this.log.log(`${slug}: ${note}`); }).finally(() => this.unpacking.delete(slug));
+      this.unpacking.set(slug, p);
+    }
+    return p;
+  }
+
+  /**
+   * The apps that are not running: a build cache left behind goes (dropCache), and a file-database app nobody opened for
+   * STUDIO_KEEP_APP_DAYS is packed down to its database, settings and spec. Never one with a preview or a job, and never one
+   * that is being unpacked.
+   */
+  async tidy() {
+    if (this.tidying) return;
+    this.tidying = true;
+    try {
+      const days = keepDays();
+      const busy = new Set((await this.prisma.buildJob.findMany({ where: { status: { in: ['QUEUED', 'RUNNING'] } }, select: { project: { select: { slug: true } } } })).map((j) => j.project.slug));
+      for (const e of readdirSync(GEN, { withFileTypes: true })) {
+        const slug = e.name;
+        if (!e.isDirectory() || slug.startsWith('.') || this.running.has(slug) || busy.has(slug) || this.unpacking.has(slug)) continue;
+        const cache = path.join(GEN, slug, 'web', '.next');
+        if (existsSync(cache) && Date.now() - statSync(cache).mtimeMs > CACHE_FRESH_MS) this.dropCache(slug);
+        if (days === null || !fileDb(slug) || isPacked(slug)) continue;
+        if (Date.now() - this.usedAt(slug) < days * 86_400_000) continue;
+        const r = await pack(slug).catch((err: Error) => ({ ok: false as const, why: err.message }));
+        if (r.ok === true) this.log.log(`${slug}: packed down to its database, settings and spec (${(r.freed / 1048576).toFixed(0)} MB freed); it is made again when opened`);
+        else if (r.ok === false && r.why !== 'packed already') this.log.warn(`${slug}: not packed: ${r.why}`);
+      }
+    } catch (e) {
+      this.log.warn(`tidy: ${(e as Error).message}`);
+    } finally {
+      this.tidying = false;
+    }
   }
 
   async onApplicationShutdown() {
     clearInterval(this.timer);
+    clearInterval(this.tidyTimer);
     await Promise.all([...this.running.keys()].map((s) => this.stop(s)));
   }
 
@@ -164,7 +234,7 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
 
   touch(slug: string) {
     const p = this.running.get(slug);
-    if (p) p.lastSeen = Date.now();
+    if (p) { p.lastSeen = Date.now(); this.used(slug); }
   }
 
   list() {
@@ -226,6 +296,11 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     slug: string, webPort: number, apiPort: number,
     opts: { timeoutMs?: number; stop?: () => boolean; snap?: boolean; welcome?: boolean; reuse?: number; answer?: string } = {},
   ): Promise<{ ok: boolean; logTail: string }> {
+    // (an app packed down while idle: its code is made again around its database first; not in a sandbox, which has its own copy)
+    if (!currentMachine()) {
+      try { await this.unpackFirst(slug); } catch (e) { return { ok: false, logTail: (e as Error).message }; }
+    }
+    this.used(slug);
     const was = opts.reuse ? this.running.get(slug) : undefined;
     if (was && alive(was.pid) && was.webPort === webPort && was.apiPort === apiPort) {
       if (await this.answers(webPort, apiPort, opts.reuse!, () => !!opts.stop?.() || !alive(was.pid), opts.answer)) {
@@ -368,6 +443,7 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
   async stop(slug: string) {
     const p = this.running.get(slug);
     if (!p) return;
+    this.used(slug);
     await Promise.all([killGroup(p.pid), killGroup(p.apiPid)]);
     this.forget(slug);
     this.probes.delete(p.webPort);

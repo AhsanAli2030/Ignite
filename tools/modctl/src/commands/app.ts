@@ -8,6 +8,7 @@
  *   modctl app:check  <app>                 validate everything, write nothing
  *                     [--scope=data]          only app + backend + workflows + seed (no frontend yet)
  *   modctl app:create <app> [--replace]     new project gen-projects/<app>, DB, seed, scenarios
+ *                     [--replace --keep-data] the project's code made again around its own database and settings (see KEPT)
  *   modctl app:gen    <app> [--check]       regenerate into the existing project (+ db push)
  *                     [--no-db]               code + prisma generate only; the database is left alone
  *                     [--keep-chassis]        skip pruning unused base-project files
@@ -23,9 +24,9 @@
  *                                           names and titles from seed/names.json when there is one
  *   modctl app:schemas                      (re)write the JSON Schemas for editors
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { execa } from 'execa';
 import { z } from 'zod';
 import { REPO } from '../manifests';
@@ -54,6 +55,8 @@ import { localBin } from '../app/local-bin';
 
 export interface AppOpts {
   spec?: string;
+  /** With `replace`: the project's database and settings are kept as they are, and only its code is made again. */
+  keepData?: boolean;
   force?: boolean;
   check?: boolean;
   replace?: boolean;
@@ -310,6 +313,13 @@ function printPruneResult(r: PruneResult, check: boolean): void {
   for (const w of r.warnings) console.log(`    ! ${w}`);
 }
 
+/**
+ * What a project keeps when its code is made again (`app:create --replace --keep-data`): its file database and that database's
+ * schema stamp, and its settings (ports, the sign-in secrets: new ones would sign everyone out). Studio packs an idle app down
+ * to these (studio/api/src/studio/app-storage.ts) and has it made again when it is opened.
+ */
+export const KEPT = ['api/pgdata', 'api/pgdata.schema', 'api/.env', 'web/.env.local'] as const;
+
 export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<number> {
   const plan = planApp(app, { specDir: opts.spec });
   if (!report(plan, false, true) || !('model' in plan)) {
@@ -318,15 +328,31 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
   }
   const { model } = plan;
   const root = join(REPO, 'gen-projects', app);
+  // what is kept waits beside the project while its folder is made again (found there too after a run that stopped half way)
+  const aside = join(REPO, 'gen-projects', `.${app}.kept`);
+  if (opts.keepData) {
+    for (const k of KEPT) {
+      const from = join(root, k), to = join(aside, k);
+      if (!existsSync(from)) continue;
+      if (existsSync(to)) {
+        console.error(`✗ ${k} is both in gen-projects/${app} and in gen-projects/.${app}.kept (an earlier run stopped half way): nothing was touched. Keep the one that is right, remove the other.`);
+        return 1;
+      }
+      mkdirSync(dirname(to), { recursive: true });
+      renameSync(from, to);
+    }
+  }
   if (existsSync(root)) {
     if (!opts.replace) {
       console.error(`✗ ${root} already exists — use \`app:gen ${app}\` to regenerate, or --replace to rebuild it from scratch.`);
       return 1;
     }
-    console.log(`  replace: removing gen-projects/${app} (generated project)`);
+    console.log(`  replace: removing gen-projects/${app} (generated project${opts.keepData ? '; its database and settings are kept' : ''})`);
     rmSync(root, { recursive: true, force: true });
   }
-  const db: AppDb = chooseDb(root, opts.db);
+  const keptEnv = join(aside, 'api', '.env');
+  const keptPglite = opts.keepData && existsSync(keptEnv) && /^DATABASE_URL=["']?pglite:/m.test(readFileSync(keptEnv, 'utf8'));
+  const db: AppDb = keptPglite ? 'pglite' : chooseDb(root, opts.db);
   const shell = await createProjectShell(app, {
     webPort: opts.webPort ?? model.webPort,
     apiPort: opts.apiPort ?? model.apiPort,
@@ -350,9 +376,25 @@ export async function runAppCreate(app: string, opts: AppOpts = {}): Promise<num
   for (const f of adaptOwnSchemaFiles(root, db)) console.log(`  db:     ${f} made Postgres`);
   if (!ownPrismaClient(root, false, plan.model)) return 1;
 
-  await dbPushAndSeed(root, { reset: false, seed: true });
+  // the project's own database and settings go back where they were, over the new project's
+  let hadData = false;
+  if (opts.keepData && existsSync(aside)) {
+    for (const k of KEPT) {
+      const from = join(aside, k), to = join(root, k);
+      if (!existsSync(from)) continue;
+      rmSync(to, { recursive: true, force: true });
+      mkdirSync(dirname(to), { recursive: true });
+      renameSync(from, to);
+      if (k === 'api/pgdata') hadData = true;
+    }
+    rmSync(aside, { recursive: true, force: true });
+    console.log(`  kept:    ${hadData ? 'its database, as it was' : 'no database was there'}; its settings`);
+  }
 
-  if (opts.scenarios !== false && model.seed.scenarios?.scenarios.length) {
+  // a kept database: its client is made, and its structure brought to the spec's without losing a row (the plain push only adds); never seeded again
+  await dbPushAndSeed(root, { reset: false, seed: !hadData });
+
+  if (!hadData && opts.scenarios !== false && model.seed.scenarios?.scenarios.length) {
     const { replayScenarios } = await import('../app/scenarios');
     const code = await replayScenarios(model, root);
     if (code !== 0) return code;
