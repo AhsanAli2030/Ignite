@@ -155,13 +155,13 @@ function Projects({ projects, empty }: { projects: AccountProject[]; empty: stri
     <>
       {shown.map((x) => (
         <Link key={x.slug} href={`/p/${x.slug}`} className="k-srow s-acct-project">
-          <div className="k-srow__text">
+          <div className="k-srow__text s-acct-row__text">
             <span className="k-srow__label">{x.name}</span>
-            <p className="k-srow__hint">
+            <p className="k-srow__hint s-acct-row__hint">
               {KIND[x.kind] ?? x.kind} · updated {day(x.updatedAt)} · {usd(x.spendUsd)} spent
             </p>
           </div>
-          <div className="k-srow__control">
+          <div className="k-srow__control s-acct-row__control">
             <Badge tone={x.archived ? 'muted' : x.status === 'FAILED' ? 'danger' : x.status === 'LIVE' ? 'success' : undefined}>
               {x.archived ? 'Archived' : STATUS[x.status] ?? x.status}
             </Badge>

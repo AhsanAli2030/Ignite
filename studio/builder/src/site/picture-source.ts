@@ -3,7 +3,8 @@
  * uploads) made by the picture studio into its subject, its background and its depth planes, in
  * site-specs/<slug>/pictures/<key>/, listed in site-specs/<slug>/pictures.json.
  */
-import { execFile } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { sitePictureSchema, type SiteAsset, type SitePicture } from 'studio-shared';
@@ -34,6 +35,40 @@ export function dropPicture(slug: string, key: string) {
  * Prepares a photo as `scene:<key>`: `source` is `unsplash:<id>` or `asset:<key>` (one of the person's photos). Returns
  * its record, what keeps its cut-out from standing in front (nothing when it can), and the sheet the Plan looks at.
  */
+/** The picture process (picture-job.ts): one for this process's life, started on first use or by `warmPictures`. */
+let job: { child: ChildProcess; waiting: Map<number, { resolve: () => void; reject: (e: Error) => void }>; next: number } | null = null;
+function pictureProcess() {
+  if (job && job.child.exitCode === null && !job.child.killed) return job;
+  const child = spawn(process.execPath, [path.join(import.meta.dirname, 'picture-job.ts')], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const mine = { child, waiting: new Map<number, { resolve: () => void; reject: (e: Error) => void }>(), next: 1 };
+  createInterface({ input: child.stdout! }).on('line', (line) => {
+    let r: { id: number; ok: boolean; error?: string };
+    try { r = JSON.parse(line); } catch { return; }
+    const w = mine.waiting.get(r.id);
+    mine.waiting.delete(r.id);
+    if (r.ok) w?.resolve(); else w?.reject(new Error(r.error ?? 'the picture failed'));
+  });
+  child.on('exit', (code) => { for (const w of mine.waiting.values()) w.reject(new Error(`the picture process ended (${code})`)); mine.waiting.clear(); });
+  // it never keeps the Plan alive
+  child.unref();
+  (child.stdout as unknown as { unref?: () => void }).unref?.();
+  (child.stdin as unknown as { unref?: () => void }).unref?.();
+  job = mine;
+  return mine;
+}
+function pictureJob(ask: { warm?: boolean; input?: string; dir?: string; width?: number }): Promise<void> {
+  const p = pictureProcess();
+  const id = p.next++;
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => { p.waiting.delete(id); reject(new Error('the picture took over 5 minutes')); }, 5 * 60_000);
+    timer.unref();
+    p.waiting.set(id, { resolve: () => { clearTimeout(timer); resolve(); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+    p.child.stdin!.write(`${JSON.stringify({ id, ...ask })}\n`);
+  });
+}
+/** A depth site's Plan starts the picture process as it begins: its models load while the design is made, not while a page planner waits. */
+export function warmPictures() { void pictureJob({ warm: true }).catch(() => undefined); }
+
 export async function preparePictureFor(slug: string, key: string, source: string, alt: string, assets: SiteAsset[]): Promise<{ picture: SitePicture; problems: string[]; sheet: Buffer }> {
   // the models and the image library load only when a photo is really prepared, never for a check or a build
   const { cutoutProblems, readPhoto } = await import('./picture-studio.ts');
@@ -52,7 +87,7 @@ export async function preparePictureFor(slug: string, key: string, source: strin
   mkdirSync(dir, { recursive: true });
   const src = path.join(dir, 'picture.source');
   writeFileSync(src, input);
-  await new Promise<void>((resolve, reject) => execFile(process.execPath, [path.join(import.meta.dirname, 'picture-job.ts'), src, dir, '2000'], { maxBuffer: 8 << 20, timeout: 10 * 60_000 }, (e, _out, err) => (e ? reject(new Error(`${e.message.split('\n')[0]} ${String(err).trim().split('\n').slice(-2).join(' ')}`.slice(0, 300))) : resolve())));
+  await pictureJob({ input: src, dir, width: 2000 });
   rmSync(src, { force: true });
   const meta = JSON.parse(readFileSync(path.join(dir, 'picture.meta.json'), 'utf8')) as Awaited<ReturnType<typeof import('./picture-studio.ts').preparePicture>>;
   const sheet = readFileSync(path.join(dir, 'picture.sheet.png'));

@@ -54,7 +54,7 @@ import { dropModel, prepareModel, readModels, searchModels, type ModelCandidate 
 import { sketchfabOn } from './remote-models.ts';
 import { clipSheet, dropVideo, ownClips, ownSheet, prepareReel, prepareVideo, readVideos, searchClips, videoSearchOn, videosDir, type Candidate as Clip } from './video-source.ts';
 import { recentCinemaLooks } from './depth-worlds.ts';
-import { dropPicture, preparePictureFor, readPictures } from './picture-source.ts';
+import { dropPicture, preparePictureFor, readPictures, warmPictures } from './picture-source.ts';
 import { recentDepthWorlds } from './depth-worlds.ts';
 import { shapeText, structureFor, type Structure } from './structure.ts';
 import { dealPages, recentHeadings, variety2 } from './page-variety.ts';
@@ -2424,6 +2424,9 @@ async function main() {
   const brief = readBrief(briefFile);
   writeAtomic(path.join(specDir(slug), 'brief.json'), JSON.stringify(brief, null, 2));
   const ctx = newCtx(slug, brief, mode);
+  // a depth site that plans its pages here: the picture process loads its models now, while the design is made (a page planner preparing a photo for
+  // depth waited 14 s for them every time). Not when the pages come from the job before Approve (`--prep`): its own process has them.
+  if (ctx.depth && (mode === 'prelook' ? process.argv.includes('--pages') : !process.argv.includes('--prep') && mode !== 'look')) warmPictures();
   const { assets, follow, reference } = ctx;
 
   emit({ type: 'phase', phase: 'plan', label: 'Reading the brief' });

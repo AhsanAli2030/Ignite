@@ -33,6 +33,9 @@ const transformers = () => (lib ??= import('@huggingface/transformers').then((t)
 const segModel = () => (segP ??= transformers().then(async (t) => (await t.pipeline('background-removal', 'onnx-community/BiRefNet_lite-ONNX', { dtype: 'fp32' })) as unknown as Pipe));
 const depthModel = () => (depthP ??= transformers().then(async (t) => (await t.pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { dtype: 'fp32' })) as unknown as Pipe));
 
+/** Loads the cut-out and depth models, so the first photo doesn't wait for them (picture-job.ts). */
+export const warmModels = async () => { await load(); };
+
 async function load(): Promise<{ seg: Pipe; depth: Pipe; RawImage: typeof import('@huggingface/transformers').RawImage }> {
   const [t, seg, depth] = await Promise.all([transformers(), segModel(), depthModel()]);
   return { seg, depth, RawImage: t.RawImage };

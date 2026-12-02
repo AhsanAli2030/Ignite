@@ -53,13 +53,13 @@ export function UsersView() {
                 {rows.map((u) => (
                   <Link key={u.id} href={`/users/${u.id}`} className="k-srow s-acct-project s-acct-user">
                     <Avatar name={u.fullName || u.email} url={u.avatarUrl} size={36} />
-                    <div className="k-srow__text">
+                    <div className="k-srow__text s-acct-row__text">
                       <span className="k-srow__label">{u.fullName || u.email}</span>
-                      <p className="k-srow__hint">
+                      <p className="k-srow__hint s-acct-row__hint">
                         {u.email} · {u.projects} project{u.projects === 1 ? '' : 's'} · {usd(u.spendUsd)} · last sign-in {day(u.lastLoginAt)}
                       </p>
                     </div>
-                    <div className="k-srow__control">
+                    <div className="k-srow__control s-acct-row__control">
                       {u.signIn.includes('google') && <Badge tone="muted">Google</Badge>}
                       {u.role === 'ADMIN' && <Badge>Admin</Badge>}
                       {!u.isActive && <Badge tone="danger">Suspended</Badge>}

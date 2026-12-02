@@ -24,7 +24,8 @@ const CODE_LINES = 15;
 const byReady = (a: CardPart, b: CardPart) => (a.readyAt ?? 0) - (b.readyAt ?? 0);
 
 /** Whether a card has anything of its own to show this way: the site runs, or a section of it is being typed. */
-export const siteLiveWanted = (x: PageCardTile, base: string | null) => !!x.parts?.length && (!!base || x.parts.some((p) => p.code));
+// (only once the site runs: before that the card lists its sections, never a whole card of code — 2026-12-02, "the code writing animations I did not like")
+export const siteLiveWanted = (x: PageCardTile, base: string | null) => !!x.parts?.length && !!base;
 
 /** A section's code as it is typed: the new characters come in over a moment, not all at once; the last lines, with a caret. */
 function Code({ title, code, accent }: { title: string; code: string; accent?: string }) {
@@ -97,7 +98,8 @@ export function SiteLiveCard({ x, base, accent, under }: { x: PageCardTile; base
 
   /* ---- the layers: the code over the frame over what the card drew ---- */
   // a section just written is shown for its moment; otherwise one being typed; otherwise the frame as it stands
-  const codeOn = !!typing && !(shows && dwelling);
+  // a section's code shows in its own place on a page card (site-page-live.tsx), never over a whole card
+  const codeOn = false && !!typing && !(shows && dwelling);
   const frameOn = shows && !codeOn;
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.2);
@@ -119,9 +121,11 @@ export function SiteLiveCard({ x, base, accent, under }: { x: PageCardTile; base
           />
         </div>
       )}
-      <div className="s-slc__layer" data-on={codeOn ? '' : undefined}>
-        {typing?.code && <Code key={typing.id} title={typing.title} code={typing.code} accent={accent} />}
-      </div>
+      {codeOn && typing?.code && (
+        <div className="s-slc__layer" data-on="">
+          <Code key={typing.id} title={typing.title} code={typing.code} accent={accent} />
+        </div>
+      )}
     </div>
   );
 }

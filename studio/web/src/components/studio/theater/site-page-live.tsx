@@ -63,12 +63,14 @@ export function SitePageLive({ x, base, accent, under }: { x: PageCardTile; base
   /* ---- the frame: loaded once; asked to say where its sections are ---- */
   const [loaded, setLoaded] = useState(false);
   const [geo, setGeo] = useState<Geo | null>(null);
+  // asked where its sections are after every load (the dev server reloads the page as files land); what it said last stays shown meanwhile
+  const [asking, setAsking] = useState(0);
   const origin = useMemo(() => { try { return new URL(base).origin; } catch { return '*'; } }, [base]);
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || e.origin !== origin) return;
       const m = e.data as { source?: string; type?: string } & Partial<Geo>;
-      if (m?.source === 'studio-app' && m.type === 'sections' && Array.isArray(m.sections)) setGeo({ sections: m.sections, scrollY: m.scrollY ?? 0, docH: m.docH ?? 0, viewH: m.viewH ?? 800 });
+      if (m?.source === 'studio-app' && m.type === 'sections' && Array.isArray(m.sections)) { setAsking(0); setGeo({ sections: m.sections, scrollY: m.scrollY ?? 0, docH: m.docH ?? 0, viewH: m.viewH ?? 800 }); }
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
@@ -76,12 +78,12 @@ export function SitePageLive({ x, base, accent, under }: { x: PageCardTile; base
   const post = (msg: Record<string, unknown>) => { try { frame.current?.contentWindow?.postMessage({ source: 'studio', ...msg }, origin); } catch { /* gone */ } };
   // (asked again until it answers: the bridge listens once the page has come to life; and after the dev server reloads the page)
   useEffect(() => {
-    if (!loaded || geo) return;
+    if (!loaded || !asking) return;
     post({ type: 'card' });
     const id = window.setInterval(() => post({ type: 'card' }), 700);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, geo]);
+  }, [loaded, asking]);
 
   /* ---- where the window goes: the first section at work, else the one just written, else the top ---- */
   const at = (id: string) => geo?.sections.find((s) => s.id === id) ?? null;
@@ -128,7 +130,7 @@ export function SitePageLive({ x, base, accent, under }: { x: PageCardTile; base
       <div className="s-spl__under" aria-hidden={ready || undefined}>{under}</div>
       <div className="s-spl__frame">
         <iframe
-          ref={frame} src={src} title={`${x.title}, live`} tabIndex={-1} onLoad={() => { setLoaded(true); setGeo(null); }}
+          ref={frame} src={src} title={`${x.title}, live`} tabIndex={-1} onLoad={() => { setLoaded(true); setAsking((n) => n + 1); sent.current = null; }}
           style={{ width: SITE_W, height: Math.round((size.h || 200) / scale), transform: `scale(${scale})` }}
         />
       </div>
