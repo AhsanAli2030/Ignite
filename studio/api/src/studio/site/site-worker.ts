@@ -448,7 +448,7 @@ export class SiteWorker {
     // the live view is a window onto the writing, not part of it: on a busy machine its first compile can take minutes,
     // and a late preview must never stop writers that are working (QA 2026-11-29: three sites failed with 'The site
     // didn’t start. ○ Compiling / ...'). It is started again before Ready (ensureRunning), where it has to run.
-    const started = await this.preview.startSite(run.slug, run.webPort, { stop: () => run.cancelled, snap: false, timeoutMs: 10 * 60_000 });
+    const started = await this.preview.startSite(run.slug, run.webPort, { stop: () => run.cancelled, snap: false, timeoutMs: 10 * 60_000, answer: '/robots.txt' });
     if (run.cancelled) return;
     if (!started.ok) {
       this.log.warn(`${run.slug}: the live preview didn't start while writing (${started.logTail.split('\n').filter(Boolean).slice(-1).join(' ').slice(0, 200)}); the build goes on`);

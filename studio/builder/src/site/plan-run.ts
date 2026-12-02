@@ -1154,15 +1154,17 @@ function compose(ctx: Ctx, key: string) {
  * The one run: a page with its words, and its layout unless its composer failed, goes to the Build
  * (`pages/<key>.json` = { v, page }, written whole). A newer version only when the page changed.
  */
-function handOff(ctx: Ctx, key: string) {
+function handOff(ctx: Ctx, key: string, part?: { page: PlanPage; waiting: string[] }) {
   const h = ctx.handoff;
-  const page = ctx.plan.pages.find((p) => p.key === key);
+  const page = part?.page ?? ctx.plan.pages.find((p) => p.key === key);
   if (!h || !page?.sections.length) return;
-  const sig = createHash('sha1').update(JSON.stringify(page)).digest('hex');
+  // `waiting`: sections whose layout is still being decided (a composer's refused ones): the Build writes the others now and these when they come
+  const waiting = part?.waiting.length ? part.waiting : undefined;
+  const sig = createHash('sha1').update(JSON.stringify([page, waiting ?? null])).digest('hex');
   if (h.sent[key] === sig) return;
   h.sent[key] = sig;
   h.versions[key] = (h.versions[key] ?? 0) + 1;
-  writeAtomic(path.join(h.dir, 'pages', `${key}.json`), JSON.stringify({ v: h.versions[key], page }));
+  writeAtomic(path.join(h.dir, 'pages', `${key}.json`), JSON.stringify({ v: h.versions[key], page, ...(waiting ? { waiting } : {}) }));
 }
 
 async function composersFinished(ctx: Ctx) {
@@ -1230,6 +1232,10 @@ async function composer(ctx: Ctx, key: string) {
   const say = (state: 'working' | 'done' | 'failed', text: string) => emit({ type: 'build.agent', id, label: `Layout: ${first.title}`, model: model('PLAN'), state, text });
   const words = wordsOf(first);
   let finished = false;
+  // the sections of an answer that passed, kept across refusals: a refusal names only the sections it is about, the composer sends only those again,
+  // and the ones kept go to their writers at once (handOff with the rest waiting). A refusal cost every section written out again, and the whole
+  // page waited for it (2026-12-02: three refusals of one section held a page's four writers back 35 s)
+  const accepted = new Map<string, { id: string; composition?: string; tone: string; kit?: string[]; block?: Record<string, unknown> }>();
   const useBlocks = blocksOn(ctx.brief) && !!ctx.direction;
   // `kit`: the pieces each section is built with (2026-11-27); a z.object would drop it unless it is named here
   const kit = z.array(z.string()).optional().describe(`The kit pieces this section is built with: up to ${KIT_MAX} export names from <kit_pieces>, or none`);
@@ -1239,7 +1245,8 @@ async function composer(ctx: Ctx, key: string) {
   const set = def(tool('set_composition', useBlocks ? 'Every section\'s tone, and its composition (with the kit pieces it is built with) or a ready-made block.' : 'Every section\'s composition, tone and the kit pieces it is built with.', { sections: z.array(z.object(shape)) }, async ({ sections }) => {
     const page = ctx.plan.pages.find((p) => p.key === key);
     if (!page) { finished = true; return reply('That page is gone: stop here.'); }
-    const list = sections as { id: string; composition?: string; tone: string; kit?: string[]; block?: Record<string, unknown> }[];
+    const sent = sections as { id: string; composition?: string; tone: string; kit?: string[]; block?: Record<string, unknown> }[];
+    const list = [...[...accepted.values()].filter((a) => !sent.some((x) => x.id === a.id) && page.sections.some((s) => s.id === a.id)), ...sent];
     const problems: string[] = [];
     const chosen = new Map<string, PlanBlock>();
     const kits = new Map<string, string[]>();
@@ -1282,10 +1289,26 @@ async function composer(ctx: Ctx, key: string) {
     }
     if (ctx.look && deviceLed(ctx.look.language) && page.sections.length >= 4 && chosen.size > Math.floor(page.sections.length / 3)) problems.push(`this design language carries a device through its sections: at most ${Math.floor(page.sections.length / 3)} of this page's ${page.sections.length} sections can be ready-made; write the rest`);
     if (page.sections.length >= 3 && page.sections.every((s) => chosen.has(s.id))) problems.push('every section on this page is ready-made: its strongest moment needs a composition');
-    if (problems.length) return reply(`Not saved. ${problems.slice(0, 8).join('; ')}`, true);
     // the page was put again while this composer worked: its words changed, and it is composed again after this
     const current = ctx.plan.pages.find((p) => p.key === key);
     if (!current || wordsOf(current) !== words) { finished = true; return reply('This page changed while you worked: stop here, it is composed again.'); }
+    const compose1 = (s: PlanSection): PlanSection => {
+      const x = list.find((y) => y.id === s.id)!;
+      const { block: _old, kit: _oldKit, ...rest } = s;
+      const block = chosen.get(s.id);
+      const pieces = block ? undefined : kits.get(s.id);
+      return { ...rest, tone: x.tone as PlanSection['tone'], composition: block ? blockAsComposition(block, { ...s, tone: x.tone as PlanSection['tone'] }) : (x.composition ?? '').trim(), ...(block ? { block } : {}), ...(pieces?.length ? { kit: pieces } : {}) };
+    };
+    if (problems.length) {
+      // a problem that names its section ("id": …) holds back that section alone; one about the whole page holds back every section not yet kept
+      const named = new Set(problems.map((w) => /^"([^"]+)"/.exec(w)?.[1]).filter((x): x is string => !!x));
+      const whole = problems.some((w) => !/^"[^"]+"/.test(w));
+      const good = whole ? [] : list.filter((x) => !named.has(x.id) && page.sections.some((s) => s.id === x.id));
+      for (const x of good) accepted.set(x.id, x);
+      const left = page.sections.filter((s) => !accepted.has(s.id)).map((s) => s.id);
+      if (accepted.size && ctx.handoff) handOff(ctx, key, { page: { ...current, sections: current.sections.map((s) => (accepted.has(s.id) ? compose1(s) : s)) }, waiting: left });
+      return reply(`${good.length ? `Kept ${good.map((x) => `"${x.id}"`).join(', ')}. ` : ''}Not saved: ${problems.slice(0, 8).join('; ')}${accepted.size ? `. Send set_composition again with only ${left.map((x) => `"${x}"`).join(', ')}: the sections kept stay as they are.` : ''}`, true);
+    }
     const pages = ctx.plan.pages.map((p) => (p.key !== key ? p : { ...p, sections: p.sections.map((s) => {
       const x = list.find((y) => y.id === s.id)!;
       const { block: _old, kit: _oldKit, ...rest } = s;
@@ -1950,7 +1973,7 @@ export const asksRefusal = (left: { id: string; said: string }[]) =>
   `Not finished: the person asked for ${left.map((a) => `“${a.said}” (${a.id})`).join('; ')}, and no section of this page is tagged with ${left.length === 1 ? 'it' : 'them'}. Put the page again with a section that does ${left.length === 1 ? 'it' : 'each'}, its "asks" naming the id (e.g. "asks": ["${left[0].id}"]), then call done.`;
 
 /** One page's writer: its words, then done. Returns the agent, so a site-wide check can send the page back to it. */
-async function pageWriter(ctx: Ctx, key: string, forms: string[], system: string, onStart?: () => void): Promise<Agent> {
+async function pageWriter(ctx: Ctx, key: string, forms: string[], system: string, onStart?: () => void, o: { task?: string; lane?: string; maxTurns?: number } = {}): Promise<Agent> {
   let finished = false;
   let drafted = -1;
   let asksRefused = 0;
@@ -1972,7 +1995,7 @@ async function pageWriter(ctx: Ctx, key: string, forms: string[], system: string
     })),
   ];
   const agent: Agent = {
-    name: `page writer ${key}`, stream: true, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: 24, system, tools,
+    name: `page writer ${key}`, stream: true, model: model('PLAN'), effort: effort('GENERATE'), maxTurns: o.maxTurns ?? 24, system, tools,
     // its done accepted: no model call is paid to hear it
     endAfter: (t, said) => t === 'done' && said.startsWith('ok'),
     summarize: true, onThinking: thinking(`words-${key}`), onStart,
@@ -1984,8 +2007,8 @@ async function pageWriter(ctx: Ctx, key: string, forms: string[], system: string
     },
   };
   const p = ctx.plan.pages.find((x) => x.key === key)!;
-  wordsLane(ctx, key, 'working', 'Writing its words');
-  const text = pageWriterTask(ctx, key, forms);
+  wordsLane(ctx, key, 'working', o.lane ?? 'Writing its words');
+  const text = o.task ?? pageWriterTask(ctx, key, forms);
   try {
     await run(agent, text, `words-${key}`);
     for (let round = 1; !finished && round <= FIX_ROUNDS && !costStopped(); round++) await run(agent, 'You stopped before done. Put your page (fixing what was refused) and call done.', `words-${key}-${round}`);
@@ -2118,15 +2141,17 @@ async function oneRun(ctx: Ctx, o: { prep?: string; dir: string; designed?: bool
   const needsWorld = (!!ctx.cinema && footageOn(ctx.slug)) || !!ctx.depth;
   await (needsWorld ? design : Promise.race([directionKnown, design]));
   // the site map planned before Approve for this same Brief (the design's job, `--pages`): its pages are handed over as they are, the rest planned here
-  const adopted = o.prep ? await (async () => { await design; return followPrepMap(ctx, o.prep!, briefHash); })() : new Set<string>();
+  const followed = o.prep ? await (async () => { await design; return followPrepMap(ctx, o.prep!, briefHash); })() : { adopted: new Set<string>(), changed: null };
+  const adopted = followed.adopted;
   const writers = pageWriters(ctx, ctx.plan.pages.filter((p) => !kept.has(p.key) && !adopted.has(p.key)).map((p) => p.key), formPage);
-  const [designResult, writersResult] = await Promise.allSettled([design, writers]);
+  const checked = followed.changed ? planStale(ctx, [...adopted], followed.changed, formPage) : Promise.resolve();
+  const [designResult, writersResult] = await Promise.allSettled([design, writers, checked]);
   if (designResult.status === 'rejected') throw designResult.reason;
   if (writersResult.status === 'rejected') throw writersResult.reason;
   await composersFinished(ctx);
 
   // what only the whole site shows goes back to that page's writer, once (a map planned before Approve was checked there: nothing is planned again here)
-  if (adopted.size && adopted.size === ctx.plan.pages.length) return;
+  if (adopted.size && adopted.size === ctx.plan.pages.length && !followed.changed) return;
   const problems = [...await clipsReady(ctx), ...planProblems(ctx.plan, ctx.assets.map((a) => a.key), ...chosenMedia(ctx))];
   if (problems.length && !costStopped()) {
     for (const p of ctx.plan.pages) {
@@ -2193,13 +2218,21 @@ function unreadyMedia(page: PlanPage, root: string): string[] {
  * same Brief (`map.key` = this Brief's `siteMapKey`) adopted as it is — its words and layout, its lanes said done — and handed to the Build, as the map
  * goes on (a page it plans after Approve arrives here when it is done); followed until the map is ready or its job ended. The pages adopted, by key.
  */
-async function followPrepMap(ctx: Ctx, prep: string, key: string): Promise<Set<string>> {
+async function followPrepMap(ctx: Ctx, prep: string, key: string): Promise<{ adopted: Set<string>; changed: string | null }> {
   const adopted = new Set<string>();
+  let changed: string | null = null;
   const mapKey = () => readJson<{ key: string }>(path.join(prep, 'map.key'))?.key ?? null;
   // a design-only job (no map), or a map planned for the Brief as it was: nothing to take
-  if (!existsSync(path.join(prep, 'map.key')) && existsSync(path.join(prep, 'prep.end'))) return adopted;
+  if (!existsSync(path.join(prep, 'map.key')) && existsSync(path.join(prep, 'prep.end'))) return { adopted, changed };
   await waitUntil(() => mapKey() !== null, () => existsSync(path.join(prep, 'prep.end')), 30_000);
-  if (mapKey() !== key) { if (mapKey()) emit({ type: 'note', text: 'The site map planned before Approve was for the brief as it was: planning the pages now' }); return adopted; }
+  // a map planned for the brief as it was (an answer or an edit came after it began): taken all the same, and each of its pages is checked against
+  // what changed since by its own writer, in parallel (planStale): planning every page again from nothing cost minutes (2026-12-02: an address added
+  // just before Approve threw away a whole site map, and the job that made it planned the same pages again beside the new one)
+  if (!mapKey()) return { adopted, changed };
+  if (mapKey() !== key) {
+    changed = briefChanges(readJson<SiteBrief>(path.join(prep, 'brief.json')), ctx.brief);
+    emit({ type: 'note', text: changed ? 'The site map planned before Approve is kept: each page is checked against what changed in the brief since' : 'The site map planned before Approve is kept' });
+  }
   const pagesDir = path.join(prep, 'pages');
   const versions: Record<string, number> = {};
   const waiting = new Map<string, string[]>();
@@ -2209,9 +2242,11 @@ async function followPrepMap(ctx: Ctx, prep: string, key: string): Promise<Set<s
   const take = () => {
     if (!existsSync(pagesDir)) return;
     for (const f of readdirSync(pagesDir).filter((x) => x.endsWith('.json'))) {
-      const got = readJson<{ v: number; page: PlanPage }>(path.join(pagesDir, f));
+      const got = readJson<{ v: number; page: PlanPage; waiting?: string[] }>(path.join(pagesDir, f));
       const page = got?.page;
       if (!page?.sections?.length || got!.v <= (versions[page.key] ?? 0) || !ctx.plan.pages.some((p) => p.key === page.key && p.path === page.path)) continue;
+      // a page part-composed (its composer still deciding some sections): its sections that are composed go to their writers now; the page is taken when whole
+      if (got!.waiting?.length) { if (!unreadyMedia(page, root).length) { versions[page.key] = got!.v; handOff(ctx, page.key, { page, waiting: got!.waiting }); } continue; }
       // a page whose clips, models or depth pictures aren't finished isn't taken: Approve can stop the prep mid-encode, and a page naming a
       // half-made clip failed the plan's check (2026-11-28: emberoak); unless they land while the map is followed, its writer plans it again
       const missing = unreadyMedia(page, root);
@@ -2238,7 +2273,48 @@ async function followPrepMap(ctx: Ctx, prep: string, key: string): Promise<Set<s
   take();
   if (adopted.size) emit({ type: 'note', text: `${adopted.size} of ${ctx.plan.pages.length} pages were planned before you approved` });
   for (const [k, m] of waiting) log(`prepared page ${k} not taken: its media weren't finished before Approve (${m.join(', ')})`);
-  return adopted;
+  return { adopted, changed };
+}
+
+/** What a brief says differently from the one a site map was planned for, a line each ("contact.address: (none) → 12 Mill Lane"), or null. */
+export function briefChanges(before: SiteBrief | null, now: SiteBrief): string | null {
+  if (!before) return null;
+  const skip = /^(prepared|openQuestions|kit)(\.|$)/;
+  const flat = (o: unknown, at = '', out: Record<string, string> = {}) => {
+    if (o && typeof o === 'object' && !Array.isArray(o)) for (const [k, v] of Object.entries(o)) flat(v, at ? `${at}.${k}` : k, out);
+    else if (!skip.test(at)) out[at] = JSON.stringify(o);
+    return out;
+  };
+  const a = flat(before), b = flat(now);
+  const shown = (v: string | undefined) => (v === undefined || v === '""' || v === '[]' || v === 'null' ? '(none)' : v.length > 300 ? `${v.slice(0, 300)}…` : v);
+  const lines = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).sort().map((k) => `- ${k}: ${shown(a[k])} → ${shown(b[k])}`);
+  return lines.length ? lines.join('\n').slice(0, 4000) : null;
+}
+
+/**
+ * The pages taken from a site map planned for the brief as it was: each one's writer is told what changed since and puts its page again only where that
+ * concerns it (an address, hours, a service it shows); the build rewrites just the sections that changed (their own content decides: build-run `kept`).
+ */
+async function planStale(ctx: Ctx, keys: string[], changed: string, formPage: Record<string, string>): Promise<void> {
+  if (!keys.length) return;
+  const system = pageWriterSystem(ctx, formPage);
+  const formsOf = (k: string) => ctx.plan.forms.filter((f) => (formPage[f.key] ?? '') === k).map((f) => f.key);
+  const task = (k: string) => {
+    const p = ctx.plan.pages.find((x) => x.key === k)!;
+    return [
+      `Your page ${p.title} (${p.path}) was planned before the brief's last changes. Here it is as planned:`,
+      `<page>${JSON.stringify(p)}</page>`,
+      `What changed in the brief since:\n${changed}`,
+      'If none of these changes concerns this page, call done now. If one does, put_page again with only that changed (every other section and word kept as it is), then done.',
+    ].join('\n\n');
+  };
+  const queue = [...keys];
+  const one = async () => {
+    for (let k = queue.shift(); k; k = queue.shift()) {
+      await pageWriter(ctx, k, formsOf(k), system, undefined, { task: task(k), lane: 'Checking it against the brief', maxTurns: 6 }).catch((e: Error) => log(`page ${k}: checking it against the brief: ${e.message}`));
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(MAX_PAGE_WRITERS, keys.length) }, one));
 }
 
 /* ---------- main ---------- */

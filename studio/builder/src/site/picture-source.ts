@@ -3,7 +3,8 @@
  * uploads) made by the picture studio into its subject, its background and its depth planes, in
  * site-specs/<slug>/pictures/<key>/, listed in site-specs/<slug>/pictures.json.
  */
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { sitePictureSchema, type SiteAsset, type SitePicture } from 'studio-shared';
 import { z } from 'zod';
@@ -35,7 +36,7 @@ export function dropPicture(slug: string, key: string) {
  */
 export async function preparePictureFor(slug: string, key: string, source: string, alt: string, assets: SiteAsset[]): Promise<{ picture: SitePicture; problems: string[]; sheet: Buffer }> {
   // the models and the image library load only when a photo is really prepared, never for a check or a build
-  const { cutoutProblems, pictureSheet, preparePicture, readPhoto } = await import('./picture-studio.ts');
+  const { cutoutProblems, readPhoto } = await import('./picture-studio.ts');
   let input: Buffer;
   if (source.startsWith('asset:')) {
     const a = assets.find((x) => `asset:${x.key}` === source && x.kind === 'photo');
@@ -47,9 +48,18 @@ export async function preparePictureFor(slug: string, key: string, source: strin
   else throw new Error('the photo is unsplash:<id> or asset:<key>');
   const dir = path.join(picturesDir(slug), key);
   rmSync(dir, { recursive: true, force: true });
-  const meta = await preparePicture(input, dir, { width: 2000 });
+  // in a process of its own (picture-job.ts): the models hold the process they run in, and every planner beside them waited
+  mkdirSync(dir, { recursive: true });
+  const src = path.join(dir, 'picture.source');
+  writeFileSync(src, input);
+  await new Promise<void>((resolve, reject) => execFile(process.execPath, [path.join(import.meta.dirname, 'picture-job.ts'), src, dir, '2000'], { maxBuffer: 8 << 20, timeout: 10 * 60_000 }, (e, _out, err) => (e ? reject(new Error(`${e.message.split('\n')[0]} ${String(err).trim().split('\n').slice(-2).join(' ')}`.slice(0, 300))) : resolve())));
+  rmSync(src, { force: true });
+  const meta = JSON.parse(readFileSync(path.join(dir, 'picture.meta.json'), 'utf8')) as Awaited<ReturnType<typeof import('./picture-studio.ts').preparePicture>>;
+  const sheet = readFileSync(path.join(dir, 'picture.sheet.png'));
+  rmSync(path.join(dir, 'picture.meta.json'), { force: true });
+  rmSync(path.join(dir, 'picture.sheet.png'), { force: true });
   const problems = cutoutProblems(meta);
   const picture: SitePicture = sitePictureSchema.parse({ key, source, alt, ...meta, cutout: problems.length === 0, files: meta.files });
   writePictures(slug, [...readPictures(slug).filter((p) => p.key !== key), picture]);
-  return { picture, problems, sheet: await pictureSheet(dir) };
+  return { picture, problems, sheet };
 }

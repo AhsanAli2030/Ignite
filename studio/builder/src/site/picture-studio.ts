@@ -17,19 +17,25 @@ import { ROOT } from './common.ts';
 export const ML_CACHE = path.join(ROOT.split(`${path.sep}.claude${path.sep}worktrees${path.sep}`)[0], 'studio-data', 'ml-cache');
 
 type Pipe = (input: unknown) => Promise<unknown>;
-let models: Promise<{ seg: Pipe; depth: Pipe; RawImage: typeof import('@huggingface/transformers').RawImage }> | null = null;
+/**
+ * The two models, each loaded the first time it is needed (finding a clip's subject needs only the cut-out: loading the depth model with it
+ * doubled a planner's memory, 2026-12-02).
+ */
+let lib: Promise<typeof import('@huggingface/transformers')> | null = null;
+let segP: Promise<Pipe> | null = null;
+let depthP: Promise<Pipe> | null = null;
+const transformers = () => (lib ??= import('@huggingface/transformers').then((t) => {
+  t.env.cacheDir = ML_CACHE;
+  t.env.allowLocalModels = false;
+  return t;
+}));
+// fp32: fp16 is emulated on the CPU and slower
+const segModel = () => (segP ??= transformers().then(async (t) => (await t.pipeline('background-removal', 'onnx-community/BiRefNet_lite-ONNX', { dtype: 'fp32' })) as unknown as Pipe));
+const depthModel = () => (depthP ??= transformers().then(async (t) => (await t.pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { dtype: 'fp32' })) as unknown as Pipe));
 
-function load() {
-  models ??= (async () => {
-    const t = await import('@huggingface/transformers');
-    t.env.cacheDir = ML_CACHE;
-    t.env.allowLocalModels = false;
-    // fp32: fp16 is emulated on the CPU and slower
-    const seg = (await t.pipeline('background-removal', 'onnx-community/BiRefNet_lite-ONNX', { dtype: 'fp32' })) as unknown as Pipe;
-    const depth = (await t.pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { dtype: 'fp32' })) as unknown as Pipe;
-    return { seg, depth, RawImage: t.RawImage };
-  })();
-  return models;
+async function load(): Promise<{ seg: Pipe; depth: Pipe; RawImage: typeof import('@huggingface/transformers').RawImage }> {
+  const [t, seg, depth] = await Promise.all([transformers(), segModel(), depthModel()]);
+  return { seg, depth, RawImage: t.RawImage };
 }
 
 export interface PictureBand {
@@ -361,7 +367,7 @@ if (import.meta.main) {
 export async function subjectOf(input: Buffer): Promise<{ box: [number, number, number, number]; focal: [number, number]; coverage: number }> {
   const { data, info } = await sharp(input).resize({ width: 640, withoutEnlargement: true }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
   const w = info.width, h = info.height;
-  const { seg, RawImage } = await load();
+  const [{ RawImage }, seg] = await Promise.all([transformers(), segModel()]);
   const cut = (await seg(new RawImage(new Uint8ClampedArray(data.buffer, data.byteOffset, data.length), w, h, 3))) as InstanceType<typeof RawImage> | InstanceType<typeof RawImage>[];
   const img = Array.isArray(cut) ? cut[0] : cut;
   const m = img.width === w && img.height === h ? img : await img.resize(w, h);

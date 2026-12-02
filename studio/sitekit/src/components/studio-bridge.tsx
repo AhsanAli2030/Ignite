@@ -85,6 +85,70 @@ function pageOf(to: unknown): string | undefined {
   }
 }
 
+/**
+ * One part of the real site, alone, for Studio's Build page (a page card shows the section just written, the strip above the board the real
+ * header): `?studio-part=header|footer|chrome|<section id>` hides everything else of the page with a style, so what shows is the site's own
+ * render, in its own styles. Only in a frame Studio opened (never on the site itself, whatever its address says).
+ */
+const PART_STYLE_ID = 'studio-part-style';
+function applyPart(inStudio: boolean, asked?: string | null) {
+  document.getElementById(PART_STYLE_ID)?.remove();
+  if (!inStudio) return;
+  // (the address's on load; then what Studio asks for by message: a card keeps one frame of its page and moves between its parts in it)
+  const part = asked !== undefined ? asked : new URLSearchParams(window.location.search).get('studio-part');
+  // a card's frame (it was opened at a part, or is told one): the dev server's own badge is not part of the site
+  const card = asked !== undefined || new URLSearchParams(window.location.search).has('studio-part');
+  const quiet = card ? 'nextjs-portal{display:none!important}' : '';
+  if (!part || !/^[a-z0-9-]{1,64}$/.test(part)) {
+    if (quiet) { const q = document.createElement('style'); q.id = PART_STYLE_ID; q.textContent = quiet; document.head.appendChild(q); }
+    return;
+  }
+  // what comes before the page's own content (the header, the skip link) and after it (the footer)
+  const before = ':has(~ #main)', after = '#main ~ *';
+  const hide = (sel: string) => `${sel}{display:none!important}`;
+  const css = part === 'header' ? hide(`#main, ${after}`)
+    : part === 'footer' ? hide(`${before}, #main`)
+    : part === 'chrome' ? hide('#main')
+    : `${hide(`${before}, ${after}`)}${hide(`[data-section]:not([data-section="${part}"])`)}`;
+  const el = document.createElement('style');
+  el.id = PART_STYLE_ID;
+  el.textContent = `${css}${quiet}html{scroll-behavior:auto!important}`;
+  document.head.appendChild(el);
+  window.scrollTo(0, 0);
+}
+
+/**
+ * A page card's frame (`?studio-card=1`): Studio draws each section's state over the page (the code of one being written in its own place), so the frame
+ * says where every section is (its top and height on the page, the page's height and where it is scrolled to) whenever that changes, and scrolls where
+ * Studio asks (`{ type: 'scroll', y }`). Sections are the page's `[data-section]` wrappers (display: contents: their children's box).
+ */
+let cardWatch: (() => void) | null = null;
+function watchCard(origin: string) {
+  cardWatch?.();
+  let queued = 0;
+  const report = () => {
+    queued = 0;
+    const sections = [...document.querySelectorAll<HTMLElement>('[data-section]')].map((el) => {
+      const kids = [...el.children] as HTMLElement[];
+      const boxes = (kids.length ? kids : [el]).map((k) => k.getBoundingClientRect()).filter((r) => r.height > 0);
+      if (!boxes.length) return null;
+      const top = Math.min(...boxes.map((r) => r.top)) + window.scrollY, bottom = Math.max(...boxes.map((r) => r.bottom)) + window.scrollY;
+      return { id: el.getAttribute('data-section') ?? '', top: Math.round(top), height: Math.round(bottom - top) };
+    }).filter(Boolean);
+    window.parent.postMessage({ source: 'studio-app', type: 'sections', sections, scrollY: Math.round(window.scrollY), docH: document.documentElement.scrollHeight, viewH: window.innerHeight }, origin);
+  };
+  const soon = () => { if (!queued) queued = window.setTimeout(report, 150); };
+  const ro = new ResizeObserver(soon);
+  ro.observe(document.body);
+  const mo = new MutationObserver(soon);
+  mo.observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('scroll', soon, { passive: true });
+  // (the dev server's own badge is not part of the site)
+  if (!document.getElementById('studio-card-style')) { const st = document.createElement('style'); st.id = 'studio-card-style'; st.textContent = 'nextjs-portal{display:none!important}'; document.head.appendChild(st); }
+  report();
+  cardWatch = () => { ro.disconnect(); mo.disconnect(); window.removeEventListener('scroll', soon); clearTimeout(queued); cardWatch = null; };
+}
+
 /** What a page shows while it is still on its way: skeletons, spinners, anything marked busy. */
 const LOADING = '[aria-busy="true"], .animate-pulse, .animate-spin';
 /** A mark smaller than this (px²) is decoration (a live dot), not a page loading. */
@@ -205,6 +269,11 @@ export function StudioBridge({ account }: { account?: StudioAccount } = {}) {
       if (e.source !== window.parent || !trusted(e.origin)) return;
       const m = e.data as { source?: unknown; type?: unknown; path?: unknown; email?: unknown; password?: unknown; to?: unknown; n?: unknown } | null;
       if (!m || m.source !== 'studio') return;
+      // a page card's frame: where its sections are, and scrolled where Studio asks (watchCard)
+      if (m.type === 'card') { watchCard(e.origin); return; }
+      if (m.type === 'scroll') { const y = Number((m as { y?: unknown }).y); if (Number.isFinite(y)) window.scrollTo({ top: Math.max(0, y), behavior: (m as { smooth?: unknown }).smooth ? 'smooth' : 'auto' }); return; }
+      // one part of the page alone, or (null) the whole page again: from a card's frame, which never says hello
+      if (m.type === 'part') { applyPart(true, typeof (m as { part?: unknown }).part === 'string' ? (m as { part: string }).part : null); return; }
       if (m.type === 'hello') {
         parent.current = e.origin;
         tell('ready');
@@ -258,6 +327,9 @@ export function StudioBridge({ account }: { account?: StudioAccount } = {}) {
       paint();
     }
   }, [pathname, paint]);
+
+  // (one part of the page alone, when Studio's Build page asks for it: applyPart)
+  React.useEffect(() => { applyPart(window.parent !== window && !!parentOrigin()); }, [pathname]);
 
   return null;
 }

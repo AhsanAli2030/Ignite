@@ -58,10 +58,12 @@ export function siteSchedule(m: SiteMilestones, n: number, o: { skipAt: number |
   const cut = o.skipAt !== null || halt !== null ? Math.min(o.skipAt ?? Number.POSITIVE_INFINITY, halt ?? Number.POSITIVE_INFINITY) : null;
   const endOf = (start: number | null, d: number) => (start === null ? null : cut === null ? start + d : start >= cut ? start : Math.min(start + d, cut));
   const rd = o.reduced;
-  // a design made before Approve was seen on the Brief: it is not played again, the board comes at once
+  // (a design made before Approve: the board after it is revealed at the quicker pace, its pages being planned already)
   const warm = m.designAt === 0;
   const designStart = m.designAt;
-  const designEnd = warm ? 0 : endOf(designStart, rd ? 1200 : DESIGN_MS);
+  // The design always plays in full, also one made before Approve (it was seen on the Brief, but Approve is where the build's film begins: the
+  // person asked for it, 2026-12-02). The work goes on behind it: nothing waits for the scene.
+  const designEnd = endOf(designStart, rd ? 1200 : DESIGN_MS);
   const areaIn = rd ? 0 : warm ? SITE_WARM.AREA_IN : AREA_IN;
   const draft = rd || warm ? 0 : TILE_DRAFT;
   const step = rd ? 0 : warm ? clamp(SITE_WARM.REVEAL_MAX / Math.max(1, n), TILE_MIN, SITE_WARM.TILE_STEP) : clamp(REVEAL_MAX / Math.max(1, n), TILE_MIN, TILE_STEP);

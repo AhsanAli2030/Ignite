@@ -418,7 +418,11 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
    * Starts (or restarts) a website: one Next.js dev server in gen-sites/<slug>, on its web port only. STUDIO_PREVIEW
    * keeps its forms from sending real email: every message stays in the site's outbox (the Inbox).
    */
-  async startSite(slug: string, webPort: number, opts: { timeoutMs?: number; stop?: () => boolean; snap?: boolean } = {}): Promise<{ ok: boolean; logTail: string }> {
+  /**
+   * `answer`: what must answer for the site to count as up (its home page by default). The live view of a build asks for `/robots.txt`: it answers as soon
+   * as the server does, while the home page is compiled again at every section a writer saves (2026-12-02: the build's site took 108 s to "start").
+   */
+  async startSite(slug: string, webPort: number, opts: { timeoutMs?: number; stop?: () => boolean; snap?: boolean; answer?: string } = {}): Promise<{ ok: boolean; logTail: string }> {
     await this.stop(slug);
     const logFile = path.join(previewDir(), `${slug}.log`);
     writeFileSync(logFile, `--- ${new Date().toISOString()} start site ${slug} web :${webPort}\n`);
@@ -429,7 +433,7 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     this.running.set(slug, p);
     writeFileSync(path.join(previewDir(), `${slug}.json`), JSON.stringify(p));
     const stop = () => !!opts.stop?.() || !alive(p.pid);
-    const ok = await waitHttp(`http://localhost:${webPort}/`, opts.timeoutMs ?? 4 * 60_000, stop);
+    const ok = await waitHttp(`http://localhost:${webPort}${opts.answer ?? '/'}`, opts.timeoutMs ?? 4 * 60_000, stop);
     if (!ok) {
       const tail = this.logTail(slug);
       await this.stop(slug);

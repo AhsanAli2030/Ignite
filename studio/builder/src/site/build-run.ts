@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 /**
  * A website's Build (a BUILD job for a SITE project). It decides nothing: the Plan did. The site is set up in a second
  * with its real routes and a skeleton for every section, and the worker starts it at once (site.scaffolded). Then
@@ -11,6 +12,7 @@
  * cwd: the repo root. stdout: NDJSON JobEvents. Writes <dir>/result.json { gaps, fixRounds }.
  * Exit 0: written, compiled, built, visited. 2: still failing, or a cost limit.
  */
+import { partialString } from './partial-json.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -69,8 +71,11 @@ import { addPageRoutes, scaffold, syncModels, syncPictures, syncVideos } from '.
 import { checkOptions } from './style.ts';
 import { buildTail, nextBuild, tsc, type TscError } from './typecheck.ts';
 
-/** Section writers at once (`STUDIO_SITE_WRITERS`: fewer on a machine short of memory). */
-const MAX_WRITERS = Math.max(1, Number(process.env.STUDIO_SITE_WRITERS) || 12);
+/**
+ * Section writers at once (`STUDIO_SITE_WRITERS`: fewer on a machine short of memory). A writer is a model call, not local work: 16 on a machine with
+ * 8 cores or more, so a four-page site's sections are all written at once, and 10 on a smaller one.
+ */
+const MAX_WRITERS = Math.max(1, Number(process.env.STUDIO_SITE_WRITERS) || (availableParallelism() >= 8 ? 16 : 10));
 /** How the writers share the pages (Pool `next`): the lead page up to this many at once, any other page this many. */
 const LEAD_WRITERS = 6, PAGE_WRITERS = 2;
 /** The first writer runs alone until its prompt is cached for the rest, or this long. */
@@ -104,6 +109,11 @@ type Ctx = {
 };
 
 const partEvent = (t: Part, state: SiteSectionState, error?: string) => emit({ type: 'site.section', page: t.page, id: t.id, title: t.title, state, ...(error ? { error: error.slice(0, 200) } : {}) });
+
+/** How much of a file being typed the Build page is sent (its last lines), and how often. */
+const CODE_TAIL = 1400;
+const CODE_EVERY_MS = 1500;
+
 
 /* ---------- what writers are told ---------- */
 
@@ -242,8 +252,18 @@ async function writePart(ctx: Ctx, t: Part, system: string, saved: () => void, o
     ctx.looks?.landed(t);
     return reply(r.fixed.length ? `ok — repaired ${r.fixed.join(', ')}; finished, stop here.` : 'ok — finished; stop here.');
   }));
+  // the file as it is typed, a few times a second at most: the Build page shows its last lines in the section's place until it is written
+  let sentAt = 0, sentLen = 0;
+  const onDraft = (name: string, input: string) => {
+    if (name !== 'put_section' || finished || Date.now() - sentAt < CODE_EVERY_MS) return;
+    const code = partialString(input, 'code');
+    if (!code || code.length - sentLen < 80) return;
+    sentAt = Date.now();
+    sentLen = code.length;
+    emit({ type: 'site.section', page: t.page, id: t.id, title: t.title, state: 'writing', code: code.slice(-CODE_TAIL) });
+  };
   const agent: Agent = {
-    name: `writer ${t.page === 'chrome' ? t.id : `${t.page} ${t.id}`}`, model: model('BUILD'), effort: effort('GENERATE'), maxTurns: MAX_TRIES + 3, system, tools: [putSection], onStart,
+    name: `writer ${t.page === 'chrome' ? t.id : `${t.page} ${t.id}`}`, model: model('BUILD'), effort: effort('GENERATE'), maxTurns: MAX_TRIES + 3, system, tools: [putSection], onStart, onDraft,
     // its section accepted: no model call is paid to hear it
     endAfter: (name, said) => name === 'put_section' && said.startsWith('ok'),
   };
@@ -869,12 +889,15 @@ async function finishFast(ctx: Ctx, parts: Part[], system: string, saved: (t: Pa
     const files = new Set(all.map((e) => relOf(ctx.files.dir, e.file)));
     return parts.filter((t) => files.has(t.file));
   };
+  const t0 = Date.now();
   const wrong = await typeWrong();
+  log(`types: the whole site checked in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   if (wrong.length && !costStopped()) {
     log(`types: ${wrong.length} part${wrong.length === 1 ? '' : 's'} don't type-check: one more writer each`);
     await writeAll(ctx, wrong, system, saved);
   }
-  const stillWrong = await typeWrong();
+  // (checked again only when something was written again: a second whole-site check of the same files cost seconds for nothing)
+  const stillWrong = wrong.length ? await typeWrong() : [];
   const left = skeletons();
   const where = (t: Part) => (t.page === 'chrome' ? 'The header and footer' : ctx.plan.pages.find((p) => p.path === t.page)?.title ?? t.page);
   for (const p of ctx.plan.pages) {
@@ -930,6 +953,8 @@ class Pool {
 
   /** Whether any part of this page (a path) is being written right now (queued ones are dropped, not waited for). */
   busyOn(page: string) { return [...this.inFlight.values()].some((t) => t.page === page); }
+  /** The parts of a page being written now. */
+  flyingOn(page: string) { return [...this.inFlight.values()].filter((t) => t.page === page); }
   /** Drops this page's queued parts: a newer version of the page replaces them (its own parts are added after). */
   drop(page: string) { this.queue = this.queue.filter((x) => x.t.page !== page); }
   idle() { return !this.queue.length && !this.inFlight.size; }
@@ -1146,12 +1171,16 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
   const take = () => {
     if (!existsSync(pagesDir)) return;
     for (const f of readdirSync(pagesDir).filter((x) => x.endsWith('.json'))) {
-      const got = readJson<{ v: number; page: PlanPage }>(path.join(pagesDir, f));
+      const got = readJson<{ v: number; page: PlanPage; waiting?: string[] }>(path.join(pagesDir, f));
       if (!got?.page?.sections?.length || got.v <= (taken[got.page.key] ?? 0)) continue;
-      // a newer version waits until this page's sections in flight have landed
-      if (pool.busyOn(got.page.path)) continue;
-      taken[got.page.key] = got.v;
       const page = got.page;
+      const waiting = new Set(got.waiting ?? []);
+      // a newer version waits until this page's sections in flight have landed, unless it has each of them as it is (then they go on being written)
+      const flying = pool.flyingOn(page.path);
+      const same = (t: Part) => { const i = page.sections.findIndex((s) => s.id === t.id); return i >= 0 && !waiting.has(t.id) && sectionPart(page, page.sections[i], i, ctx.plan.chrome.header, slug).signature === t.signature; };
+      if (!flying.every(same)) continue;
+      const still = new Set(flying.map((t) => t.id));
+      taken[page.key] = got.v;
       // a page put again is photographed again once its new sections are in
       pictured.delete(page.key);
       ctx.plan = { ...ctx.plan, pages: ctx.plan.pages.map((p) => (p.key === page.key ? page : p)) };
@@ -1161,13 +1190,13 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
       for (const k of [...parts.keys()]) if (parts.get(k)!.page === page.path) { parts.delete(k); drawn.delete(k); }
       const mine = page.sections.map((sec, i) => sectionPart(page, sec, i, ctx.plan.chrome.header, slug));
       for (const t of mine) parts.set(partKey(t), t);
-      const todo = mine.filter((t, i) => { if (drawBlock(page, t, i)) return false; if (kept(t)) { partEvent(t, 'ready'); return false; } return true; });
-      pending.set(page.path, new Set(todo.map((t) => t.id)));
+      const todo = mine.filter((t, i) => { if (waiting.has(t.id) || still.has(t.id)) return false; if (drawBlock(page, t, i)) return false; if (kept(t)) { partEvent(t, 'ready'); return false; } return true; });
+      pending.set(page.path, new Set([...todo.map((t) => t.id), ...waiting, ...still]));
       // the page this build begins with: the first one handed over with a section still to write, said once
       if (!leadSaid && todo.length) { leadSaid = true; emit({ type: 'build.lead', page: page.path }); }
       pageEvent(page, 'writing');
       if (todo.length) pool.add(todo);
-      else picture(page);
+      else if (!waiting.size && !still.size) picture(page);
     }
   };
 

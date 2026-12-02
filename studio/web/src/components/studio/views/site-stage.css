@@ -110,3 +110,9 @@
 
 /* a website's crew: one figure a card, its words kept inside the narrowest card */
 .s-ps__crew .s-crew__pill { max-width: 208px; }
+
+/* the site's real header above the board (SiteHeaderLive): the running site's own, faded in once it has loaded */
+.s-ss-head { position: relative; overflow: hidden; border-radius: 14px; border: 1px solid var(--border, rgba(255,255,255,.08)); opacity: 0; transform: translateY(-4px); transition: opacity 480ms ease-out, transform 480ms ease-out; pointer-events: none; }
+.s-ss-head[data-loaded] { opacity: 1; transform: none; }
+.s-ss-head iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; }
+@media (prefers-reduced-motion: reduce) { .s-ss-head { transition: none; transform: none; } }

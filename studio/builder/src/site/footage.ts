@@ -14,7 +14,7 @@
  */
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { cpus, tmpdir } from 'node:os';
+import { cpus, tmpdir, totalmem } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
@@ -146,6 +146,11 @@ export function gradeFilter(grade: Grade, palette?: Palette): string {
  */
 const PRESET = process.env.STUDIO_CLIP_PRESET || 'veryfast';
 const WITH_AV1 = process.env.STUDIO_CLIP_AV1 === 'on' || (process.env.STUDIO_CLIP_AV1 !== 'off' && cpus().length >= 4);
+/**
+ * A clip's subject (what a phone's upright crop keeps) is found with the cut-out model, which takes about 3.5 GB while it runs: on a machine with less
+ * than 16 GB that ended a planner (2026-12-02, an 8 GB server), so there the crop keeps the middle. STUDIO_CLIP_SUBJECT (`on` | `off`) overrides it.
+ */
+const SUBJECT = process.env.STUDIO_CLIP_SUBJECT === 'on' || (process.env.STUDIO_CLIP_SUBJECT !== 'off' && totalmem() >= 16 * 1024 ** 3);
 const h264 = (crf: number) => ['-c:v', 'libx264', '-preset', PRESET, '-crf', String(crf), '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-movflags', '+faststart', '-an'];
 const av1 = (crf: number) => ['-c:v', 'libsvtav1', '-preset', '10', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-an'];
 
@@ -213,7 +218,7 @@ export async function makeClip(source: string, out: string, opts: { grade?: Grad
     const scored = await Promise.all(shots.map(async (b) => ({ b, s: await sharpness(b) })));
     const posterBuf = scored.sort((x, y) => y.s - x.s)[0].b;
     let focal: [number, number] = [0.5, 0.5];
-    try { if (opts.subject) focal = (await opts.subject(posterBuf)).focal; } catch { /* no subject found: the middle */ }
+    try { if (opts.subject && SUBJECT) focal = (await opts.subject(posterBuf)).focal; } catch { /* no subject found: the middle */ }
     await sharp(posterBuf).webp({ quality: 80 }).toFile(path.join(out, 'poster.webp'));
     const lqip = `data:image/webp;base64,${(await sharp(posterBuf).resize(24).webp({ quality: 40 }).toBuffer()).toString('base64')}`;
 

@@ -40,12 +40,14 @@ type Upload = { originalname: string; size: number; buffer: Buffer };
 const stockClips = () => !!(process.env.PIXABAY_API_KEY || process.env.PEXELS_API_KEY);
 
 /**
- * Studio's own choice of parts, without film when no clip can be found: with no stock key film became a colour grade on photographs and the
- * site was drawn like a plain one (2026-11-28: 0 videos on 7 film sites). Film the person asked for (in words, or by uploading a clip) stays,
- * since `settleKit` adds what they asked; a site that would be left with nothing gets depth instead.
+ * Studio's own choice of parts, without film unless the person asked for it (in words, or by uploading a clip: `settleKit` adds what they asked).
+ * Finding, cutting and encoding clips was the slowest part of a website's build, minutes after its pages were written (2026-12-02: a site
+ * nobody asked video of finished 6 minutes after its last page, on its clips), and with no stock key film became a colour grade on photographs
+ * (2026-11-28). A site that would be left with nothing gets depth instead. STUDIO_SITE_FILM=auto gives Studio its own choice of film back.
  */
 export function withoutUnfilmable(choice: readonly Style[], heard: { asked?: readonly Style[]; plain?: boolean }): Style[] {
-  if (stockClips() || !choice.includes('cinematic') || heard.asked?.includes('cinematic')) return [...choice];
+  const own = process.env.STUDIO_SITE_FILM === 'auto' && stockClips();
+  if (own || !choice.includes('cinematic') || heard.asked?.includes('cinematic')) return [...choice];
   const rest = choice.filter((s) => s !== 'cinematic');
   return rest.length || heard.plain ? rest : ['depth'];
 }

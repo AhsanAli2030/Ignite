@@ -298,7 +298,8 @@ export type JobEvent =
   | { type: 'plan.say'; text: string }
   | { type: 'site.gate'; gate: SiteGateKey; ok: boolean; errors: number; detail?: string }
   /** `page`: the page's path, or 'chrome' for the header and footer. */
-  | { type: 'site.section'; page: string; id: string; title?: string; state: SiteSectionState; error?: string }
+  /** `code`: while it is written, the last lines of the file its writer is typing (the Build page shows them, then the section itself). */
+  | { type: 'site.section'; page: string; id: string; title?: string; state: SiteSectionState; error?: string; code?: string }
   /** The real site answers while it is being built: the Build page shows it filling in. */
   | { type: 'site.live'; url: string }
   /* ---- Exploring a site (an EXPLORE job) ---- */

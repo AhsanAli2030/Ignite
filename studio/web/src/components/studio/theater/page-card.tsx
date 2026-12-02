@@ -20,13 +20,16 @@ import { roleVars, toneOf, type RoleBook } from '@/lib/studio/theater/roles';
 import { KindWire, Shot } from './page-card-parts';
 import { KIND, human } from './pages';
 import { PageSketch, sketchVars } from './sketch';
+import { SiteLiveCard, siteLiveWanted } from './site-live-card';
+import { SitePageLive } from './site-page-live';
 import './page-card.css';
 
 /** Where a page is, as its card says it. `drafted`: in the planner's site map as it is written (not landed yet). */
 export type CardPhase = 'drafted' | 'planned' | 'mapping' | 'mapped' | 'writing' | 'checking' | 'fixing' | 'ready' | 'failed' | 'stopped';
 
 /** A section of a website's page as its row on the card: what it is ("Opening"), its heading, and where it is. */
-export type CardPart = { id: string; title: string; heading: string; state: 'planned' | 'queued' | 'writing' | 'checking' | 'fixing' | 'ready' | 'failed' };
+/** `code`: the last lines of its file while its writer types it; `readyAt`: when it was written (ms since Approve). */
+export type CardPart = { id: string; title: string; heading: string; state: 'planned' | 'queued' | 'writing' | 'checking' | 'fixing' | 'ready' | 'failed'; code?: string; readyAt?: number };
 
 /** A page as the board has it at the film's clock: what its card draws. */
 export type PageCardTile = {
@@ -311,6 +314,11 @@ export type PageCardProps = {
   flash: boolean;
   reduced: boolean;
   onPress: (tile: PageCardTile, live: boolean) => void;
+  /**
+   * A website's running site (its address), while it answers: the card shows the real thing (its sections as they are typed, then live, then the page
+   * live: ./site-live-card.tsx) instead of drawings and pictures. Null: the card draws as before.
+   */
+  liveBase?: string | null;
 };
 
 /** A role as a dot in its colour (grey for a role the project does not know). */
@@ -326,13 +334,15 @@ function RoleInitial({ role, book }: { role: string; book: RoleBook }) {
 }
 
 /** A page on the board: a small browser window of it. A press on a live one shows it in the live window (again: the window follows the build). */
-export const PageCard = memo(function PageCard({ tile: x, design, picture, i, live, showing, pinned, why, snapping = false, tech, book, flash, reduced, onPress }: PageCardProps) {
+export const PageCard = memo(function PageCard({ tile: x, design, picture, i, live, showing, pinned, why, snapping = false, tech, book, flash, reduced, onPress, liveBase = null }: PageCardProps) {
   const { cur, prev } = useViews({ view: viewOf(x, picture), x, picture, design, snapping }, reduced);
+  // a website's page while it is made and its site runs: the real thing (else drawn as before)
+  const siteView = siteLiveWanted(x, liveBase);
   const [loaded, setLoaded] = useState<string | null>(null);
   const busy = x.phase === 'writing' || x.phase === 'checking' || x.phase === 'fixing';
   // what moves over the screen while it is at work: a sheen while it is written or fixed, a scan while it is checked, a sweep while it is mapped
   // (a website's rows carry their own sheen: the screen's would run over them all)
-  const fx = reduced ? null : x.phase === 'checking' ? 'scan' : (x.phase === 'writing' || x.phase === 'fixing') && cur.view !== 'parts' ? 'sheen' : x.phase === 'mapping' && cur.view !== 'parts' ? 'sweep' : null;
+  const fx = reduced || siteView ? null : x.phase === 'checking' ? 'scan' : (x.phase === 'writing' || x.phase === 'fixing') && cur.view !== 'parts' ? 'sheen' : x.phase === 'mapping' && cur.view !== 'parts' ? 'sweep' : null;
   const pillPhase = live ? (showing ? 'showing' : 'live') : x.phase;
   const pill = live ? (showing ? 'On screen' : 'Live') : x.pill;
   const more = live ? null : x.more;
@@ -343,7 +353,7 @@ export const PageCard = memo(function PageCard({ tile: x, design, picture, i, li
     <article
       className="s-pc" data-key={x.key} data-crew-anchor={x.key} data-phase={x.phase} data-state={x.state} data-live={live || undefined} data-showing={showing || undefined}
       data-pinned={pinned || undefined} data-chrome={x.chrome || undefined} data-recipe={x.recipe || undefined} data-why={why ? '' : undefined} data-flash={flash || undefined}
-      data-view={cur.view} data-pictured={(cur.view === 'shot' && loaded === picture) || undefined}
+      data-view={cur.view} data-pictured={(cur.view === 'shot' && loaded === picture) || undefined} data-site-live={(siteView && !!liveBase && !x.chrome) || undefined}
       role="button" tabIndex={0} aria-label={live ? `${x.aria}, live${showing ? ', on screen' : ''}` : x.aria} aria-pressed={live ? pinned : undefined}
       onClick={() => onPress(x, live)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPress(x, live); } }}
@@ -366,10 +376,22 @@ export const PageCard = memo(function PageCard({ tile: x, design, picture, i, li
       </header>
       <div className="s-pc__screen" data-fx={fx ?? undefined}>
         {/* (each view keyed by what it is: the one leaving keeps what it drew while the new one fades in over it) */}
-        {prev && <div key={prev.view} className="s-pc__view" data-leaving="" aria-hidden="true"><Screen s={prev} loaded={loaded === prev.picture} onLoaded={setLoaded} /></div>}
-        <div key={cur.view} className="s-pc__view" data-entering={prev ? '' : undefined}>
-          <Screen s={cur} loaded={loaded === cur.picture} onLoaded={setLoaded} />
-        </div>
+        {siteView ? (
+          <div className="s-pc__view">
+            {/* a page while its site runs: the page itself, its sections in work as code in their place; the header and footer, and a page before its
+                site runs, as the live card draws them */}
+            {liveBase && !x.chrome
+              ? <SitePageLive x={x} base={liveBase} accent={design?.colors.primary} under={<Screen s={cur} loaded={loaded === cur.picture} onLoaded={setLoaded} />} />
+              : <SiteLiveCard x={x} base={liveBase} accent={design?.colors.primary} under={<Screen s={cur} loaded={loaded === cur.picture} onLoaded={setLoaded} />} />}
+          </div>
+        ) : (
+          <>
+            {prev && <div key={prev.view} className="s-pc__view" data-leaving="" aria-hidden="true"><Screen s={prev} loaded={loaded === prev.picture} onLoaded={setLoaded} /></div>}
+            <div key={cur.view} className="s-pc__view" data-entering={prev ? '' : undefined}>
+              <Screen s={cur} loaded={loaded === cur.picture} onLoaded={setLoaded} />
+            </div>
+          </>
+        )}
         {fx && <span className="s-pc__fx" aria-hidden="true" />}
         {live && <span className="s-pc__open" aria-hidden="true">{pinned ? 'Pinned' : 'Open live'}<Icon name={pinned ? 'push-pin' : 'arrow-up-right'} size="sm" className="s-pc__open-i" /></span>}
       </div>
@@ -396,4 +418,5 @@ export const PageCard = memo(function PageCard({ tile: x, design, picture, i, li
     </article>
   );
 }, (a, b) => a.tile.sig === b.tile.sig && a.tile.key === b.tile.key && a.design === b.design && a.picture === b.picture && a.i === b.i && a.live === b.live && a.showing === b.showing
-  && a.pinned === b.pinned && a.why === b.why && a.snapping === b.snapping && a.tech === b.tech && a.book === b.book && a.flash === b.flash && a.reduced === b.reduced && a.onPress === b.onPress);
+  && a.pinned === b.pinned && a.why === b.why && a.snapping === b.snapping && a.tech === b.tech && a.book === b.book && a.flash === b.flash && a.reduced === b.reduced && a.onPress === b.onPress
+  && a.liveBase === b.liveBase);

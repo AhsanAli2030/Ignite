@@ -42,6 +42,11 @@ export type SiteFilm = {
   name: string;
   /** The running site's address (the run's `site.live`; a finished site's preview before its events are read). */
   url: string | null;
+  /**
+   * Where the board's cards and its header strip show the running site (./site-live-card.tsx): while the build is watched live, the run's site;
+   * a finished one opened later, its preview only while it is awake. Null in a replay (it would show the site as it is now, not then).
+   */
+  liveBase: string | null;
   reduced: boolean;
   skip(): void;
 };
@@ -139,8 +144,11 @@ export function useSiteFilm({ slug, project, spec, builds, on }: { slug: string;
   const unread = !!ev && ev.spec.events.length === 0 && (mode !== 'live' || !active(run?.spec));
   if (!run || !ev || !ms || !state || !result || unread) return null;
   const url = state.liveUrl ?? (result.frame.end === 'ready' && mode === 'live' ? project?.preview?.webUrl ?? null : null);
+  const running = state.end.kind === 'running';
+  // (a build that just ended keeps the address it ran at, so nothing reloads; one known to be asleep has none)
+  const liveBase = mode !== 'live' ? null : running ? state.liveUrl : project?.preview?.awake === false ? null : state.liveUrl ?? project?.preview?.webUrl ?? null;
   return {
     run, ev, mode, clock, map, t, state, ms, schedule: result.sc, board: result.board, frame: result.frame, crew: result.frame.crewOut ? crew : [], work,
-    brief, prepared, name: brief?.site.name || project?.name || 'Your site', url, reduced, skip,
+    brief, prepared, name: brief?.site.name || project?.name || 'Your site', url, liveBase, reduced, skip,
   };
 }

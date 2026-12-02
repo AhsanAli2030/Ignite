@@ -1,0 +1,25 @@
+/* A website's page card while its site is made (site-live-card.tsx): code typed, then the real section, then the real page. */
+.s-slc { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.s-slc__layer { position: absolute; inset: 0; opacity: 0; transition: opacity 420ms var(--ease-out, ease-out); pointer-events: none; }
+.s-slc__layer[data-on] { opacity: 1; }
+
+.s-slc-frame { overflow: hidden; background: var(--surface-2, #111); }
+.s-slc-frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; background: transparent; }
+
+.s-slc-code {
+  position: absolute; inset: 0; display: flex; flex-direction: column; padding: 8px 10px 6px;
+  background: #0b0f17; color: #c9d4e3; font: 500 8.5px/1.45 var(--font-mono, ui-monospace, monospace); overflow: hidden;
+}
+.s-slc-code__tag {
+  align-self: flex-start; margin-bottom: 6px; padding: 1px 6px; border-radius: 999px; font: 600 9px/16px var(--font-sans, system-ui, sans-serif);
+  color: #0b0f17; background: var(--slc-accent, #7cc4ff);
+}
+.s-slc-code pre { margin: 0; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; white-space: pre; overflow: hidden; }
+.s-slc-code pre span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.s-slc-code__caret { display: inline-block; width: 5px; height: 9px; margin-left: 1px; vertical-align: -1px; background: var(--slc-accent, #7cc4ff); animation: s-slc-blink 1s steps(1) infinite; }
+@keyframes s-slc-blink { 50% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .s-slc__layer { transition: none; }
+  .s-slc-code__caret { animation: none; }
+}

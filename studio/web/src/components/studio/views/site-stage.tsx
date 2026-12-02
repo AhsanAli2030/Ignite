@@ -217,20 +217,33 @@ function useSiteFeed(tiles: PageCardTile[], live: ReadonlySet<string>, epoch: st
 }
 
 /** The site's navigation as it draws in the site map scene: the name, each link one after another, then the button; in the site's own colours and face. */
-function SiteNav({ film }: { film: SiteFilm }) {
-  const { state, name, t, schedule: sc } = film;
-  const plan = state.plan, look = state.look, c = look?.palette.light;
-  if (!plan || sc.mapStart === null || t < sc.mapStart) return null;
-  const links = plan.nav.links, cta = plan.nav.cta;
-  const k = (i: number) => film.reduced || film.frame.scene !== 'sitemap' || t >= sc.mapStart! + 120 + i * 140;
+/**
+ * The site's header above the board: the real one, from the running site (the kit's bridge shows it alone: `?studio-part=header`), once it is written
+ * and the site answers, faded in when it has loaded. Nothing before that (a drawing of it from the plan was not the header the site would have).
+ */
+function SiteHeaderLive({ film }: { film: SiteFilm }) {
+  const base = film.liveBase;
+  const written = film.state.chrome.parts.header === 'ready';
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setScale(el.clientWidth / 1280));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [written, base]);
+  if (!base || !written) return null;
   return (
-    <nav className="s-ss-nav world-wash" aria-label={`${name}’s navigation`} style={c ? { background: c.canvas, color: c.ink, borderColor: c.rule } : undefined}>
-      <b className="s-ss-nav__name" style={look ? { fontFamily: face(look.type.heading) } : undefined}>{name}</b>
-      <span className="s-ss-nav__links">
-        {links.map((l, i) => k(i) && <span key={l.label} className="world-fade" style={c ? { color: c.muted } : undefined}>{l.label}</span>)}
-      </span>
-      {cta && k(links.length) && <i className="s-ss-nav__cta world-pop" style={c ? { background: c.accent, color: c.accentInk } : undefined}>{cta.label}</i>}
-    </nav>
+    <div className="s-ss-head" ref={box} data-loaded={loaded || undefined} style={{ height: Math.round(112 * (scale || 0.8)) }}>
+      {scale > 0 && (
+        <iframe
+          src={`${base}/?studio-part=header`} title={`${film.name}’s header, live`} tabIndex={-1} onLoad={() => setLoaded(true)}
+          style={{ width: 1280, height: 112, transform: `scale(${scale})` }}
+        />
+      )}
+    </div>
   );
 }
 
@@ -283,9 +296,9 @@ function DesignStrip({ film }: { film: SiteFilm }) {
 }
 
 /** One page's place on the board: its card, the room over it while one of the crew stands on it, the light of its turning ready. */
-function Cell({ tile, design, i, live, showing, pinned, why, tech, wait, just, room, reduced, onPress }: {
+function Cell({ tile, design, i, live, showing, pinned, why, tech, wait, just, room, reduced, onPress, liveBase }: {
   tile: PageCardTile; design: DesignTokens | null; i: number; live: boolean; showing: boolean; pinned: boolean; why: string | null; tech: boolean; wait: boolean; just: boolean; room: boolean; reduced: boolean;
-  onPress: (t: PageCardTile, live: boolean) => void;
+  onPress: (t: PageCardTile, live: boolean) => void; liveBase: string | null;
 }) {
   const book = useMemo(() => roleBook(null, []), []);
   return (
@@ -293,7 +306,7 @@ function Cell({ tile, design, i, live, showing, pinned, why, tech, wait, just, r
       <div className="s-ps-cell__card" data-just={just || undefined}>
         <PageCard
           tile={tile} design={design} picture={tile.phase === 'ready' ? tile.shot : null} i={i} live={live} showing={showing} pinned={pinned} why={why} tech={tech} book={book} flash={false}
-          reduced={reduced} onPress={onPress}
+          reduced={reduced} onPress={onPress} liveBase={liveBase}
         />
       </div>
     </li>
@@ -501,7 +514,7 @@ function Board({ film, detail, cinder, overview, pin, setPin, settled }: {
         <div ref={stageBox} className="s-ps__stage">
           <div ref={boardEl} className="s-ps__board" tabIndex={-1}>
             {endIn && <SiteBuildEnd film={film} className="s-ps__end" />}
-            <SiteNav film={film} />
+            <SiteHeaderLive film={film} />
             {tiles.length ? (
               <section className="s-ps-area" data-key="area:pages" aria-label={`Pages: ${b.ready} of ${b.total} ready`}>
                 <header className="s-ps-area__head">
@@ -512,8 +525,8 @@ function Board({ film, detail, cinder, overview, pin, setPin, settled }: {
                   </span>
                 </header>
                 <ul className="s-ps-grid">
-                  {tiles.map((x, i) => <Cell key={x.key} tile={x} design={design} i={b.revealing ? 0 : i} live={live.has(x.id)} showing={shownTile?.id === x.id && !!path} pinned={pin === x.id} why={why?.id === x.id ? why.text : null} tech={tech} wait={b.wait.has(x.key)} just={t - (just.get(x.id) ?? Number.NEGATIVE_INFINITY) < JUST_MS} room={rooms.has(x.key)} reduced={reduced} onPress={onPress} />)}
-                  {b.chrome && <Cell key={b.chrome.key} tile={b.chrome} design={design} i={tiles.length} live={false} showing={false} pinned={false} why={why?.id === b.chrome.id ? why.text : null} tech={tech} wait={b.wait.has(b.chrome.key)} just={false} room={rooms.has(b.chrome.key)} reduced={reduced} onPress={onPress} />}
+                  {tiles.map((x, i) => <Cell liveBase={film.liveBase} key={x.key} tile={x} design={design} i={b.revealing ? 0 : i} live={live.has(x.id)} showing={shownTile?.id === x.id && !!path} pinned={pin === x.id} why={why?.id === x.id ? why.text : null} tech={tech} wait={b.wait.has(x.key)} just={t - (just.get(x.id) ?? Number.NEGATIVE_INFINITY) < JUST_MS} room={rooms.has(x.key)} reduced={reduced} onPress={onPress} />)}
+                  {b.chrome && <Cell liveBase={film.liveBase} key={b.chrome.key} tile={b.chrome} design={design} i={tiles.length} live={false} showing={false} pinned={false} why={why?.id === b.chrome.id ? why.text : null} tech={tech} wait={b.wait.has(b.chrome.key)} just={false} room={rooms.has(b.chrome.key)} reduced={reduced} onPress={onPress} />}
                 </ul>
               </section>
             ) : <Waiting />}
