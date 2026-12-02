@@ -336,7 +336,7 @@ export class JobsService implements OnApplicationShutdown {
   /** A job the user may see, with its project's slug. */
   async find(user: AuthUser, id: string) {
     const j = await this.prisma.buildJob.findUnique({ where: { id }, include: { project: true } });
-    if (!j || (user.role !== 'ADMIN' && j.project.ownerId !== user.id)) throw new NotFoundException('No such build');
+    if (!j || j.project.ownerId !== user.id) throw new NotFoundException('No such build');   // (only its owner's, an admin's too)
     return j;
   }
 
