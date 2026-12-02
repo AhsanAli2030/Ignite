@@ -127,9 +127,8 @@ export class ProjectsService implements OnModuleInit {
 
   /* ---------- access ---------- */
 
-  /** Every account, an admin too, sees and opens only its own projects (an admin's tools list accounts, never open their work). */
   private visible(user: AuthUser): Prisma.ProjectWhereInput {
-    return { ownerId: user.id };
+    return user.role === 'ADMIN' ? {} : { ownerId: user.id };
   }
 
   async find(user: AuthUser, slug: string): Promise<ProjectRow> {
