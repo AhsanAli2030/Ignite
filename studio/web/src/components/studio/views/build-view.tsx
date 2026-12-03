@@ -47,6 +47,9 @@ import './plan-view.css';
 const MAP_LABEL = 'The build, on the canvas of the app: its database, demo data, look and pages';
 const SITE_MAP_LABEL = 'The build of the site: its design, site map, pages and launch';
 
+/** How long a build watched to its end stays on its Ready before the Site tab opens (ms). */
+const OPEN_AFTER_MS = 1500;
+
 export default function BuildView() {
   const { slug, project, cinder, detail, setView, setAbout, focusComposer, say } = useWorkspace();
   const site = project?.kind === 'SITE';   // a website builds on the same map, a tree: each page node fills with its sections as they are written
@@ -90,6 +93,18 @@ export default function BuildView() {
   // the stage is the canvas (the database, the demo data, the look) or the Pages Studio (the site map, the pages, the launch): the build's own place
   // (`studioOf`), unless the person picked a step of the other one in the head; a step of the studio picked while the build is there follows the build
   const state = stateOf(run, planned?.run, project);
+  // a build watched to its end opens what it made (the Site tab) a moment after it is ready: a website once its film has reached Ready, an app once it
+  // has passed. One opened when it had already finished stays here (2026-12-04)
+  const working = site ? film?.mode === 'live' && film.frame.end === 'running' : state === 'running';
+  const finished = site ? film?.mode === 'live' && film.frame.end === 'ready' : state === 'done';
+  const watched = useRef(false);
+  useEffect(() => {
+    if (working) { watched.current = true; return; }
+    if (!finished || !watched.current) return;
+    watched.current = false;
+    const t = window.setTimeout(() => setView('app'), OPEN_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [working, finished, setView]);
   // once the Pages Studio has come on for a build being made, it stays: the planner starting its site map over (its draft back to a few pages)
   // sent the stage back to the Look and then forward again (petalroute, 2026-11-26). A replay, another build or the person's own pick still decide.
   const [studied, setStudied] = useState<string | null>(null);

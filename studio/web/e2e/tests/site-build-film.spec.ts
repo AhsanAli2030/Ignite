@@ -96,6 +96,8 @@ test.describe('a website being built', () => {
     await expect(page.locator('.s-ps .s-pc[data-key="page:home"]')).toHaveAttribute('data-view', 'parts');
     const words = await page.locator('body').innerText();
     expect(words).not.toMatch(/Check(ed|ing)? the code|Check(ed|ing)? that every page works|checked on desktop and phone/);
+    // a build watched to its end opens the site it made (the Site tab) a moment after it is ready
+    await expect(page).toHaveURL(/view=app/, { timeout: 8000 });
   });
 
   test('a page being made: a row per section, each saying where it is, and how far the page is under it', async ({ page, request }) => {

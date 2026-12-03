@@ -90,7 +90,8 @@ set_env $API_ENV GOOGLE_REDIRECT_URI "$API_URL/apis/v1/auth/google/callback"
 set_env $API_ENV STUDIO_ADMIN_EMAILS "${STUDIO_ADMIN_EMAILS:-}"
 # writers at once: mostly waiting on Claude, so more than the cores (each about 200 MB)
 set_env $API_ENV STUDIO_WRITERS "${STUDIO_WRITERS:-10}"
-set_env $API_ENV STUDIO_SITE_WRITERS "${STUDIO_SITE_WRITERS:-10}"
+# a website's sections: every one written at once, none queued (Ahsan, 2026-12-04); about 180 MB a writer while it runs
+set_env $API_ENV STUDIO_SITE_WRITERS "${STUDIO_SITE_WRITERS:-64}"
 # which model and effort each part of Studio runs on, and the build switches, when deploy/studio.env sets them
 for k in $(compgen -v | grep -E '^STUDIO_(MODEL|EFFORT)_[A-Z]+$' || true) STUDIO_KIT_BLOCKS STUDIO_LIVE STUDIO_QUALITY; do
   [[ -n "${!k:-}" ]] && set_env $API_ENV "$k" "${!k}"
