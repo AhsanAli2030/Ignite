@@ -39,6 +39,8 @@ import { appOwner } from '../app/owner';
 import { autoseed, type SeedNames, type Volume } from '../app/autoseed';
 import { loadApp, type AppModel } from '../app/model';
 import { planApp, type AppPlan } from '../app/pipeline';
+import { appFonts } from '../app/emit/web';
+import { copyFonts, prepareFonts, storedFonts } from '../app/font-files';
 import { pointAtOwnClient } from '../app/prisma-client';
 import { adaptFiles, adaptOwnSchemaFiles, chooseDb, projectDb, type AppDb } from '../app/dialect';
 import { applyPgliteSchema } from '../app/pglite-db';
@@ -458,7 +460,17 @@ export async function runAppData(app: string, opts: AppOpts = {}): Promise<numbe
 
 export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number> {
   const clock = laps();
-  const plan = planApp(app, { specDir: opts.spec, designFrom: opts.designFrom });
+  let plan = planApp(app, { specDir: opts.spec, designFrom: opts.designFrom });
+  // its fonts downloaded once (font-files.ts), so the app serves them itself and its layout never asks Google while it compiles: planned again when they
+  // have just arrived, as the layout is written from what is stored
+  if ('model' in plan && !opts.check) {
+    const { body, heading } = appFonts(plan.model);
+    const stored = () => [body, heading].every((f) => !f || storedFonts(f.google));
+    if (!stored()) {
+      await prepareFonts([body, heading], (l) => console.log(`  ${l}`));
+      if (stored()) plan = planApp(app, { specDir: opts.spec, designFrom: opts.designFrom });
+    }
+  }
   clock.lap('plan');
   if (opts.designFrom) console.log(`  design: ${opts.designFrom}'s design and theme, for a preview — \`app:gen ${app}\` puts ${app}'s own back`);
   if (!report(plan, false, true) || !('model' in plan)) return 1;
@@ -480,6 +492,7 @@ export async function runAppGen(app: string, opts: AppOpts = {}): Promise<number
     adopt: (rel) => isPristineChassis(root, rel),
   });
   printGenResult(app, !!opts.check, result);
+  if (!opts.check) for (const f of Object.values(appFonts(plan.model))) if (f && typeof f === 'object') copyFonts(f.google, join(root, 'web', 'src', 'app', 'fonts'), join(root, 'web', 'src', 'app'));
   clock.lap('write');
   // the unused base files go (pruneChassis): beside the database's push below, which needs nothing of the web (a first run spends 10 s on each,
   // on a busy machine); a check says what it would prune, and stops

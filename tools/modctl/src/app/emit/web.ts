@@ -19,6 +19,7 @@ import type { EmitFile } from '../../gen/def';
 import { REPO } from '../../manifests';
 import type { Diagnostics } from '../diagnostics';
 import { FONTS, type FontDef } from '../fonts';
+import { localFontDecl, storedFonts } from '../font-files';
 import { suggest } from '../diagnostics';
 import { expandRoles, humanize, kebab, ownRecordKey, parseDuration, rolesOf, serverMade, type AppModel, type EntityModel, type TransitionModel, type WorkflowModel } from '../model';
 import type { BlockSpec, FlowSpec, InputField, PageSpec, Step } from '../schema';
@@ -1187,7 +1188,7 @@ function paletteVars(p: Palette, mode: 'light' | 'dark'): string {
 }
 
 /** The body and heading fonts the root layout loads (theme.font unless design.typography.body). */
-function appFonts(model: AppModel): { body?: FontDef; heading?: FontDef; sameFont: boolean } {
+export function appFonts(model: AppModel): { body?: FontDef; heading?: FontDef; sameFont: boolean } {
   const fe = model.frontend;
   const bodyKey = fe.design?.typography?.body ?? fe.theme.font;
   const headKey = fe.design?.typography?.heading;
@@ -1314,9 +1315,12 @@ function designCss(model: AppModel): string {
 function rootLayout(model: AppModel): string {
   const fe = model.frontend;
   const { body, heading } = appFonts(model);
-  const imports = [...new Set([body?.google, heading?.google].filter(Boolean))];
-  const loader = (f: FontDef, name: string, variable: string) =>
-    `const ${name} = ${f.google}({ subsets: ['latin'], variable: '${variable}', display: 'swap'${f.weight ? `, weight: ${JSON.stringify(f.weight)}` : ''} });\n`;
+  // its fonts served by the app itself when Studio has them (font-files.ts: downloaded by app:gen and copied to web/src/app/fonts/), else from Google
+  const local = [body, heading].every((f) => !f || storedFonts(f.google));
+  const imports = local ? [] : [...new Set([body?.google, heading?.google].filter(Boolean))];
+  const loader = (f: FontDef, name: string, variable: string) => local
+    ? localFontDecl(name, storedFonts(f.google)!.map((s) => ({ path: `./fonts/${s.file}`, weight: s.weight, style: s.style })), variable, f.generic, false)
+    : `const ${name} = ${f.google}({ subsets: ['latin'], variable: '${variable}', display: 'swap'${f.weight ? `, weight: ${JSON.stringify(f.weight)}` : ''} });\n`;
   const fontDecl =
     (body || heading ? `\n// The manifest's fonts, loaded for real: --font-app (body; AppBoot points the theme at it) and --font-heading.\n` : '') +
     (body ? loader(body, 'appFont', '--font-app') : '') +
@@ -1324,7 +1328,7 @@ function rootLayout(model: AppModel): string {
   const htmlClass = [body && 'appFont.variable', heading && 'headingFont.variable'].filter(Boolean) as string[];
   const className = htmlClass.length === 1 ? ` className={${htmlClass[0]}}` : htmlClass.length ? ` className={\`\${${htmlClass[0]}} \${${htmlClass[1]}}\`}` : '';
   return `import type { Metadata } from 'next';
-${imports.length ? `import { ${imports.join(', ')} } from 'next/font/google';\n` : ''}import { ThemePresetProvider } from '@/components/theme-preset-provider';
+${imports.length ? `import { ${imports.join(', ')} } from 'next/font/google';\n` : ''}${local && (body || heading) ? "import localFont from 'next/font/local';\n" : ''}import { ThemePresetProvider } from '@/components/theme-preset-provider';
 import { Toaster } from '@/components/ui/sonner';
 import { AppBoot, AppQueryProvider, AppThemeProvider, OfflineBanner, StudioBridge } from '@/appkit';${model.auth ? "\nimport { AccountBoot } from '@/appkit/account';" : ''}
 import { STUDIO_REV } from '@/app-gen/spec';

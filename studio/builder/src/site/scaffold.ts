@@ -293,7 +293,7 @@ export function addPageRoutes(slug: string, page: PlanPage) {
 
 export function writeGenerated(slug: string, plan: SitePlan, look: SiteLook, brief: SiteBrief, assets: SiteAsset[]) {
   const dir = siteDir(slug);
-  for (const [rel, text] of Object.entries(generated(plan, look, brief, assets, revisionOf(slug)))) writeAtomic(path.join(dir, rel), text);
+  for (const [rel, text] of Object.entries(generated(plan, look, brief, assets, revisionOf(slug), dir))) writeAtomic(path.join(dir, rel), text);
 }
 
 export function scaffold(slug: string, webPort: number, parts: { plan: SitePlan; look: SiteLook; brief: SiteBrief; assets: SiteAsset[] }, opts: { keepSections?: boolean } = {}) {

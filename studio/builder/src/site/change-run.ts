@@ -18,6 +18,7 @@ import { SITE_PATH, contrastIssues, planPageSchema, siteAssetsSource, siteBriefS
 import { costStopped, def, reply, run, setMaxCost, zodWhy, type Agent } from '../agent.ts';
 import { authProblem } from '../auth.ts';
 import { emit, log } from '../events.ts';
+import { prepareFonts } from '../../../../tools/modctl/src/app/font-files.ts';
 import { supportedFonts } from '../fonts.ts';
 import { effort, model, modelProblem } from '../models.ts';
 import { partialJson } from '../partial-json.ts';
@@ -27,7 +28,7 @@ import { KIT_DIR, ROOT, arg, kitDoc, need, pageFile, prompt, readAssets, readLoo
 import { loadCheckContext } from './checker.ts';
 import { shaderRules } from './industry.ts';
 import { SiteFiles, Snapshot } from './files.ts';
-import { PAGES_LAYOUT, pagesLayoutSource } from './generate.ts';
+import { PAGES_LAYOUT, fontsSource, pagesLayoutSource, siteFontDefs } from './generate.ts';
 import { revisionOf, syncAssets, writeGenerated } from './scaffold.ts';
 import { tsc } from './typecheck.ts';
 import { checkOptions } from './style.ts';
@@ -138,6 +139,9 @@ function saveShell() {
   for (const rel of ['tokens.css', 'fonts.ts', 'config.ts', 'forms.ts', 'form-routes.ts', 'assets.ts']) snapshot.save(path.join(siteDir(slug), 'src', 'site', rel));
   snapshot.save(path.join(siteDir(slug), PAGES_LAYOUT)); // the plan's new revision, undone with the plan
   writeGenerated(slug, plan, look, brief, assets);
+  // a font Studio hasn't downloaded yet (a new look): loaded from Google meanwhile, and from the site itself once it is here
+  const f = siteFontDefs(look), was = look;
+  void prepareFonts([f.h, f.b], log).then(() => { if (look === was) writeAtomic(path.join(siteDir(slug), 'src', 'site', 'fonts.ts'), fontsSource(look, siteDir(slug))); });
 }
 
 const deepMerge = (a: unknown, b: unknown): unknown => {

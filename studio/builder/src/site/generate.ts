@@ -4,9 +4,11 @@
  * look or the navigation means generating these again, which is how a change to them reaches every page at once.
  */
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 import type { PlanPage, PlanSection, SiteAsset, SiteBrief, SiteLook, SitePalette, SitePlan } from 'studio-shared';
 import { markTokens, siteAssetsSource } from 'studio-shared';
 import { FONTS, type FontDef } from '../../../../tools/modctl/src/app/fonts.ts';
+import { copyFonts, localFontDecl } from '../../../../tools/modctl/src/app/font-files.ts';
 
 const SCALE = {
   calm: { display: 'clamp(2.25rem, 4vw + 1rem, 3.75rem)', title: 'clamp(1.625rem, 2vw + 1rem, 2.25rem)', lede: 'clamp(1.0625rem, 0.4vw + 1rem, 1.25rem)' },
@@ -43,10 +45,28 @@ export function tokensCss(look: SiteLook): string {
   return `/* Written by Studio from the site's look. */\n${root}${dark}`;
 }
 
-export function fontsSource(look: SiteLook): string {
+/** The look's heading and body fonts, as the catalog has them (Inter for a name it doesn't know). */
+export function siteFontDefs(look: SiteLook): { h: FontDef; b: FontDef } {
   const def = (k: string): FontDef => (FONTS as Record<string, FontDef>)[k] ?? (FONTS as Record<string, FontDef>).inter;
-  const h = def(look.type.heading);
-  const b = def(look.type.body);
+  return { h: def(look.type.heading), b: def(look.type.body) };
+}
+
+/**
+ * `src/site/fonts.ts`. With `root` (the site's folder) and both fonts in Studio's store (font-files.ts `prepareFonts`, run before the site is written):
+ * the files copied into `src/site/fonts/` and loaded with `next/font/local`, so the site never asks Google while it compiles. Else `next/font/google`.
+ */
+export function fontsSource(look: SiteLook, root?: string): string {
+  const { h, b } = siteFontDefs(look);
+  if (root) {
+    const dir = path.join(root, 'src', 'site', 'fonts'), from = path.join(root, 'src', 'site');
+    const hs = copyFonts(h.google, dir, from), bs = copyFonts(b.google, dir, from);
+    if (hs && bs) {
+      return `// Written by Studio from the site's look: its fonts, downloaded once and served by the site itself (tools/modctl/src/app/font-files.ts).
+import localFont from 'next/font/local';
+
+${localFontDecl('fontHeading', hs, '--font-heading-face', h.generic, true)}${localFontDecl('fontBody', bs, '--font-body-face', b.generic, true)}`;
+    }
+  }
   const names = [...new Set([h.google, b.google])].join(', ');
   const opts = (d: FontDef, v: string) => `{ subsets: ['latin'], variable: '${v}', display: 'swap'${d.weight ? `, weight: ${JSON.stringify(d.weight)}` : ''} }`;
   return `// Written by Studio from the site's look.\nimport { ${names} } from 'next/font/google';\n\nexport const fontHeading = ${h.google}(${opts(h, '--font-heading-face')});\nexport const fontBody = ${b.google}(${opts(b, '--font-body-face')});\n`;
@@ -144,11 +164,11 @@ export function footerStubSource(form?: string): string {
 }
 
 /** Every generated file, by its path in the site. */
-export function generated(plan: SitePlan, look: SiteLook, brief: SiteBrief, assets: SiteAsset[], rev: string): Record<string, string> {
+export function generated(plan: SitePlan, look: SiteLook, brief: SiteBrief, assets: SiteAsset[], rev: string, root?: string): Record<string, string> {
   return {
     [PAGES_LAYOUT]: pagesLayoutSource(rev),
     'src/site/tokens.css': tokensCss(look),
-    'src/site/fonts.ts': fontsSource(look),
+    'src/site/fonts.ts': fontsSource(look, root),
     'src/site/config.ts': configSource(plan, look, brief),
     'src/site/forms.ts': formsSource(plan),
     'src/site/form-routes.ts': formRoutesSource(plan),

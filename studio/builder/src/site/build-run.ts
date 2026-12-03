@@ -1,4 +1,3 @@
-import { availableParallelism } from 'node:os';
 /**
  * A website's Build (a BUILD job for a SITE project). It decides nothing: the Plan did. The site is set up in a second
  * with its real routes and a skeleton for every section, and the worker starts it at once (site.scaffolded). Then
@@ -22,6 +21,7 @@ import { cleanReason, modelRefs, sceneRefs, siteBriefSchema, type SiteBrief, typ
 import { abort, costStopped, def, reply, run, setMaxCost, type Agent, type AnyTool } from '../agent.ts';
 import { authProblem } from '../auth.ts';
 import { emit, log } from '../events.ts';
+import { prepareFonts } from '../../../../tools/modctl/src/app/font-files.ts';
 import { effort, model, modelLabel, modelProblem } from '../models.ts';
 import { stopIn, writeStop } from '../stop.ts';
 import { KIT_DIR, arg, kitDoc, need, pageFile, prompt, readAssets, readDirection, readLook, readPlan, sectionIdsOf, siteDir, specDir, writeAtomic } from './common.ts';
@@ -61,7 +61,7 @@ function cardRules(slug: string, plan: () => SitePlan) {
 const cardRelax = { on: false };
 const relaxed = async <T>(on: boolean, f: () => T | Promise<T>): Promise<T> => { if (!on) return f(); cardRelax.on = true; try { return await f(); } finally { cardRelax.on = false; } };
 import { SiteFiles } from './files.ts';
-import { STUB_MARK, componentName, footerStubSource, headerStubSource, sectionFile, sectionStubSource } from './generate.ts';
+import { STUB_MARK, componentName, footerStubSource, headerStubSource, sectionFile, sectionStubSource, siteFontDefs } from './generate.ts';
 import { shaderRules } from './industry.ts';
 import { Inspector, sendForm, type Issue, type Mode } from './inspector.ts';
 import { LiveTypesClient } from './live-types.ts';
@@ -72,14 +72,12 @@ import { checkOptions } from './style.ts';
 import { buildTail, nextBuild, tsc, type TscError } from './typecheck.ts';
 
 /**
- * Section writers at once (`STUDIO_SITE_WRITERS`: fewer on a machine short of memory). A writer is a model call, not local work: 16 on a machine with
- * 8 cores or more, so a four-page site's sections are all written at once, and 10 on a smaller one.
+ * Section writers at once: every part of every page the moment it is handed over, nothing queued behind another (Ahsan, 2026-12-04: "no queue, all start
+ * in parallel"). A writer is a model call, not local work. `STUDIO_SITE_WRITERS` caps it on a machine that can't hold that many writer processes.
  */
-const MAX_WRITERS = Math.max(1, Number(process.env.STUDIO_SITE_WRITERS) || (availableParallelism() >= 8 ? 16 : 10));
-/** How the writers share the pages (Pool `next`): the lead page up to this many at once, any other page this many. */
-const LEAD_WRITERS = 6, PAGE_WRITERS = 2;
-/** The first writer runs alone until its prompt is cached for the rest, or this long. */
-const CACHE_GATE_MS = 8000;
+const MAX_WRITERS = Math.max(1, Number(process.env.STUDIO_SITE_WRITERS) || 64);
+/** The first writer runs alone until its prompt is cached for the rest (its first streamed event), or this long: the others then read the cached prompt. */
+const CACHE_GATE_MS = 3000;
 /** No checks once the writers are done (quality.ts `siteChecks`): the site is Ready with its last section. */
 const FAST = siteChecks() === 'none';
 /** A writer's tries: after these, the final pass takes over. */
@@ -768,6 +766,8 @@ async function main() {
 
   emit({ type: 'phase', phase: 'scaffold', label: 'Setting up the site' });
   for (const p of plan.pages) pageEvent(p, 'planned');
+  // (its fonts downloaded first, so the site serves them itself: font-files.ts)
+  { const f = siteFontDefs(look); await prepareFonts([f.h, f.b], log); }
   scaffold(slug, webPort, { plan, look, brief, assets });
   writeAtomic(path.join(specDir(slug), 'brief.json'), JSON.stringify(brief, null, 2));
 
@@ -967,22 +967,17 @@ class Pool {
   async done() { await Promise.all(this.workers); if (this.failure) throw this.failure; }
 
   /**
-   * The next part to write: one sent back first (`addFront`), then in the queue's order (the header and footer, then each page as it was handed over,
-   * its sections top to bottom), the lead page (the first that still has a part waiting: home, as a rule) taking up to LEAD_WRITERS writers and every other
-   * page up to PAGE_WRITERS, so the first page is live after a wave or two while every page on the board has its writer. A slot that would sit idle takes
-   * the waiting page with the fewest at work. A part whose media aren't ready waits (MEDIA_WAIT_MS at most).
+   * The next part to write: one sent back first (`addFront`), then in the order they were handed over (the header and footer, then each page, its sections
+   * top to bottom). There is a writer for every part (MAX_WRITERS), so this is only the order they start in. A part whose media aren't ready waits
+   * (MEDIA_WAIT_MS at most).
    */
   private next(): Part | null {
     if (!this.queue.length) return null;
     const ok = (x: { t: Part; since: number }) => this.mediaReady(x.t) || Date.now() - x.since > mediaWait(x.t) || this.closed;
     const ready = this.queue.filter(ok);
     if (!ready.length) return null;
-    const front = ready.find((x) => x.since === 0);
-    const busy = (page: string) => [...this.inFlight.values()].filter((t) => t.page === page).length;
-    const lead = ready.find((x) => x.t.page !== 'chrome')?.t.page;
-    const cap = (page: string) => (page === 'chrome' ? 2 : page === lead ? LEAD_WRITERS : PAGE_WRITERS);
-    const pick = front ?? ready.find((x) => busy(x.t.page) < cap(x.t.page))
-      ?? [...ready].sort((a, b) => busy(a.t.page) - busy(b.t.page))[0];
+    // (no page waits for another: a part sent back first, else the first handed over; every slot is free for any page)
+    const pick = ready.find((x) => x.since === 0) ?? ready[0];
     this.queue.splice(this.queue.indexOf(pick), 1);
     return pick.t;
   }
@@ -999,7 +994,7 @@ class Pool {
         if (!t) {
           if (this.closed && !this.queue.length) break;
           if (!resting) { resting = true; emit({ type: 'build.agent', id: `w${n}`, label: `Writer ${n}`, model: modelLabel(model('BUILD')), state: 'waiting', text: 'Waiting for the next page' }); }
-          await sleep(400);
+          await sleep(150);   // (a part handed over starts within a moment)
           continue;
         }
         resting = false;
@@ -1067,6 +1062,8 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
   emit({ type: 'phase', phase: 'scaffold', label: 'Setting up the site' });
   for (const p of shell.pages) pageEvent(p, 'planned');
   // the Plan owns site-specs/<slug>/brief.json in a one run: the Build doesn't write it
+  // (its fonts downloaded first, so the site serves them itself: font-files.ts)
+  { const f = siteFontDefs(look); await prepareFonts([f.h, f.b], log); }
   scaffold(slug, webPort, { plan: shell, look, brief, assets }, { keepSections: true });
   // a writer or fixer that rewrites a route has to keep every section's wrapper too; the plan grows as pages are handed over
   const check = { ...(await loadCheckContext(assets.map((a) => a.key), checkOptions(slug, brief))), design: [...familyRulesUnderCard(readCard(slug), designRules(familyOf(readFullDirection(slug)))), ...shaderRules(brief), ...cardRules(slug, () => ctx.plan)], sectionIds: sectionIdsOf(() => ctx.plan) };

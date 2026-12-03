@@ -10,8 +10,8 @@
  *   ready             its landing, played once: the window glides to it, the code finishes and says Written, the panel wipes away upward over the real
  *                     section (once the site shows it: the bridge says the stub is gone), and a ring of the site's accent goes round it
  *
- * Landings on one card are played one at a time, in the order the sections were done (quicker when several wait), so each is seen even when a few are done
- * together; a section stays under its code until its own landing. The window goes to the section landing, else the first with its code showing, else the
+ * Every section that is done lands at once, each on its own clock (no section waits for another's landing: "no queue, all at once", 2026-12-04); a
+ * section stays under its code until its own real section is on the page. The window goes to a section landing, else the first with its code showing, else the
  * first being written; back to the top once the page is whole, and then the wheel scrolls it. Reduced motion: a section is simply there once it is done.
  *
  * One frame per card, at a desktop's size (1280 × the card's height, scaled down). The kit's bridge (studio-bridge.tsx `watchCard`, asked with
@@ -42,7 +42,7 @@ const WORK = new Set<CardPart['state']>(['writing', 'checking', 'fixing']);
 const WORD: Record<CardPart['state'], string> = { planned: 'Planned', queued: 'Queued', writing: 'Writing', checking: 'Checking', fixing: 'Fixing', ready: 'Written', failed: 'Needs work' };
 
 /** A section's landing under way: when it began, whether it is a quick one, and when its wipe began. */
-type Landing = { id: string; at: number; fast: boolean; wipeAt: number | null };
+type Landing = { at: number; wipeAt: number | null };
 
 /** A section's code typing in: what came since it was last shown arrives over `ms`. */
 function Typing({ code, ms = 1300 }: { code: string; ms?: number }) {
@@ -108,7 +108,7 @@ export function SitePageLive({ x, base, accent, under, replay = false, reduced =
   /* ---- the card's clock: a tenth of a second while anything is to be played (a landing, a ring); the landings below run on it ---- */
   const [now, setNow] = useState(0);
   const [rings, setRings] = useState<Record<string, number>>({});
-  const [cur, setCur] = useState<Landing | null>(null);
+  const [lands, setLands] = useState<Record<string, Landing>>({});
 
   /* ---- each section's code, kept past its landing (the run keeps none once a section is ready) ---- */
   const [codes, setCodes] = useState<Record<string, string>>({});
@@ -122,25 +122,34 @@ export function SitePageLive({ x, base, accent, under, replay = false, reduced =
   const back = [...landed].filter((id) => { const p = parts.find((q) => q.id === id); return !!p && p.state !== 'ready'; });
   if (back.length) setLanded(new Set([...landed].filter((id) => !back.includes(id))));
   const waiting = parts.filter((p) => p.state === 'ready' && !landed.has(p.id)).sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0));
-  const curGeo = cur ? at(cur.id) : null;
-  const elapsed = cur ? now - cur.at : 0;
-  const finishMs = cur?.fast ? FINISH_MS / 2 : FINISH_MS, wipeMs = cur?.fast ? WIPE_MS * 0.6 : WIPE_MS;
-  const stubGone = !!cur && (curGeo?.stub === false || (curGeo?.stub === undefined && elapsed >= STUB_GUESS_MS) || elapsed >= STUB_GIVE_UP_MS);
-  if (!cur && waiting.length && now > 0 && !fresh.length) {
-    const next = waiting[0];
-    // nothing to play (reduced motion, no code was ever seen of it, the frame not ready yet): it is simply there, ringed
-    if (reduced || !codes[next.id] || !loaded || !geo) {
-      setLanded(new Set([...landed, next.id]));
-      if (!reduced) setRings({ ...rings, [next.id]: now });
-    } else setCur({ id: next.id, at: now, fast: waiting.length > 2, wipeAt: null });
-  } else if (cur && cur.wipeAt === null && elapsed >= finishMs + 250 && stubGone) setCur({ ...cur, wipeAt: now });
-  else if (cur && cur.wipeAt !== null && now - cur.wipeAt >= wipeMs) {
-    setLanded(new Set([...landed, cur.id]));
-    setRings({ ...rings, [cur.id]: now });
-    setCur(null);
+  const finishMs = FINISH_MS, wipeMs = WIPE_MS;
+  const elapsedOf = (id: string) => (lands[id] ? now - lands[id].at : 0);
+  const stubGone = (id: string) => { const g = at(id), e = elapsedOf(id); return g?.stub === false || (g?.stub === undefined && e >= STUB_GUESS_MS) || e >= STUB_GIVE_UP_MS; };
+  // every section done starts its landing now; each wipes once its own real section is on the page, and is landed when its wipe has played
+  if (now > 0 && !fresh.length) {
+    let nextLands: Record<string, Landing> | null = null, nextLanded: Set<string> | null = null, nextRings: Record<string, number> | null = null;
+    for (const p of waiting) {
+      const l = lands[p.id];
+      if (!l) {
+        // nothing to play (reduced motion, no code was ever seen of it, the frame not ready yet): it is simply there, ringed
+        if (reduced || !codes[p.id] || !loaded || !geo) {
+          (nextLanded ??= new Set(landed)).add(p.id);
+          if (!reduced) (nextRings ??= { ...rings })[p.id] = now;
+        } else (nextLands ??= { ...lands })[p.id] = { at: now, wipeAt: null };
+      } else if (l.wipeAt === null && elapsedOf(p.id) >= finishMs + 250 && stubGone(p.id)) (nextLands ??= { ...lands })[p.id] = { ...l, wipeAt: now };
+      else if (l.wipeAt !== null && now - l.wipeAt >= wipeMs) {
+        (nextLanded ??= new Set(landed)).add(p.id);
+        (nextRings ??= { ...rings })[p.id] = now;
+        delete (nextLands ??= { ...lands })[p.id];
+      }
+    }
+    if (nextLands) setLands(nextLands);
+    if (nextLanded) setLanded(nextLanded);
+    if (nextRings) setRings(nextRings);
   }
+  const landingNow = Object.keys(lands);
   // (it ticks while a section is still to come, waits to land, lands, or glows; a card whose page is whole and still costs nothing)
-  const pending = parts.some((p) => p.state !== 'ready') || waiting.length > 0 || !!cur || Object.values(rings).some((t) => now - t < RING_MS);
+  const pending = parts.some((p) => p.state !== 'ready') || waiting.length > 0 || landingNow.length > 0 || Object.values(rings).some((t) => now - t < RING_MS);
   useEffect(() => {
     if (!pending) return;
     const first = requestAnimationFrame(() => setNow(performance.now()));
@@ -150,9 +159,9 @@ export function SitePageLive({ x, base, accent, under, replay = false, reduced =
 
   /* ---- where the window goes: the section landing, else the first with its code showing, else the first being written, else the top ---- */
   const covered = (p: CardPart) => !landed.has(p.id) && (WORK.has(p.state) || p.state === 'ready') && !!codes[p.id];
-  const whole = parts.length > 0 && parts.every((p) => p.state === 'ready' && landed.has(p.id)) && !cur;
+  const whole = parts.length > 0 && parts.every((p) => p.state === 'ready' && landed.has(p.id)) && !landingNow.length;
   const focus = whole ? null
-    : (cur && at(cur.id) ? cur.id : null) ?? parts.find((p) => covered(p) && at(p.id))?.id ?? parts.find((p) => p.state === 'writing' && at(p.id))?.id ?? null;
+    : parts.find((p) => lands[p.id] && at(p.id))?.id ?? parts.find((p) => covered(p) && at(p.id))?.id ?? parts.find((p) => p.state === 'writing' && at(p.id))?.id ?? null;
   const goal = focus ? Math.max(0, at(focus)!.top - LEAD) : 0;
   const [touched, setTouched] = useState(false);
   const sent = useRef<number | null>(null);
@@ -187,7 +196,7 @@ export function SitePageLive({ x, base, accent, under, replay = false, reduced =
   };
   const fx = !ready ? null : parts.map((p) => {
     if (landed.has(p.id)) return null;
-    const landing = cur?.id === p.id;
+    const land = lands[p.id], landing = !!land, elapsed = elapsedOf(p.id);
     const code = codes[p.id];
     // its code: while it is written, checked or fixed, and once done until its landing has wiped it away
     if (code && (WORK.has(p.state) || p.state === 'ready')) {
@@ -197,7 +206,7 @@ export function SitePageLive({ x, base, accent, under, replay = false, reduced =
       const said = done ? (landing && elapsed >= finishMs ? 'Written ✓' : 'Checking') : WORD[p.state];
       return (
         <div key={p.id} className="s-spl-code" data-state={done ? (landing && elapsed >= finishMs ? 'written' : 'checking') : p.state}
-          data-wipe={landing && cur?.wipeAt !== null ? '' : undefined} style={{ top: r.top, height: room(p.id, r.height), '--wipe': `${landing && cur?.fast ? WIPE_MS * 0.6 : WIPE_MS}ms` } as CSSProperties}>
+          data-wipe={land && land.wipeAt !== null ? '' : undefined} style={{ top: r.top, height: room(p.id, r.height), '--wipe': `${WIPE_MS}ms` } as CSSProperties}>
           {/* (its name stays in view on a section taller than the card, its top scrolled above it) */}
           <span className="s-spl-code__tag" style={r.top < 0 ? { transform: `translateY(${-r.top}px)` } : undefined}>{p.title}<em>{said}</em></span>
           <Typing code={code} ms={landing ? finishMs : 1300} />
