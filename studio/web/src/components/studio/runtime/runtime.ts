@@ -22,6 +22,9 @@ export type Manifest = {
   building: boolean;
   buildError: string | null;
   hasSave: boolean;
+  /** Its web side built for production on the server for this version (`next start`, nothing compiled here); `prebuilding`: that build under way. */
+  prebuilt?: boolean;
+  prebuilding?: boolean;
 };
 
 type Tree = { [name: string]: { directory: Tree } | { file: { contents: string } | { b64: string } } };
@@ -51,6 +54,8 @@ export const buildKit = async (slug: string): Promise<Manifest> => (await get(`/
 /** One WebContainer per tab (the API allows no more): booted once, kept. */
 let booting: Promise<WebContainer> | null = null;
 const boot = () => (booting ??= WebContainer.boot({ coep: 'credentialless', workdirName: 'project' }));
+/** The container booted ahead (it takes seconds), while what it will run is still being asked for. */
+export const warmUp = () => { void boot().catch(() => undefined); };
 
 /** A kit chunk, from the browser's cache when it is there (chunks are named by content: never stale). */
 async function chunk(kit: string, file: string): Promise<Uint8Array> {
@@ -58,7 +63,9 @@ async function chunk(kit: string, file: string): Promise<Uint8Array> {
   const cache = await caches.open(CACHE).catch(() => null);
   const hit = await cache?.match(url);
   if (hit) return new Uint8Array(await hit.arrayBuffer());
-  const res = await fetch(url, { credentials: 'include' });
+  // (kept once, in Cache Storage above: the HTTP cache keeping a second copy of every chunk failed on the large ones, `net::ERR_CACHE_WRITE_FAILURE`, and the
+  // download failed with it)
+  const res = await fetch(url, { credentials: 'include', cache: 'no-store' });
   if (!res.ok) throw new Error(`A package file could not be downloaded (${res.status})`);
   await cache?.put(url, res.clone()).catch(() => undefined);
   return new Uint8Array(await res.arrayBuffer());
@@ -82,26 +89,24 @@ export interface Running {
 /** Start the project in this tab. `say` reports each step; `logs` gets the servers' output lines. */
 export async function start(slug: string, m: Manifest, say: (step: string) => void, logs: (line: string) => void): Promise<Running> {
   if (!m.chunks) throw new Error('The packages are not ready yet');
-  say('Starting the container');
-  const wc = await boot();
   const folders = m.kind === 'app' ? ['web', 'api'] : ['site'];
-
   const total = folders.reduce((n, d) => n + (m.chunks![d]?.length ?? 0), 0);
   let done = 0;
   say(`Loading packages (0 of ${total})`);
+  // the container, the packages and the project's own files, all at once (one after another they were three waits)
   const parts: Record<string, Uint8Array[]> = {};
-  for (const d of folders) {
-    parts[d] = await Promise.all(
-      (m.chunks[d] ?? []).map(async (c) => {
+  const [wc, tree] = await Promise.all([
+    boot(),
+    get(`/studio/runtime/${slug}/tree`).then((r) => r.json() as Promise<Tree>),
+    Promise.all(folders.map(async (d) => {
+      parts[d] = await Promise.all((m.chunks![d] ?? []).map(async (c) => {
         const b = await chunk(m.kit, c.file);
         say(`Loading packages (${++done} of ${total})`);
         return b;
-      }),
-    );
-  }
-
+      }));
+    })),
+  ]);
   say('Loading the project');
-  const tree = (await (await get(`/studio/runtime/${slug}/tree`)).json()) as Tree;
   await wc.mount(m.kind === 'app' ? toMount(tree) : { site: { directory: toMount(tree) } });
   for (const d of folders) {
     await wc.fs.mkdir(`${d}/node_modules`, { recursive: true }); // a snapshot mounts into a folder that exists
@@ -126,7 +131,8 @@ export async function start(slug: string, m: Manifest, say: (step: string) => vo
     pipe(api, 'api');
     procs.push(api);
     say('Starting the website');
-    const web = await wc.spawn('node', ['node_modules/next/dist/bin/next', 'dev', '--webpack', '-p', String(WEB_PORT)], {
+    // (built for production on the server: started, nothing compiled here; else compiled here as each page is opened)
+    const web = await wc.spawn('node', ['node_modules/next/dist/bin/next', ...(m.prebuilt ? ['start'] : ['dev', '--webpack']), '-p', String(WEB_PORT)], {
       cwd: 'web',
       env: { ...NEXT_WASM, NEXT_PUBLIC_API_URL: '', APP_API_PROXY: `http://localhost:${API_PORT}` },
     });
@@ -134,7 +140,7 @@ export async function start(slug: string, m: Manifest, say: (step: string) => vo
     procs.push(web);
   } else {
     say('Starting the website');
-    const site = await wc.spawn('node', ['node_modules/next/dist/bin/next', 'dev', '--webpack', '-p', String(WEB_PORT)], { cwd: 'site', env: { ...NEXT_WASM, STUDIO_PREVIEW: '1' } });
+    const site = await wc.spawn('node', ['node_modules/next/dist/bin/next', ...(m.prebuilt ? ['start'] : ['dev', '--webpack']), '-p', String(WEB_PORT)], { cwd: 'site', env: { ...NEXT_WASM, STUDIO_PREVIEW: '1' } });
     pipe(site, 'site');
     procs.push(site);
   }

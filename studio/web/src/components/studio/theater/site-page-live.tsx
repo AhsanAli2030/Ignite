@@ -1,51 +1,70 @@
 'use client';
 
 /**
- * A website's page card while its site runs (the Build page's board): the page itself, as a small window onto the running site, with every section in
- * its place. A section that is written shows as it renders; one being written shows its code typing in, in its own place on the page; one not begun
- * shows the site's own placeholder (its heading over a skeleton). The window glides to the section at work; once the page is whole it goes back to the
- * top, and the wheel scrolls it.
+ * A website's page card while its site runs (the Build page's wall): the page itself, a small window onto the running site, every section in its place,
+ * each section filling in on its own, the moment it is done, while the others go on:
+ *
+ *   planned, queued   the site's own placeholder for it (the stub's heading over a skeleton), a chip saying Queued
+ *   writing           the placeholder, a light running over it, a chip saying Writing, until its code starts to come
+ *   with code         its code typing in a panel in its own place (Writing, Checking, Fixing in amber)
+ *   ready             its landing, played once: the window glides to it, the code finishes and says Written, the panel wipes away upward over the real
+ *                     section (once the site shows it: the bridge says the stub is gone), and a ring of the site's accent goes round it
+ *
+ * Landings on one card are played one at a time, in the order the sections were done (quicker when several wait), so each is seen even when a few are done
+ * together; a section stays under its code until its own landing. The window goes to the section landing, else the first with its code showing, else the
+ * first being written; back to the top once the page is whole, and then the wheel scrolls it. Reduced motion: a section is simply there once it is done.
  *
  * One frame per card, at a desktop's size (1280 × the card's height, scaled down). The kit's bridge (studio-bridge.tsx `watchCard`, asked with
- * `{ type: 'card' }`) says where each section is on the page and where the page is scrolled to; Studio scrolls it (`{ type: 'scroll', y }`) and draws
- * the code over the sections in work.
+ * `{ type: 'card' }`) says where each section is on the page, whether it is still its placeholder, and where the page is scrolled to; Studio scrolls it
+ * (`{ type: 'scroll', y }`) and draws over it.
+ *
+ * A replay (`replay`) has no site being written: the frame is the finished site, so what the replay has not reached is covered (a quiet placeholder of
+ * its own size), and each landing uncovers the real section.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type WheelEvent } from 'react';
 import type { CardPart, PageCardTile } from './page-card';
 import './site-page-live.css';
 
 const SITE_W = 1280;
-/** Lines of code shown in a section being written. */
-const CODE_LINES = 12;
-/** How long a section just written is ringed (ms). */
-const LANDED_MS = 2200;
+/** Lines of code kept for a section being written (its box shows the last of them that fit: a small card a few, a wide one more). */
+const CODE_LINES = 20;
+/** How long a section just landed is ringed (ms). */
+const RING_MS = 1800;
 /** Room above the section the window glides to (page px). */
 const LEAD = 48;
+/** A landing: its code finishing, then (once the real section is there) the wipe. Halved when more than two wait. */
+const FINISH_MS = 900, WIPE_MS = 650;
+/** With no word from the site about its placeholder (a site made before the bridge said so), the wipe waits this long; at most this long in any case. */
+const STUB_GUESS_MS = 1200, STUB_GIVE_UP_MS = 8000;
 
-type Geo = { sections: { id: string; top: number; height: number }[]; scrollY: number; docH: number; viewH: number };
+type Geo = { sections: { id: string; top: number; height: number; stub?: boolean }[]; scrollY: number; docH: number; viewH: number };
 const WORK = new Set<CardPart['state']>(['writing', 'checking', 'fixing']);
+const WORD: Record<CardPart['state'], string> = { planned: 'Planned', queued: 'Queued', writing: 'Writing', checking: 'Checking', fixing: 'Fixing', ready: 'Written', failed: 'Needs work' };
 
-/** A section's code typing in: what came since the last update arrives over a moment. */
-function Typing({ code }: { code: string }) {
+/** A section's landing under way: when it began, whether it is a quick one, and when its wipe began. */
+type Landing = { id: string; at: number; fast: boolean; wipeAt: number | null };
+
+/** A section's code typing in: what came since it was last shown arrives over `ms`. */
+function Typing({ code, ms = 1300 }: { code: string; ms?: number }) {
   const [len, setLen] = useState(() => Math.max(0, code.length - 120));
   const target = code.length;
   const raf = useRef(0);
   useEffect(() => {
     const start = performance.now(), from = Math.min(len, target);
     const tick = (t: number) => {
-      const k = Math.min(1, (t - start) / 1300);
+      const k = Math.min(1, (t - start) / ms);
       setLen(Math.round(from + (target - from) * k));
       if (k < 1) raf.current = requestAnimationFrame(tick);
     };
     raf.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- from where it was typed to, whenever more comes
-  }, [target]);
+  }, [target, ms]);
   const lines = code.slice(0, len).split('\n').slice(-CODE_LINES);
-  return <pre aria-hidden="true">{lines.map((l, i) => <span key={i}>{l || ' '}{i === lines.length - 1 && <i className="s-spl-code__caret" />}{'\n'}</span>)}</pre>;
+  return <pre aria-hidden="true">{lines.map((l, i) => <span key={i}>{l || ' '}{i === lines.length - 1 && len < target && <i className="s-spl-code__caret" />}{'\n'}</span>)}</pre>;
 }
 
-export function SitePageLive({ x, base, accent, under }: { x: PageCardTile; base: string; accent?: string; under: ReactNode }) {
+export function SitePageLive({ x, base, accent, under, replay = false, reduced = false }: { x: PageCardTile; base: string; accent?: string; under: ReactNode; replay?: boolean; reduced?: boolean }) {
   const parts = useMemo(() => x.parts ?? [], [x.parts]);
   const src = `${base}${x.path || '/'}?studio-card=1`;
   const frame = useRef<HTMLIFrameElement>(null);
@@ -84,14 +103,57 @@ export function SitePageLive({ x, base, accent, under }: { x: PageCardTile; base
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, asking]);
-
-  /* ---- where the window goes: the first section at work, else the one just written, else the top ---- */
   const at = (id: string) => geo?.sections.find((s) => s.id === id) ?? null;
-  const work = parts.filter((p) => WORK.has(p.state));
-  const newest = [...parts].filter((p) => p.state === 'ready' && p.readyAt !== undefined).sort((a, b) => (b.readyAt ?? 0) - (a.readyAt ?? 0))[0];
-  const whole = parts.length > 0 && parts.every((p) => p.state === 'ready');
-  const focus = whole ? null : (work.find((p) => at(p.id)) ?? (newest && at(newest.id) ? newest : null));
-  const goal = focus ? Math.max(0, at(focus.id)!.top - LEAD) : 0;
+
+  /* ---- the card's clock: a tenth of a second while anything is to be played (a landing, a ring); the landings below run on it ---- */
+  const [now, setNow] = useState(0);
+  const [rings, setRings] = useState<Record<string, number>>({});
+  const [cur, setCur] = useState<Landing | null>(null);
+
+  /* ---- each section's code, kept past its landing (the run keeps none once a section is ready) ---- */
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  const fresh = parts.filter((p) => p.code && codes[p.id] !== p.code);
+  if (fresh.length) setCodes({ ...codes, ...Object.fromEntries(fresh.map((p) => [p.id, p.code!])) });
+
+  /* ---- the landings: a section done is uncovered by its own, one at a time ---- */
+  // (what was done before the card was first drawn is simply there)
+  const [landed, setLanded] = useState<ReadonlySet<string>>(() => new Set(parts.filter((p) => p.state === 'ready').map((p) => p.id)));
+  // a section taken back after it landed (sent back to be fixed): it lands again once it is done again
+  const back = [...landed].filter((id) => { const p = parts.find((q) => q.id === id); return !!p && p.state !== 'ready'; });
+  if (back.length) setLanded(new Set([...landed].filter((id) => !back.includes(id))));
+  const waiting = parts.filter((p) => p.state === 'ready' && !landed.has(p.id)).sort((a, b) => (a.readyAt ?? 0) - (b.readyAt ?? 0));
+  const curGeo = cur ? at(cur.id) : null;
+  const elapsed = cur ? now - cur.at : 0;
+  const finishMs = cur?.fast ? FINISH_MS / 2 : FINISH_MS, wipeMs = cur?.fast ? WIPE_MS * 0.6 : WIPE_MS;
+  const stubGone = !!cur && (curGeo?.stub === false || (curGeo?.stub === undefined && elapsed >= STUB_GUESS_MS) || elapsed >= STUB_GIVE_UP_MS);
+  if (!cur && waiting.length && now > 0 && !fresh.length) {
+    const next = waiting[0];
+    // nothing to play (reduced motion, no code was ever seen of it, the frame not ready yet): it is simply there, ringed
+    if (reduced || !codes[next.id] || !loaded || !geo) {
+      setLanded(new Set([...landed, next.id]));
+      if (!reduced) setRings({ ...rings, [next.id]: now });
+    } else setCur({ id: next.id, at: now, fast: waiting.length > 2, wipeAt: null });
+  } else if (cur && cur.wipeAt === null && elapsed >= finishMs + 250 && stubGone) setCur({ ...cur, wipeAt: now });
+  else if (cur && cur.wipeAt !== null && now - cur.wipeAt >= wipeMs) {
+    setLanded(new Set([...landed, cur.id]));
+    setRings({ ...rings, [cur.id]: now });
+    setCur(null);
+  }
+  // (it ticks while a section is still to come, waits to land, lands, or glows; a card whose page is whole and still costs nothing)
+  const pending = parts.some((p) => p.state !== 'ready') || waiting.length > 0 || !!cur || Object.values(rings).some((t) => now - t < RING_MS);
+  useEffect(() => {
+    if (!pending) return;
+    const first = requestAnimationFrame(() => setNow(performance.now()));
+    const id = window.setInterval(() => setNow(performance.now()), 100);
+    return () => { cancelAnimationFrame(first); clearInterval(id); };
+  }, [pending]);
+
+  /* ---- where the window goes: the section landing, else the first with its code showing, else the first being written, else the top ---- */
+  const covered = (p: CardPart) => !landed.has(p.id) && (WORK.has(p.state) || p.state === 'ready') && !!codes[p.id];
+  const whole = parts.length > 0 && parts.every((p) => p.state === 'ready' && landed.has(p.id)) && !cur;
+  const focus = whole ? null
+    : (cur && at(cur.id) ? cur.id : null) ?? parts.find((p) => covered(p) && at(p.id))?.id ?? parts.find((p) => p.state === 'writing' && at(p.id))?.id ?? null;
+  const goal = focus ? Math.max(0, at(focus)!.top - LEAD) : 0;
   const [touched, setTouched] = useState(false);
   const sent = useRef<number | null>(null);
   useEffect(() => {
@@ -107,26 +169,61 @@ export function SitePageLive({ x, base, accent, under }: { x: PageCardTile; base
     post({ type: 'scroll', y: geo.scrollY + e.deltaY / Math.max(scale, 0.1) });
   };
 
-  /* ---- what is drawn over it: the code of each section at work, in its own place; a ring round one just written ---- */
-  const [now, setNow] = useState(() => Date.now());
-  const landedAt = useRef(new Map<string, number>());
-  for (const p of parts) if (p.state === 'ready' && !landedAt.current.has(p.id)) landedAt.current.set(p.id, Date.now());
-  useEffect(() => {
-    const fresh = [...landedAt.current.values()].some((t) => Date.now() - t < LANDED_MS);
-    if (!fresh) return;
-    const id = window.setTimeout(() => setNow(Date.now()), 400);
-    return () => clearTimeout(id);
-  });
+  /* ---- what is drawn over it ---- */
   const y0 = geo?.scrollY ?? 0;
-  const place = (id: string) => {
+  /** A section's place in the card (px), or null while it is out of view. `exact`: its own height; else room for its code to be read. */
+  const place = (id: string, exact = false) => {
     const g = at(id);
     if (!g) return null;
-    const top = (g.top - y0) * scale, height = Math.max(g.height * scale, 64);
+    const top = (g.top - y0) * scale, height = exact ? g.height * scale : Math.max(g.height * scale, size.w > 420 ? 120 : 64);
     return top > size.h || top + height < 0 ? null : { top, height };
   };
   const ready = loaded && !!geo;
+  // (a panel of code is given room to be read, but stops where the next section's panel starts: two neighbours never overlap)
+  const tops = parts.filter((p) => !landed.has(p.id) && codes[p.id] && (WORK.has(p.state) || p.state === 'ready')).map((p) => at(p.id)?.top).filter((t): t is number => t !== undefined).sort((a, b) => a - b);
+  const room = (id: string, h: number) => {
+    const g = at(id), next = g ? tops.find((t) => t > g.top) : undefined;
+    return g && next !== undefined ? Math.max(48, Math.min(h, (next - g.top) * scale - 3)) : h;
+  };
+  const fx = !ready ? null : parts.map((p) => {
+    if (landed.has(p.id)) return null;
+    const landing = cur?.id === p.id;
+    const code = codes[p.id];
+    // its code: while it is written, checked or fixed, and once done until its landing has wiped it away
+    if (code && (WORK.has(p.state) || p.state === 'ready')) {
+      const r = place(p.id);
+      if (!r) return null;
+      const done = p.state === 'ready';
+      const said = done ? (landing && elapsed >= finishMs ? 'Written ✓' : 'Checking') : WORD[p.state];
+      return (
+        <div key={p.id} className="s-spl-code" data-state={done ? (landing && elapsed >= finishMs ? 'written' : 'checking') : p.state}
+          data-wipe={landing && cur?.wipeAt !== null ? '' : undefined} style={{ top: r.top, height: room(p.id, r.height), '--wipe': `${landing && cur?.fast ? WIPE_MS * 0.6 : WIPE_MS}ms` } as CSSProperties}>
+          {/* (its name stays in view on a section taller than the card, its top scrolled above it) */}
+          <span className="s-spl-code__tag" style={r.top < 0 ? { transform: `translateY(${-r.top}px)` } : undefined}>{p.title}<em>{said}</em></span>
+          <Typing code={code} ms={landing ? finishMs : 1300} />
+        </div>
+      );
+    }
+    // not begun, or begun with no code yet: on the running site its placeholder is there already (a chip says where it is); a replay's finished page is covered
+    if (p.state === 'planned' || p.state === 'queued' || p.state === 'writing' || (replay && p.state !== 'failed')) {
+      const r = place(p.id, true);
+      if (!r) return null;
+      const word = p.state === 'writing' ? 'Writing' : WORD[p.state];
+      return replay ? (
+        <div key={p.id} className="s-spl-wait" data-state={p.state} style={{ top: r.top, height: r.height }}>
+          <span className="s-spl-code__tag">{p.title}<em>{word}</em></span>
+          <span className="s-spl-wait__lines" aria-hidden="true"><i /><i /><i /></span>
+        </div>
+      ) : (
+        <div key={p.id} className="s-spl-stub" data-state={p.state} style={{ top: r.top, height: r.height }}>
+          <span className="s-spl-chip" data-state={p.state}><i aria-hidden="true" />{word}</span>
+        </div>
+      );
+    }
+    return null;
+  });
   return (
-    <div className="s-spl" ref={box} data-ready={ready || undefined} onWheel={onWheel} style={accent ? ({ '--spl-accent': accent } as CSSProperties) : undefined}>
+    <div className="s-spl" ref={box} data-ready={ready || undefined} data-replay={replay || undefined} onWheel={onWheel} style={accent ? ({ '--spl-accent': accent } as CSSProperties) : undefined}>
       <div className="s-spl__under" aria-hidden={ready || undefined}>{under}</div>
       <div className="s-spl__frame">
         <iframe
@@ -134,19 +231,10 @@ export function SitePageLive({ x, base, accent, under }: { x: PageCardTile; base
           style={{ width: SITE_W, height: Math.round((size.h || 200) / scale), transform: `scale(${scale})` }}
         />
       </div>
-      {ready && work.map((p) => {
-        const r = place(p.id);
-        if (!r) return null;
-        return (
-          <div key={p.id} className="s-spl-code" data-state={p.state} style={{ top: r.top, height: r.height }}>
-            <span className="s-spl-code__tag">{p.title}<em>{p.state === 'writing' ? 'Writing' : p.state === 'checking' ? 'Checking' : 'Fixing'}</em></span>
-            {p.code ? <Typing code={p.code} /> : <span className="s-spl-code__wait">Its writer is starting…</span>}
-          </div>
-        );
-      })}
-      {ready && parts.filter((p) => p.state === 'ready' && now - (landedAt.current.get(p.id) ?? 0) < LANDED_MS).map((p) => {
-        const r = place(p.id);
-        return r ? <span key={`landed:${p.id}`} className="s-spl-landed" style={{ top: r.top, height: Math.min(r.height, size.h - Math.max(0, r.top)) }} /> : null;
+      {fx}
+      {ready && Object.entries(rings).filter(([, t]) => now - t < RING_MS).map(([id]) => {
+        const r = place(id, true);
+        return r ? <span key={`ring:${id}`} className="s-spl-landed" style={{ top: r.top, height: Math.min(r.height, size.h - Math.max(0, r.top)) }} /> : null;
       })}
     </div>
   );

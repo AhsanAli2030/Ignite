@@ -292,6 +292,35 @@ function useViews(now: Snap, reduced: boolean): { cur: Snap; prev: Snap | null }
   return { cur: cur.view === now.view ? now : cur, prev };
 }
 
+/* ---------- a website's wide card: its sections as a rail ---------- */
+
+const RAIL_WORK = new Set<CardPart['state']>(['writing', 'checking', 'fixing']);
+const RAIL_VERB: Partial<Record<CardPart['state'], string>> = { writing: 'Writing', checking: 'Finishing', fixing: 'Fixing' };
+
+/** What a wide card says under its page: how far the page is and the section at work ("4 of 8 sections · Writing Gallery"), else how many are written. */
+function railWords(x: PageCardTile): string {
+  const parts = x.parts ?? [];
+  if (!parts.length || x.phase === 'failed' || x.phase === 'stopped') return footWords(x);
+  const done = parts.filter((p) => p.state === 'ready').length;
+  const at = parts.find((p) => RAIL_WORK.has(p.state));
+  const n = `${done} of ${plural(parts.length, 'section')}`;
+  return at ? `${n} · ${RAIL_VERB[at.state]} ${at.title}` : n;
+}
+
+/**
+ * A wide card's sections as a rail: a segment per section, in its order on the page, each in its state's colour (planned: a track; queued: dashed; at work: its
+ * heat running along it; done: filled, with a small overshoot as it lands). Its words say the same (never colour alone).
+ */
+function Rail({ x }: { x: PageCardTile }) {
+  const parts = x.parts ?? [];
+  if (!parts.length) return null;
+  return (
+    <span className="s-pc-rail" aria-hidden="true">
+      {parts.map((p) => <i key={p.id} data-state={p.state} {...tip(`${p.title} · ${PART_WORD[p.state]}`)} />)}
+    </span>
+  );
+}
+
 /* ---------- the card ---------- */
 
 export type PageCardProps = {
@@ -319,6 +348,13 @@ export type PageCardProps = {
    * live: ./site-live-card.tsx) instead of drawings and pictures. Null: the card draws as before.
    */
   liveBase?: string | null;
+  /**
+   * A website's wall of pages (views/site-stage.tsx): a large card, a press on a live one expanding it in place. Its bar is roomier, its screen 16:10 as a
+   * desktop is, and under it a rail of its sections in place of the chips (a website's page has no model or roles to say).
+   */
+  wide?: boolean;
+  /** A replay: the page is the finished site's, its sections not written yet at the replay's moment covered (./site-page-live.tsx). */
+  replay?: boolean;
 };
 
 /** A role as a dot in its colour (grey for a role the project does not know). */
@@ -334,17 +370,19 @@ function RoleInitial({ role, book }: { role: string; book: RoleBook }) {
 }
 
 /** A page on the board: a small browser window of it. A press on a live one shows it in the live window (again: the window follows the build). */
-export const PageCard = memo(function PageCard({ tile: x, design, picture, i, live, showing, pinned, why, snapping = false, tech, book, flash, reduced, onPress, liveBase = null }: PageCardProps) {
+export const PageCard = memo(function PageCard({ tile: x, design, picture, i, live, showing, pinned, why, snapping = false, tech, book, flash, reduced, onPress, liveBase = null, wide = false, replay = false }: PageCardProps) {
   const { cur, prev } = useViews({ view: viewOf(x, picture), x, picture, design, snapping }, reduced);
   // a website's page while it is made and its site runs: the real thing (else drawn as before)
-  const siteView = siteLiveWanted(x, liveBase);
+  // (a wide card shows its page from the moment the site answers: every page has its placeholder route from the start, so it is there to watch fill in)
+  const siteView = siteLiveWanted(x, liveBase) || (wide && !!liveBase && !x.chrome && x.phase !== 'drafted');
   const [loaded, setLoaded] = useState<string | null>(null);
   const busy = x.phase === 'writing' || x.phase === 'checking' || x.phase === 'fixing';
   // what moves over the screen while it is at work: a sheen while it is written or fixed, a scan while it is checked, a sweep while it is mapped
   // (a website's rows carry their own sheen: the screen's would run over them all)
   const fx = reduced || siteView ? null : x.phase === 'checking' ? 'scan' : (x.phase === 'writing' || x.phase === 'fixing') && cur.view !== 'parts' ? 'sheen' : x.phase === 'mapping' && cur.view !== 'parts' ? 'sweep' : null;
-  const pillPhase = live ? (showing ? 'showing' : 'live') : x.phase;
-  const pill = live ? (showing ? 'On screen' : 'Live') : x.pill;
+  // (a wide card has no window beside it to be on: live is all it says)
+  const pillPhase = live ? (showing && !wide ? 'showing' : 'live') : x.phase;
+  const pill = live ? (showing && !wide ? 'On screen' : 'Live') : x.pill;
   const more = live ? null : x.more;
   // (Technical: who wrote it, or is at work on it; a page made straight from the plan says so already)
   const lane = tech && !x.chrome && !x.recipe ? laneWords(x.by) : null;
@@ -352,13 +390,13 @@ export const PageCard = memo(function PageCard({ tile: x, design, picture, i, li
   return (
     <article
       className="s-pc" data-key={x.key} data-crew-anchor={x.key} data-phase={x.phase} data-state={x.state} data-live={live || undefined} data-showing={showing || undefined}
-      data-pinned={pinned || undefined} data-chrome={x.chrome || undefined} data-recipe={x.recipe || undefined} data-why={why ? '' : undefined} data-flash={flash || undefined}
+      data-pinned={(pinned && !wide) || undefined} data-wide={wide || undefined} data-chrome={x.chrome || undefined} data-recipe={x.recipe || undefined} data-why={why ? '' : undefined} data-flash={flash || undefined}
       data-view={cur.view} data-pictured={(cur.view === 'shot' && loaded === picture) || undefined} data-site-live={(siteView && !!liveBase && !x.chrome) || undefined}
-      role="button" tabIndex={0} aria-label={live ? `${x.aria}, live${showing ? ', on screen' : ''}` : x.aria} aria-pressed={live ? pinned : undefined}
+      role="button" tabIndex={0} aria-label={live ? `${x.aria}, live${wide ? ', press to expand' : showing ? ', on screen' : ''}` : x.aria} aria-pressed={live && !wide ? pinned : undefined}
       onClick={() => onPress(x, live)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPress(x, live); } }}
       style={{ '--i': Math.min(i, 14) } as CSSProperties}
-      {...tip(live ? (pinned ? 'Shown in the window · press to follow the build again' : 'Show this page in the window') : null)}
+      {...tip(live ? (wide ? null : pinned ? 'Shown in the window · press to follow the build again' : 'Show this page in the window') : null)}
     >
       <span className="s-pc__glow" aria-hidden="true" />
       {/* its bar: the window's dots, its title (as a tab says it) and where it is; under the title, its address (cut at its start where it is long: the end of
@@ -367,7 +405,7 @@ export const PageCard = memo(function PageCard({ tile: x, design, picture, i, li
         <span className="s-pc__dots" aria-hidden="true"><i /><i /><i /></span>
         <span className="s-pc__title">{x.title}</span>
         <span className="s-pc__end">
-          {pinned && <span className="s-pc__pin" aria-hidden="true"><Icon name="push-pin" size="sm" className="s-pc__pin-i" /></span>}
+          {pinned && !wide && <span className="s-pc__pin" aria-hidden="true"><Icon name="push-pin" size="sm" className="s-pc__pin-i" /></span>}
           <span key={`${pillPhase}:${pill}`} className="s-pc-pill" data-phase={pillPhase} aria-hidden="true">
             <i />{pill}{more && <span className="s-pc-pill__more">&nbsp;· {more}</span>}
           </span>
@@ -381,7 +419,7 @@ export const PageCard = memo(function PageCard({ tile: x, design, picture, i, li
             {/* a page while its site runs: the page itself, its sections in work as code in their place; the header and footer, and a page before its
                 site runs, as the live card draws them */}
             {liveBase && !x.chrome
-              ? <SitePageLive x={x} base={liveBase} accent={design?.colors.primary} under={<Screen s={cur} loaded={loaded === cur.picture} onLoaded={setLoaded} />} />
+              ? <SitePageLive x={x} base={liveBase} accent={design?.colors.primary} replay={replay} reduced={reduced} under={<Screen s={cur} loaded={loaded === cur.picture} onLoaded={setLoaded} />} />
               : <SiteLiveCard x={x} base={liveBase} accent={design?.colors.primary} under={<Screen s={cur} loaded={loaded === cur.picture} onLoaded={setLoaded} />} />}
           </div>
         ) : (
@@ -393,8 +431,19 @@ export const PageCard = memo(function PageCard({ tile: x, design, picture, i, li
           </>
         )}
         {fx && <span className="s-pc__fx" aria-hidden="true" />}
-        {live && <span className="s-pc__open" aria-hidden="true">{pinned ? 'Pinned' : 'Open live'}<Icon name={pinned ? 'push-pin' : 'arrow-up-right'} size="sm" className="s-pc__open-i" /></span>}
+        {live && (wide
+          ? <span className="s-pc__open" aria-hidden="true"><Icon name="arrows-out-simple" size="sm" className="s-pc__open-i" />Expand</span>
+          : <span className="s-pc__open" aria-hidden="true">{pinned ? 'Pinned' : 'Open live'}<Icon name={pinned ? 'push-pin' : 'arrow-up-right'} size="sm" className="s-pc__open-i" /></span>)}
       </div>
+      {wide ? (
+        <div className="s-pc__info" data-rail="">
+          <Rail x={x} />
+          <span className="s-pc__foot">
+            <span key={why ?? railWords(x)} className="s-pc__words">{why ?? railWords(x)}</span>
+            {lane && <span className="s-pc__by">{lane}</span>}
+          </span>
+        </div>
+      ) : (
       <div className="s-pc__info">
         <span className="s-pc__chips">
           <span className="s-pc-chip"><Icon name={KIND_ICON[x.chrome ? 'layout' : x.kind] ?? 'file'} size="sm" className="s-pc-chip__i" />{kind}</span>
@@ -412,11 +461,12 @@ export const PageCard = memo(function PageCard({ tile: x, design, picture, i, li
           {lane && <span className="s-pc__by">{lane}</span>}
         </span>
       </div>
-      {busy && (
+      )}
+      {busy && !wide && (
         <span className="s-pc__line" data-known={x.progress !== null || undefined} aria-hidden="true"><i style={x.progress !== null ? ({ '--p': x.progress } as CSSProperties) : undefined} /></span>
       )}
     </article>
   );
 }, (a, b) => a.tile.sig === b.tile.sig && a.tile.key === b.tile.key && a.design === b.design && a.picture === b.picture && a.i === b.i && a.live === b.live && a.showing === b.showing
   && a.pinned === b.pinned && a.why === b.why && a.snapping === b.snapping && a.tech === b.tech && a.book === b.book && a.flash === b.flash && a.reduced === b.reduced && a.onPress === b.onPress
-  && a.liveBase === b.liveBase);
+  && a.liveBase === b.liveBase && a.wide === b.wide && a.replay === b.replay);

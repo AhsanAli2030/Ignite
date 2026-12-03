@@ -120,7 +120,8 @@ function applyPart(inStudio: boolean, asked?: string | null) {
 /**
  * A page card's frame (`?studio-card=1`): Studio draws each section's state over the page (the code of one being written in its own place), so the frame
  * says where every section is (its top and height on the page, the page's height and where it is scrolled to) whenever that changes, and scrolls where
- * Studio asks (`{ type: 'scroll', y }`). Sections are the page's `[data-section]` wrappers (display: contents: their children's box).
+ * Studio asks (`{ type: 'scroll', y }`). Sections are the page's `[data-section]` wrappers (display: contents: their children's box); each says whether it is
+ * still its placeholder (`stub`).
  */
 let cardWatch: (() => void) | null = null;
 function watchCard(origin: string) {
@@ -133,7 +134,8 @@ function watchCard(origin: string) {
       const boxes = (kids.length ? kids : [el]).map((k) => k.getBoundingClientRect()).filter((r) => r.height > 0);
       if (!boxes.length) return null;
       const top = Math.min(...boxes.map((r) => r.top)) + window.scrollY, bottom = Math.max(...boxes.map((r) => r.bottom)) + window.scrollY;
-      return { id: el.getAttribute('data-section') ?? '', top: Math.round(top), height: Math.round(bottom - top) };
+      // `stub`: still the placeholder its writer's file replaces (Studio uncovers a section once its real one is on the page)
+      return { id: el.getAttribute('data-section') ?? '', top: Math.round(top), height: Math.round(bottom - top), stub: !!el.querySelector('[data-studio-stub]') };
     }).filter(Boolean);
     window.parent.postMessage({ source: 'studio-app', type: 'sections', sections, scrollY: Math.round(window.scrollY), docH: document.documentElement.scrollHeight, viewH: window.innerHeight }, origin);
   };

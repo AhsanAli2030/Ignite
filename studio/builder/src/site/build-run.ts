@@ -112,7 +112,7 @@ const partEvent = (t: Part, state: SiteSectionState, error?: string) => emit({ t
 
 /** How much of a file being typed the Build page is sent (its last lines), and how often. */
 const CODE_TAIL = 1400;
-const CODE_EVERY_MS = 1500;
+const CODE_EVERY_MS = 800;
 
 
 /* ---------- what writers are told ---------- */
@@ -212,12 +212,16 @@ const exportsIt = (code: string, name: string) => new RegExp(`export\\s+(?:defau
 async function writePart(ctx: Ctx, t: Part, system: string, saved: () => void, onStart?: () => void): Promise<boolean> {
   let tries = 0;
   let finished = false;
+  let sentAt = 0, sentLen = 0;
   // the pieces the plan builds it with are asked for once: a second file without them stands
   let kitAsked = false;
   let layoutAsked = false;
   const putSection = def(tool('put_section', 'Writes your part of the site. Checked at once, on the running site; a problem comes back here.', { code: z.string() }, async ({ code }) => {
     tries++;
-    partEvent(t, 'checking');
+    // the file as it was sent, its last lines (the drafts are a few a second at most, and the last of them is often not the end of the file): what the
+    // Build page shows written while it is checked, and plays as the section lands
+    emit({ type: 'site.section', page: t.page, id: t.id, title: t.title, state: 'checking', code: code.slice(-CODE_TAIL) });
+    sentLen = 0;   // (a file written again is typed again from its start)
     const last = tries >= MAX_TRIES;
     const refused = (why: string) => {
       if (last) {
@@ -253,7 +257,6 @@ async function writePart(ctx: Ctx, t: Part, system: string, saved: () => void, o
     return reply(r.fixed.length ? `ok — repaired ${r.fixed.join(', ')}; finished, stop here.` : 'ok — finished; stop here.');
   }));
   // the file as it is typed, a few times a second at most: the Build page shows its last lines in the section's place until it is written
-  let sentAt = 0, sentLen = 0;
   const onDraft = (name: string, input: string) => {
     if (name !== 'put_section' || finished || Date.now() - sentAt < CODE_EVERY_MS) return;
     const code = partialString(input, 'code');
@@ -263,7 +266,7 @@ async function writePart(ctx: Ctx, t: Part, system: string, saved: () => void, o
     emit({ type: 'site.section', page: t.page, id: t.id, title: t.title, state: 'writing', code: code.slice(-CODE_TAIL) });
   };
   const agent: Agent = {
-    name: `writer ${t.page === 'chrome' ? t.id : `${t.page} ${t.id}`}`, model: model('BUILD'), effort: effort('GENERATE'), maxTurns: MAX_TRIES + 3, system, tools: [putSection], onStart, onDraft,
+    name: `writer ${t.page === 'chrome' ? t.id : `${t.page} ${t.id}`}`, model: model('BUILD'), effort: effort('GENERATE'), maxTurns: MAX_TRIES + 3, system, tools: [putSection], onStart, onDraft, eager: true,
     // its section accepted: no model call is paid to hear it
     endAfter: (name, said) => name === 'put_section' && said.startsWith('ok'),
   };
@@ -831,7 +834,9 @@ async function main() {
   const library: Promise<Prepared | null> = FAST ? Promise.resolve(null) : prepare(slug, brief, assets).catch((e) => { log(`design library: ${(e as Error).message}`); return null; });
 
   emit({ type: 'phase', phase: 'pages', label: 'Writing the site' });
-  if (!FAST) { inspector.warm(); types?.warm(); }
+  // (the compiler is warmed whatever the checks: every writer's file waits for it, and the first to ask paid its whole load while the rest queued behind)
+  types?.warm();
+  if (!FAST) inspector.warm();
   const system = systemPrompt(ctx, readFileSync(path.join(siteRoot, 'src/site/config.ts'), 'utf8'));
   const saved = (t: Part) => {
     hashes[partKey(t)] = partHash(t, design);
@@ -1086,7 +1091,9 @@ async function follow(slug: string, dir: string, webPort: number, specJob: strin
   const library: Promise<Prepared | null> = FAST ? Promise.resolve(null) : prepare(slug, brief, assets).catch((e) => { log(`design library: ${(e as Error).message}`); return null; });
 
   emit({ type: 'phase', phase: 'pages', label: 'Writing the site' });
-  if (!FAST) { inspector.warm(); types?.warm(); }
+  // (the compiler is warmed whatever the checks: every writer's file waits for it, and the first to ask paid its whole load while the rest queued behind)
+  types?.warm();
+  if (!FAST) inspector.warm();
   // the system prompt has the whole site map from the shell: one cached prompt for every writer, whenever it joins
   const system = systemPrompt(ctx, readFileSync(path.join(siteRoot, 'src/site/config.ts'), 'utf8'));
   const parts = new Map<string, Part>();

@@ -113,8 +113,8 @@ export function syntaxErrors(rel: string, code: string): string[] {
   return found.slice(0, 8).map((d) => `${d.start !== undefined ? `line ${sf.getLineAndCharacterOfPosition(d.start).line + 1}: ` : ''}${ts.flattenDiagnosticMessageText(d.messageText, ' ').slice(0, 300)}`);
 }
 
-/** The Build's live compiler: `LiveTypes` in a worker thread, answering in order; in this thread when the worker can't be had. */
-export class LiveTypesClient {
+/** One of the Build's compilers: `LiveTypes` in a worker thread, answering in order; in this thread when the worker can't be had. */
+class TypesThread {
   private worker: Worker | null = null;
   private local: LiveTypes | null = null;
   private seq = 0;
@@ -156,6 +156,9 @@ export class LiveTypesClient {
   warm() { void this.ready.then(() => (this.worker ? this.ask({ op: 'warm' }) : this.local?.warm())).catch(() => undefined); }
 
   /** The problems in one file with this text (the text is not kept: the file on disk is the next check's). */
+  /** How many checks it has been asked for and not answered yet. */
+  get load() { return this.asked.size; }
+
   async check(rel: string, code: string): Promise<string[]> {
     await this.ready;
     if (this.worker) {
@@ -176,4 +179,34 @@ export class LiveTypesClient {
   }
 
   close() { this.worker?.terminate(); this.worker = null; }
+}
+
+/**
+ * The Build's live compiler: a few `TypesThread`s over the same site, each check sent to the least busy (`STUDIO_TYPE_THREADS`, 2 by default). One thread
+ * answered every writer in order, and with sixteen writers a section waited 5 to 19 s at Checking behind the others' checks (2026-12-04, 10 ahead of it),
+ * so the page showed its sections late and together. Each thread holds the site's program (a few hundred MB).
+ */
+export class LiveTypesClient {
+  private threads: TypesThread[];
+
+  constructor(root: string, n = Math.max(1, Math.min(4, Number(process.env.STUDIO_TYPE_THREADS) || 2))) {
+    this.threads = Array.from({ length: n }, () => new TypesThread(root));
+  }
+
+  warm() { for (const t of this.threads) t.warm(); }
+
+  /** The problems in one file with this text, from the least busy thread; how long it took is logged when it waited (build.log). */
+  async check(rel: string, code: string): Promise<string[]> {
+    const t = this.threads.reduce((a, b) => (b.load < a.load ? b : a));
+    const from = Date.now(), ahead = t.load;
+    const errors = await t.check(rel, code);
+    const ms = Date.now() - from;
+    if (ms >= 1500 || ahead >= 3) log(`types: ${rel} checked in ${(ms / 1000).toFixed(1)} s, ${ahead} ahead of it (${this.threads.length} threads)`);
+    return errors;
+  }
+
+  /** Every type error of the site as it is on disk now (one thread reads it all). */
+  checkAll(): Promise<LiveError[]> { return this.threads.reduce((a, b) => (b.load < a.load ? b : a)).checkAll(); }
+
+  close() { for (const t of this.threads) t.close(); }
 }

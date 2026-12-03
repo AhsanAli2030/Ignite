@@ -291,6 +291,8 @@ const KIND_WORDS: Record<string, string> = {
   testimonials: 'Words from others', logos: 'Logos', pricing: 'Prices', faq: 'Questions', cta: 'Call to action', contact: 'Contact', map: 'Map', events: 'Events', news: 'News', custom: 'Section',
 };
 export const kindWords = (k: string) => KIND_WORDS[k] ?? k.replace(/-/g, ' ');
+/** A section's name on its card: its kind in a word ("Opening", "Map"); one of no set kind by its own name ("what-we-are": "What we are"), never "Section". */
+const partWords = (s: { id: string; kind: string }) => (s.kind === 'custom' || !KIND_WORDS[s.kind]) && s.id ? s.id.charAt(0).toUpperCase() + s.id.slice(1).replace(/-/g, ' ') : kindWords(s.kind);
 
 /** What a card of the board is shown as: the page's own phase, or the planned one before the film has reached the pages. */
 export type TileLook = { phase: PageCardTile['phase']; pill: string; more: string | null; foot: string | null };
@@ -310,7 +312,8 @@ export function tileLook(p: SitePageRun, o: { stopped?: boolean; ready?: boolean
         // (its sections waiting for a writer, none at work yet: queued, not building)
         const waiting = !p.writers && !p.sections.some((x) => BUSY.has(x.state)) && p.sections.some((x) => x.state === 'queued');
         if (waiting) return { phase: 'writing', pill: 'Queued', more: null, foot: `${n - p.ready} section${n - p.ready === 1 ? '' : 's'} waiting for a writer` };
-        return { phase: 'writing', pill: 'Building', more: of, foot: `${of}${p.writers ? ` · ${p.writers} writer${p.writers === 1 ? '' : 's'}` : ''}` };
+        // (its sections not known yet, while its first writers start: "Starting", never "null")
+        return { phase: 'writing', pill: 'Building', more: of, foot: `${of ?? 'Starting'}${p.writers ? ` · ${p.writers} writer${p.writers === 1 ? '' : 's'}` : ''}` };
       }
       // (all its sections in, not yet shown ready: true whether or not this build goes on to check it)
       case 'checking': return { phase: 'checking', pill: 'Finishing', more: null, foot: 'Every section written' };
@@ -337,7 +340,7 @@ export function siteTile(p: SitePageRun, look: TileLook, o: { shot?: string | nu
   const sections: PageMapSection[] = !o.planned && p.sections.length ? p.sections.map((s) => ({ id: s.id, title: s.heading || kindWords(s.kind), intent: kindWords(s.kind) })) : NO_SECTIONS;
   // a row per section with where it is (what the card shows while its page is made): its kind's words, its heading after them
   const held = o.planned || look.phase === 'planned' || look.phase === 'drafted';
-  const parts: CardPart[] | undefined = !o.planned && p.sections.length ? p.sections.map((s) => ({ id: s.id, title: kindWords(s.kind), heading: s.heading, state: held ? 'planned' : partState(s.state), ...(!held && s.code ? { code: s.code } : {}), ...(!held && s.readyAt !== undefined ? { readyAt: s.readyAt } : {}) })) : undefined;
+  const parts: CardPart[] | undefined = !o.planned && p.sections.length ? p.sections.map((s) => ({ id: s.id, title: partWords(s), heading: s.heading, state: held ? 'planned' : partState(s.state), ...(!held && s.code ? { code: s.code } : {}), ...(!held && s.readyAt !== undefined ? { readyAt: s.readyAt } : {}) })) : undefined;
   const kind = p.path === '/' ? 'home' : 'content';
   const progress = look.phase === 'writing' && p.sections.length ? Math.min(0.92, p.ready / p.sections.length) : look.phase === 'checking' ? 0.94 : null;
   const shot = o.shot ?? null;

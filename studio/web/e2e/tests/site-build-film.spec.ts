@@ -48,7 +48,7 @@ test.describe('a website being built', () => {
     await expect.poll(async () => page.locator('.s-ps .s-pc[data-phase="writing"], .s-ps .s-pc[data-phase="checking"], .s-ps .s-pc[data-phase="ready"]').count(), { timeout: 4000 }).toBeGreaterThan(0);
     expect(Date.now() - t0).toBeLessThan(4000);
     await expect(page.locator('.s-ss-design')).toHaveCount(0);
-    await expect(page.locator('.s-ss-strip')).toBeVisible();
+    await expect(page.locator('.s-ss-dots')).toBeVisible();   // the design, in the strip over the wall
     expect(errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);
   });
 

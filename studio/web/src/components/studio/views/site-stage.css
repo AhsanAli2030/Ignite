@@ -5,7 +5,7 @@
 .s-site { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; height: 100%; padding: 0 0 10px; background: var(--background); }
 .s-site__stage { flex: 1 1 0; min-height: 0; min-width: 0; }
 .s-site__wait { display: flex; flex: 1; align-items: center; justify-content: center; gap: 10px; color: var(--text-muted); font: 500 14px/20px var(--font-sans); }
-/* the controls: Skip, Follow, Overview, Watch the build, the replay's own */
+/* the design scene's controls (the wall has its own in its strip): Skip, Watch the build, the replay's own */
 .s-site__foot { display: flex; flex: none; justify-content: flex-end; padding: 0 24px; }
 
 /* ---------- the design scene ---------- */
@@ -75,8 +75,6 @@
 
 /* ---------- the board's own touches ---------- */
 .s-site .s-ps { height: 100%; }
-.s-site .s-ps[data-overview] { grid-template-columns: minmax(0, 1fr); }
-.s-site .s-ps[data-overview] .s-ps__live-col { display: none; }
 .s-site .s-ps__launch { padding: 14px 16px; }
 
 @media (max-width: 640px) {
@@ -89,12 +87,6 @@
   .s-ss-design :is(.world-fade-up, .world-fade, .world-pop, .world-wash), .s-ss-nav { animation: s-ss-fade 200ms ease both !important; }
 }
 
-/* the site's window in a slim column: no one is signed in, so the address keeps the page's path where an app's window shows its avatar */
-@container lw (max-width: 420px) {
-  .s-ss-live .s-lw__where { flex: 1 1 auto; min-width: 0; }
-  .s-ss-live .s-lw__address { min-width: 0; }
-  .s-ss-live .s-lw__path { display: inline; }
-}
 
 /* the design in one line on the board (a design made before Approve: seen on the Brief, not played again): its colours, its face, where it came from */
 .s-ss-strip {
@@ -111,8 +103,75 @@
 /* a website's crew: one figure a card, its words kept inside the narrowest card */
 .s-ps__crew .s-crew__pill { max-width: 208px; }
 
-/* the site's real header above the board (SiteHeaderLive): the running site's own, faded in once it has loaded */
-.s-ss-head { position: relative; overflow: hidden; border-radius: 14px; border: 1px solid var(--border, rgba(255,255,255,.08)); opacity: 0; transform: translateY(-4px); transition: opacity 480ms ease-out, transform 480ms ease-out; pointer-events: none; }
-.s-ss-head[data-loaded] { opacity: 1; transform: none; }
-.s-ss-head iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; }
-@media (prefers-reduced-motion: reduce) { .s-ss-head { transition: none; transform: none; } }
+
+/* ---------- the wall of pages (2026-12-03): one column, the strip over it, the pages large, two to a row ---------- */
+.s-ss-wall { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 14px 22px 0; }
+.s-ss-wall .s-ps__board-col { gap: 12px; }
+/* the board: the pages straight on the stage's ground (no area frame round them: the strip says what it would) */
+.s-ss-wall .s-ps__board { padding: 6px 4px 56px; }
+.s-ss-wall .s-ss-area { margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; animation: none; }
+.s-ss-wall .s-ps-grid { padding: 6px 0 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 22px; }
+.s-ss-wall .s-ps-cell__card { border-radius: 18px; }
+.s-ss-wall .s-ps-cell__card[data-just]::after { border-radius: 22px; }
+
+/* the strip: the ring and the count · what is happening now · the design, the agents, the controls */
+.s-ss-wall .s-ss-bar {
+  display: flex; align-items: center; gap: 18px; min-height: 68px; padding: 10px 12px 10px 14px; border-radius: 20px;
+}
+.s-ss-bar > .s-ps-summary__words { flex: 0 1 300px; min-width: 170px; }
+.s-ss-bar .s-ps-summary__title { font-size: 16px; line-height: 22px; }
+.s-ss-bar .s-ps-bar { margin-top: 7px; }
+.s-ss-bar[data-done] > .s-ps-ring { filter: drop-shadow(0 0 8px color-mix(in oklab, var(--success) 45%, transparent)); transition: filter 900ms var(--ease-out); }
+/* what is happening now: one line, the newest change crossfading in over the last */
+.s-ss-tick {
+  display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; height: 36px; padding: 0 14px 0 12px; border-radius: 12px;
+  background: color-mix(in oklab, var(--ink) 4%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 6%, transparent);
+}
+.s-ss-tick .s-ps-now__label { flex: none; }
+.s-ss-tick .s-ps-now__label[data-tone="live"] { color: var(--success); }
+.s-ss-tick__text {
+  display: flex; align-items: center; gap: 9px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font: 500 13.5px/18px var(--font-sans); color: var(--text); animation: s-ss-tick 520ms var(--ease-out) both;
+}
+.s-ss-tick__text > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--text-subtle); }
+.s-ss-tick__text[data-tone="work"] > i { background: var(--ember); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ember) 18%, transparent); animation: s-pc-breathe 1.2s var(--ease-in-out) infinite alternate; }
+.s-ss-tick__text[data-tone="warn"] > i { background: var(--warning); }
+.s-ss-tick__text[data-tone="bad"] > i { background: var(--danger); }
+.s-ss-tick__text:is([data-tone="ok"], [data-tone="live"]) > i { background: var(--success); }
+.s-ss-tick__text[data-tone="live"] > i { animation: s-ps-beacon 2.4s ease-out infinite; }
+@keyframes s-ss-tick { from { opacity: 0; transform: translateY(8px); filter: blur(2px); } }
+.s-ss-bar__end { display: flex; align-items: center; gap: 14px; flex: none; margin-left: auto; }
+.s-ss-dots { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 8px; border-radius: var(--radius-pill); background: var(--surface-raised); box-shadow: inset 0 0 0 1px var(--line); }
+.s-ss-agents { white-space: nowrap; font: 500 12.5px/16px var(--font-sans); color: var(--text-muted); }
+.s-ss-agents b { color: var(--text); font-weight: 600; }
+.s-ss-ctl { flex-wrap: nowrap; }
+.s-ss-launch { border-radius: 16px; }
+
+/* a page goes live: a light passes once across its screen */
+.s-site .s-ps-cell__card[data-just] .s-pc__screen::after {
+  content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .22) 50%, transparent 62%); background-size: 260% 100%;
+  animation: s-ss-shine 1100ms var(--ease-out) both;
+}
+@keyframes s-ss-shine { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+/* every page ready (watched, never a finished build opened): the cards lift in a wave, in reading order */
+.s-ss-wall[data-wave] .s-ps-cell__card { animation: s-ss-wave 900ms var(--ease-film) both; animation-delay: calc(var(--w, 0) * 90ms); }
+@keyframes s-ss-wave { 0%, 100% { transform: none; } 40% { transform: translateY(-8px) scale(1.008); } }
+
+/* narrower: the Technical pane or the conversation beside it, a small window: one page a row; the strip folds its extras */
+@container ps (min-width: 1900px) { .s-ss-wall .s-ps-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container ps (max-width: 1180px) { .s-ss-dots { display: none; } }
+@container ps (max-width: 980px) {
+  .s-ss-wall { padding: 12px 14px 0; }
+  .s-ss-wall .s-ss-bar { flex-wrap: wrap; gap: 10px 14px; }
+  .s-ss-tick { order: 3; flex-basis: 100%; }
+  .s-ss-bar > .s-ps-summary__words { flex: 1 1 200px; }
+}
+@container ps (max-width: 900px) { .s-ss-wall .s-ps-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
+@container ps (max-width: 640px) {
+  .s-ss-wall { grid-template-rows: minmax(0, 1fr); padding: 10px 10px 0; }
+  .s-ss-agents { display: none; }
+  .s-ss-wall .s-ss-bar { padding: 10px; }
+}
+[data-motion="reduce"] :is(.s-ss-tick__text, .s-ss-tick__text > i, .s-ss-wall .s-ps-cell__card, .s-ps-cell__card .s-pc__screen::after) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { :is(.s-ss-tick__text, .s-ss-tick__text > i, .s-ss-wall[data-wave] .s-ps-cell__card, .s-ps-cell__card .s-pc__screen::after) { animation: none !important; } }

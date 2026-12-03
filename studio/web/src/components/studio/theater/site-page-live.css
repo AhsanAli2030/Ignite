@@ -1,5 +1,5 @@
 /* A website's page card while its site runs (site-page-live.tsx): the page itself, its sections in work drawn as code in their place. */
-.s-spl { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--surface-2, #111); }
+.s-spl { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--surface-2, #111); container: spl / inline-size; }
 .s-spl__under { position: absolute; inset: 0; transition: opacity 420ms var(--ease-out, ease-out); }
 .s-spl[data-ready] .s-spl__under { opacity: 0; pointer-events: none; }
 .s-spl__frame { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 420ms var(--ease-out, ease-out); pointer-events: none; }
@@ -8,17 +8,17 @@
 
 .s-spl-code {
   position: absolute; left: 4px; right: 4px; display: flex; flex-direction: column; overflow: hidden; padding: 5px 7px 4px;
-  background: rgba(9, 12, 19, .93); color: #c9d4e3; border-radius: 6px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--spl-accent, #7cc4ff) 55%, transparent), 0 6px 18px rgba(0,0,0,.35);
-  font: 500 7.5px/1.42 var(--font-mono, ui-monospace, monospace); transition: top 520ms cubic-bezier(.2,.8,.2,1), height 520ms cubic-bezier(.2,.8,.2,1);
+  background: #0a0d14; color: #c9d4e3; border-radius: 6px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--spl-accent, #7cc4ff) 55%, transparent), 0 6px 18px rgba(0,0,0,.35);
+  font: 500 clamp(7.5px, 1.9cqi, 12px)/1.45 var(--font-mono, ui-monospace, monospace); transition: top 520ms cubic-bezier(.2,.8,.2,1), height 520ms cubic-bezier(.2,.8,.2,1);
   animation: s-spl-in 360ms var(--ease-out, ease-out);
 }
 .s-spl-code[data-state='fixing'] { box-shadow: 0 0 0 1px rgba(245, 166, 35, .8), 0 6px 18px rgba(0,0,0,.35); }
-.s-spl-code__tag { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; font: 600 8.5px/14px var(--font-sans, system-ui, sans-serif); color: #fff; }
+.s-spl-code__tag { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; font: 600 clamp(8.5px, 2.1cqi, 13px)/1.6 var(--font-sans, system-ui, sans-serif); color: #fff; }
 .s-spl-code__tag em { font-style: normal; font-weight: 500; padding: 0 5px; border-radius: 999px; color: #0b0f17; background: var(--spl-accent, #7cc4ff); }
 .s-spl-code[data-state='fixing'] .s-spl-code__tag em { background: #f5a623; }
 .s-spl-code pre { margin: 0; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; white-space: pre; overflow: hidden; }
 .s-spl-code pre span { display: block; overflow: hidden; text-overflow: ellipsis; }
-.s-spl-code__caret { display: inline-block; width: 4px; height: 8px; margin-left: 1px; vertical-align: -1px; background: var(--spl-accent, #7cc4ff); animation: s-spl-blink 1s steps(1) infinite; }
+.s-spl-code__caret { display: inline-block; width: .5em; height: 1.05em; margin-left: 1px; vertical-align: -1px; background: var(--spl-accent, #7cc4ff); animation: s-spl-blink 1s steps(1) infinite; }
 .s-spl-code__wait { font-family: var(--font-sans, system-ui, sans-serif); opacity: .7; }
 .s-spl-landed {
   position: absolute; left: 2px; right: 2px; border-radius: 6px; pointer-events: none;
@@ -32,3 +32,49 @@
   .s-spl__under, .s-spl__frame, .s-spl-code { transition: none; animation: none; }
   .s-spl-landed, .s-spl-code__caret { animation: none; }
 }
+/* a wide card (the website's wall of pages): the code's box is roomier, its edge a little stronger */
+@container spl (min-width: 420px) {
+  .s-spl-code { left: 10px; right: 10px; padding: 9px 12px 8px; border-radius: 10px; }
+  .s-spl-code__tag em { padding: 1px 8px; }
+  .s-spl-landed { left: 6px; right: 6px; border-radius: 10px; }
+}
+
+/* a replay (site-page-live.tsx `replay`): the finished page, what the replay has not reached yet covered by a placeholder of its own size */
+.s-spl-wait {
+  position: absolute; left: 0; right: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding: 8px 12px;
+  background: var(--pc-screen, #15171c); border-top: 1px dashed color-mix(in oklab, var(--ink, #fff) 12%, transparent);
+  color: var(--text-muted, #9aa1ac); animation: s-spl-in 360ms var(--ease-out, ease-out);
+}
+.s-spl-wait .s-spl-code__tag { color: var(--text-secondary, #c9ced6); }
+.s-spl-wait .s-spl-code__tag em { color: var(--text-muted, #9aa1ac); background: color-mix(in oklab, var(--ink, #fff) 8%, transparent); }
+.s-spl-wait__lines { display: grid; gap: 6px; max-width: 60%; }
+.s-spl-wait__lines > i { display: block; height: clamp(4px, 1.1cqi, 8px); border-radius: 4px; background: color-mix(in oklab, var(--ink, #fff) 9%, transparent); }
+.s-spl-wait__lines > i:nth-child(2) { width: 82%; }
+.s-spl-wait__lines > i:nth-child(3) { width: 64%; }
+.s-spl[data-replay] .s-spl-code { left: 0; right: 0; border-radius: 0; }
+@media (prefers-reduced-motion: reduce) { .s-spl-wait { animation: none; } }
+
+/* ---------- each section on its own (2026-12-04) ---------- */
+/* not begun, or begun with no code yet, on the running site: its own placeholder shows; a chip says where it is, a light runs over it while it is written */
+.s-spl-stub { position: absolute; left: 0; right: 0; pointer-events: none; overflow: hidden; }
+.s-spl-stub[data-state="writing"]::after {
+  content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--spl-accent, #7cc4ff) 16%, transparent) 50%, transparent 70%);
+  background-size: 260% 100%; animation: s-spl-sweep 1.8s ease-in-out infinite;
+}
+.s-spl-chip {
+  position: absolute; top: 8px; left: 10px; display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 9px 0 7px; border-radius: 999px;
+  font: 600 clamp(9px, 1.7cqi, 11.5px)/1 var(--font-sans, system-ui, sans-serif); color: #fff; background: rgba(10, 13, 20, .78);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 4px 12px rgba(0, 0, 0, .25); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  animation: s-spl-in 320ms var(--ease-out, ease-out);
+}
+.s-spl-chip > i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .5); }
+.s-spl-chip[data-state="writing"] > i { background: var(--spl-accent, #7cc4ff); animation: s-spl-blink 1s steps(1) infinite; }
+
+/* its code, done: says Written, then wipes away upward over the real section */
+.s-spl-code[data-state="written"] { box-shadow: 0 0 0 1px color-mix(in srgb, var(--success, #3ecf8e) 70%, transparent), 0 6px 18px rgba(0,0,0,.35); }
+.s-spl-code[data-state="written"] .s-spl-code__tag em { background: var(--success, #3ecf8e); }
+.s-spl-code[data-state="checking"] .s-spl-code__tag em { background: color-mix(in srgb, var(--spl-accent, #7cc4ff) 60%, #fff); }
+.s-spl-code[data-wipe] { animation: s-spl-wipe var(--wipe, 650ms) cubic-bezier(.65, 0, .35, 1) forwards; }
+@keyframes s-spl-wipe { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 100% 0); } }
+@keyframes s-spl-sweep { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+@media (prefers-reduced-motion: reduce) { .s-spl-stub::after, .s-spl-chip, .s-spl-code[data-wipe] { animation: none; } }

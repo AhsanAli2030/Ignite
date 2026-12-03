@@ -70,6 +70,8 @@ function Motes({ kind, density, className }: { kind: Exclude<AtmosphereKind, 'le
       last = t;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
+      // (no box yet, its styles still on their way: nothing to draw into, and a mote's place over a height of 0 is NaN, which the canvas throws on)
+      if (!w || !h) return;
       const shift = moving ? scrollY.get() : 0;
       for (const m of motes) {
         m.x = (m.x + (m.vx * dt) / Math.max(1, w) + 1) % 1;
@@ -119,7 +121,10 @@ function Motes({ kind, density, className }: { kind: Exclude<AtmosphereKind, 'le
     const stopWatching = () => io?.disconnect();
     const resize = () => { size(); draw(0, false); };
     window.addEventListener('resize', resize);
-    return () => { cancelAnimationFrame(raf); stopWatching(); window.removeEventListener('resize', resize); };
+    // (its own box, not only the window: it has none until the page's styles arrive, and a frame's page is sized by Studio)
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { if (canvas.clientWidth !== w || canvas.clientHeight !== h) resize(); });
+    ro?.observe(canvas);
+    return () => { cancelAnimationFrame(raf); stopWatching(); ro?.disconnect(); window.removeEventListener('resize', resize); };
   }, [kind, density, on, scrollY]);
 
   return <canvas ref={ref} aria-hidden="true" data-fit-allow="" className={cn('pointer-events-none absolute inset-0 h-full w-full', className)} />;

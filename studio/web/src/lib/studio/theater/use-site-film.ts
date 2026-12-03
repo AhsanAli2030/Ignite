@@ -143,10 +143,14 @@ export function useSiteFilm({ slug, project, spec, builds, on }: { slug: string;
   // a finished run's events not on the page yet: not played from its start meanwhile
   const unread = !!ev && ev.spec.events.length === 0 && (mode !== 'live' || !active(run?.spec));
   if (!run || !ev || !ms || !state || !result || unread) return null;
-  const url = state.liveUrl ?? (result.frame.end === 'ready' && mode === 'live' ? project?.preview?.webUrl ?? null : null);
   const running = state.end.kind === 'running';
+  // a replay draws the site as it is now (the address it ran at is gone or another's), from the moment the run's own site came up: each card the finished
+  // page, its sections shown as the replay reaches them (theater/site-page-live.tsx `replay`)
+  const now = project?.preview?.awake === false ? null : project?.preview?.webUrl ?? null;
+  const replayBase = state.liveUrl ? now : null;
+  const url = mode !== 'live' ? replayBase : state.liveUrl ?? (result.frame.end === 'ready' ? now : null);
   // (a build that just ended keeps the address it ran at, so nothing reloads; one known to be asleep has none)
-  const liveBase = mode !== 'live' ? null : running ? state.liveUrl : project?.preview?.awake === false ? null : state.liveUrl ?? project?.preview?.webUrl ?? null;
+  const liveBase = mode !== 'live' ? replayBase : running ? state.liveUrl : project?.preview?.awake === false ? null : state.liveUrl ?? project?.preview?.webUrl ?? null;
   return {
     run, ev, mode, clock, map, t, state, ms, schedule: result.sc, board: result.board, frame: result.frame, crew: result.frame.crewOut ? crew : [], work,
     brief, prepared, name: brief?.site.name || project?.name || 'Your site', url, liveBase, reduced, skip,

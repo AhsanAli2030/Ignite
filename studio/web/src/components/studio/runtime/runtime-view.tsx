@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/kiln/icon';
-import { buildKit, fetchManifest, start, type Manifest, type Running } from './runtime';
+import { buildKit, fetchManifest, start, warmUp, type Manifest, type Running } from './runtime';
 import './runtime.css';
 
 /** How often a running app's data is saved on its own (and when the tab is hidden). */
@@ -21,6 +21,9 @@ type Phase =
  * /run/[slug]: the project running in this browser (runtime.ts). The first time a kind of app is opened its packages are
  * prepared on the server (a few minutes, once); after that it starts from the browser's cache in seconds.
  */
+/** How long the page waits for the server's production build of the project before compiling it here instead (ms). */
+const PREBUILD_WAIT_MS = 150_000;
+
 export function RuntimeView({ slug }: { slug: string }) {
   const [phase, setPhase] = useState<Phase>({ at: 'checking' });
   const [saved, setSaved] = useState<string | null>(null);
@@ -35,7 +38,10 @@ export function RuntimeView({ slug }: { slug: string }) {
   const log = useCallback((l: string) => setLines((xs) => [...xs.slice(-400), l]), []);
 
   const go = useCallback(async () => {
+    // (claimed before the first wait: a second call meanwhile, React's second run of the effect in development, started it twice)
     if (started.current) return;
+    started.current = true;
+    warmUp();
     try {
       let m = await fetchManifest(slug);
       if (m.unsupported) return setPhase({ at: 'unsupported', why: m.unsupported });
@@ -48,8 +54,14 @@ export function RuntimeView({ slug }: { slug: string }) {
           if (m.buildError) throw new Error(m.buildError);
         }
       }
+      // its production build under way on the server (started when its build passed, or by this visit): waited for a while, as it is quicker than compiling
+      // the pages here; past that, it starts compiling here as before
+      for (const until = Date.now() + PREBUILD_WAIT_MS; !m.prebuilt && m.prebuilding && Date.now() < until;) {
+        setPhase({ at: 'starting', step: 'Getting it ready for your browser' });
+        await new Promise((r) => setTimeout(r, 2000));
+        m = await fetchManifest(slug);
+      }
       manifest.current = m;
-      started.current = true;
       running.current = await start(slug, m, (step) => setPhase({ at: 'starting', step }), log);
       setPhase({ at: 'running', url: running.current.url });
     } catch (e) {

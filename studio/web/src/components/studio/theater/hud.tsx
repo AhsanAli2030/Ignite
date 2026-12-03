@@ -97,14 +97,15 @@ function Btn({ icon, label, onClick, title, primary }: { icon: string; label: st
  * the agents' button where their rail has no room).
  */
 export function Controls({ follow, onFollow, onOverview, canSkip, onSkip, replay, clock, onWatch, onDone, extra, className }: {
-  follow: boolean; onFollow: () => void; onOverview: () => void; canSkip: boolean; onSkip: () => void;
+  /** `onOverview` absent: a stage that always shows everything (a website's wall of pages): no Overview, and nothing to Follow back from. */
+  follow: boolean; onFollow: () => void; onOverview?: () => void; canSkip: boolean; onSkip: () => void;
   replay: boolean; clock?: Clock; onWatch?: () => void; onDone?: () => void; extra?: ReactNode; className?: string;
 }) {
   const speeds: Speed[] = [1, 2, 4];
   return (
     <div className={cn('flex flex-wrap items-center justify-end gap-2', className)}>
-      {!follow && <Btn icon="crosshair" label="Follow" onClick={onFollow} title="Go back to what is being built now" primary />}
-      <Btn icon="corners-out" label="Overview" onClick={onOverview} title="See everything made so far" />
+      {!follow && onOverview && <Btn icon="crosshair" label="Follow" onClick={onFollow} title="Go back to what is being built now" primary />}
+      {onOverview && <Btn icon="corners-out" label="Overview" onClick={onOverview} title="See everything made so far" />}
       {canSkip && <Btn icon="arrow-right" label="Skip" onClick={onSkip} title="Show what is ready at once and go to what is being built now" />}
       {replay && clock && (
         <span className="flex items-center gap-1 rounded-lg border border-border bg-card p-0.5">

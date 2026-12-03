@@ -21,7 +21,7 @@ const hostOf = (url: string) => { try { return new URL(url, window.location.href
 
 export type SiteWindowShows = 'none' | 'live';
 
-export function SiteLiveWindow({ url, path, title, name, ready, pinned, onFollow, over, replay, className, onShows }: {
+export function SiteLiveWindow({ url, path, title, name, ready, pinned = null, onFollow, over, replay, className, onShows, onPrev, onNext, onClose, nav }: {
   /** The running site's address, once it answers, and the page to show (its path). */
   url: string | null; path: string | null;
   /** The page's name, for the bar and the cover. */
@@ -29,11 +29,13 @@ export function SiteLiveWindow({ url, path, title, name, ready, pinned, onFollow
   name: string;
   /** How many pages are ready (before the site answers: what the empty window says). */
   ready: number;
-  /** The page the person pinned (its title), else null: the window follows the build. */
-  pinned: string | null; onFollow: () => void;
+  /** The page the person pinned (its title), else null: the window follows the build. No `onFollow`: a window that shows one page (the wall's expanded page), no toggle. */
+  pinned?: string | null; onFollow?: () => void;
   over: 'running' | 'ready' | 'stopped' | 'failed'; replay: boolean;
   className?: string;
   onShows?: (s: SiteWindowShows) => void;
+  /** The wall's expanded page: the page before and after it that are live (absent at the ends), where it is among them ("2 of 5"), and Close. */
+  onPrev?: () => void; onNext?: () => void; onClose?: () => void; nav?: string;
 }) {
   const [device, setDevice] = useState<Device>('desktop');
   const d = DEVICES[device];
@@ -78,7 +80,14 @@ export function SiteLiveWindow({ url, path, title, name, ready, pinned, onFollow
           </span>
         </div>
         <div className="s-lw__tools">
-          <button
+          {(onPrev || onNext || nav) && (
+            <span className="s-lw__nav" role="group" aria-label="Pages">
+              <button type="button" className="k-iconbtn k-iconbtn--sm" aria-label="The page before" disabled={!onPrev} onClick={onPrev} {...tip('The page before · ←')}><Icon name="caret-left" size="sm" /></button>
+              {nav && <span className="s-lw__nav-n k-num">{nav}</span>}
+              <button type="button" className="k-iconbtn k-iconbtn--sm" aria-label="The page after" disabled={!onNext} onClick={onNext} {...tip('The page after · →')}><Icon name="caret-right" size="sm" /></button>
+            </span>
+          )}
+          {onFollow && <button
             type="button" className="s-lw__follow" data-on={pinned ? undefined : ''} onClick={onFollow} disabled={!pinned}
             {...tip(pinned ? 'Show each page as soon as it is ready' : null)}
           >
@@ -87,7 +96,7 @@ export function SiteLiveWindow({ url, path, title, name, ready, pinned, onFollow
             ) : (
               <><span className="s-lw__dot" aria-hidden="true" /><span className="s-lw__follow-words" data-trunc>Following the build</span><span className="s-lw__follow-short">Following</span></>
             )}
-          </button>
+          </button>}
           <Seg label="Device" size="sm" className="s-lw__size">
             {(Object.keys(DEVICES) as Device[]).map((k) => (
               <SegItem key={k} pressed={device === k} aria-label={DEVICES[k].label} {...tip(DEVICES[k].label)} onClick={() => setDevice(k)}><Icon name={DEVICES[k].icon} size="sm" /></SegItem>
@@ -96,6 +105,11 @@ export function SiteLiveWindow({ url, path, title, name, ready, pinned, onFollow
           <button type="button" className="k-iconbtn k-iconbtn--sm s-lw__open" aria-label="Open in a new tab" disabled={!base} {...tip('Open in a new tab')} onClick={() => window.open(`${base}${at}`, '_blank', 'noopener')}>
             <Icon name="arrow-square-out" size="sm" />
           </button>
+          {onClose && (
+            <button type="button" className="k-iconbtn k-iconbtn--sm s-lw__close" aria-label="Close" onClick={onClose} {...tip('Back to every page · Esc')}>
+              <Icon name="x" size="sm" />
+            </button>
+          )}
         </div>
       </header>
       <div className="s-lw__body" ref={body}>

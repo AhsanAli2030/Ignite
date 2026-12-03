@@ -46,6 +46,13 @@ export interface RuntimeManifest {
   building: boolean;
   buildError: string | null;
   hasSave: boolean;
+  /**
+   * The project's web side built for production on this server (`next build`), for this version of its files: the page runs `next start` and compiles
+   * nothing. False while it is being built (the page runs `next dev` meanwhile, as before), or when it couldn't be.
+   */
+  prebuilt: boolean;
+  /** That production build under way now (the page waits for it a while rather than compile the site itself). */
+  prebuilding: boolean;
 }
 
 @Injectable()
@@ -56,6 +63,10 @@ export class RuntimeService {
   private queue: Promise<unknown> = Promise.resolve();
   private errors = new Map<string, string>();
   private dumping = new Map<string, Promise<string>>();
+  /** Production builds under way (by project and version), one at a time, and why the last one of a project failed. */
+  private prebuilding = new Map<string, Promise<void>>();
+  private prebuildQueue: Promise<unknown> = Promise.resolve();
+  private prebuildErrors = new Map<string, string>();
 
   /** Where a project's files are, and which package lists make its kit. */
   private layout(kind: RuntimeKind, slug: string) {
@@ -94,11 +105,115 @@ export class RuntimeService {
 
   manifest(kind: RuntimeKind, slug: string): RuntimeManifest {
     const unsupported = this.unsupported(kind, slug);
-    if (unsupported) return { kind, unsupported, kit: '', chunks: null, building: false, buildError: null, hasSave: false };
+    if (unsupported) return { kind, unsupported, kit: '', chunks: null, building: false, buildError: null, hasSave: false, prebuilt: false, prebuilding: false };
     const kit = this.kitKey(kind, slug);
     const file = path.join(KITS, kit, 'kit.json');
     const chunks = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as { dirs: RuntimeManifest['chunks'] }).dirs : null;
-    return { kind, unsupported: null, kit, chunks, building: this.building.has(kit), buildError: this.errors.get(kit) ?? null, hasSave: !!this.latestSave(slug) };
+    return { kind, unsupported: null, kit, chunks, building: this.building.has(kit), buildError: this.errors.get(kit) ?? null, hasSave: !!this.latestSave(slug), prebuilt: this.prebuild(kind, slug), prebuilding: [...this.prebuilding.keys()].some((k) => k.startsWith(`${slug}:`)) };
+  }
+
+  /* ---------- the web side built for production, once per version: the browser runs it, compiling nothing ---------- */
+  //
+  // Measured 2026-12-04: a website's first page took ~14 s to compile in the tab (`next dev` with Next's WebAssembly compiler, in a WebContainer), and every other
+  // page compiled again when it was first opened. Built here once (`next build --webpack`, ~20 s, ~10 MB without its cache), `next start` in the tab is
+  // ready at once and every page is already rendered.
+
+  /** The folder that is built: a website's own, an app's web. */
+  private webDir(kind: RuntimeKind, slug: string): string {
+    const { root } = this.layout(kind, slug);
+    return kind === 'site' ? root : path.join(root, 'web');
+  }
+
+  /** This version of the web side's files (names, sizes and times, not their bytes: cheap enough to ask on every visit). */
+  private webVersion(dir: string): string {
+    const h = createHash('sha256').update('prebuild-v1\0');
+    const visit = (d: string, rel: string) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+        if (SKIP.has(e.name) || e.name.startsWith('.env')) continue;
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) visit(p, r);
+        else if (e.isFile()) { const st = fs.statSync(p); h.update(`${r}\0${st.size}\0${Math.floor(st.mtimeMs)}\0`); }
+      }
+    };
+    visit(dir, '');
+    return h.digest('hex').slice(0, 16);
+  }
+
+  private prebuildDir(slug: string, version: string) {
+    return path.join(RUNTIME, 'projects', slug, 'prebuilt', version);
+  }
+
+  /**
+   * Whether this version of the project's web side is built for the browser. One that isn't is started building in the background (one build at a time on
+   * this server), so the next visit has it; older versions are removed once a newer one is built. Never throws: a project that can't be built runs `next dev`.
+   */
+  prebuild(kind: RuntimeKind, slug: string): boolean {
+    if (process.env.STUDIO_RUNTIME_PREBUILD === 'off') return false;
+    let version: string, out: string;
+    try {
+      version = this.webVersion(this.webDir(kind, slug));
+      out = this.prebuildDir(slug, version);
+    } catch { return false; }
+    if (fs.existsSync(path.join(out, 'web', '.next', 'BUILD_ID'))) return true;
+    const key = `${slug}:${version}`;
+    if (this.prebuilding.has(key) || this.prebuildErrors.get(slug) === version) return false;
+    const turn = this.prebuildQueue.then(() => this.buildWeb(kind, slug, version, out));
+    this.prebuildQueue = turn.catch(() => undefined);
+    const p = turn
+      .then(() => { this.prebuildErrors.delete(slug); this.dropOlder(slug, version); })
+      .catch((e: Error) => { this.prebuildErrors.set(slug, version); this.log.warn(`${slug}: not built for the browser (${e.message.split('\n').slice(-2).join(' ').slice(0, 300)}); it runs next dev there`); })
+      .finally(() => this.prebuilding.delete(key));
+    this.prebuilding.set(key, p);
+    return false;
+  }
+
+  /** Copies the web side (its packages linked, not copied), as the tree would give it, and builds it for production. */
+  private async buildWeb(kind: RuntimeKind, slug: string, version: string, out: string): Promise<void> {
+    const src = this.webDir(kind, slug);
+    // built aside and moved into place once whole: `next build` writes its BUILD_ID long before it has finished, and a page that took a half-built one
+    // found no prerender manifest and showed nothing
+    const aside = `${out}.building`;
+    const dir = path.join(aside, 'web');
+    const t0 = Date.now();
+    fs.rmSync(aside, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    fs.cpSync(src, dir, { recursive: true, filter: (f) => { const n = path.basename(f); return f === src || !(SKIP.has(n) || n.startsWith('.env')); } });
+    fs.symlinkSync(path.join(src, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
+    if (kind === 'app') this.proxyApi(path.join(dir, 'next.config.ts'));
+    // (an app's calls to its API go to the web's own address inside the container, proxied to the API: set when it is built, as `next build` keeps rewrites)
+    const env = { ...process.env, NEXT_TELEMETRY_DISABLED: '1', ...(kind === 'app' ? { NEXT_PUBLIC_API_URL: '', APP_API_PROXY: `http://localhost:3001` } : {}) };
+    this.log.log(`${slug}: building ${kind === 'site' ? 'the website' : 'the app'} for the browser (${version})`);
+    await run(path.join(dir, 'node_modules', '.bin', 'next'), ['build', '--webpack'], { cwd: dir, env, maxBuffer: 64 * 1048576, timeout: 10 * 60_000 });
+    fs.rmSync(path.join(dir, '.next', 'cache'), { recursive: true, force: true });
+    fs.unlinkSync(path.join(dir, 'node_modules'));
+    fs.rmSync(out, { recursive: true, force: true });
+    fs.renameSync(aside, out);
+    this.log.log(`${slug}: built for the browser in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  }
+
+  private dropOlder(slug: string, keep: string) {
+    const dir = path.join(RUNTIME, 'projects', slug, 'prebuilt');
+    for (const v of fs.existsSync(dir) ? fs.readdirSync(dir) : []) if (v !== keep && !v.endsWith('.building')) fs.rmSync(path.join(dir, v), { recursive: true, force: true });
+  }
+
+  /** An app's next.config with its API proxied to on the web's own address (/apis → the API's port), so its session cookies and calls work as in a deployment. */
+  private proxyApi(file: string) {
+    if (!fs.existsSync(file)) return;
+    const text = fs.readFileSync(file, 'utf8');
+    const marker = 'const nextConfig: NextConfig = {';
+    if (text.includes(marker) && !text.includes('APP_API_PROXY')) {
+      fs.writeFileSync(file, text.replace(marker, `${marker}\n  async rewrites() { return process.env.APP_API_PROXY ? [{ source: '/apis/:path*', destination: \`\${process.env.APP_API_PROXY}/apis/:path*\` }] : []; },`));
+    }
+  }
+
+  /** The built web side for this version, as the page mounts it (its sources and `.next`, without what only a build reads), or null. */
+  private prebuiltTree(kind: RuntimeKind, slug: string): FileTree | null {
+    if (process.env.STUDIO_RUNTIME_PREBUILD === 'off') return null;
+    const dir = path.join(this.prebuildDir(slug, this.webVersion(this.webDir(kind, slug))), 'web');
+    if (!fs.existsSync(path.join(dir, '.next', 'BUILD_ID'))) return null;
+    const NOT = new Set(['cache', 'trace', 'types', 'diagnostics']);
+    return this.walk(dir, (n, rel) => n === 'node_modules' || (rel.startsWith('.next/') && rel.split('/').length === 2 && NOT.has(n)) || n.endsWith('.map'));
   }
 
   /** Build the project's kit when it has none (one kit at a time, the others wait their turn; a few minutes, once). */
@@ -161,7 +276,7 @@ export class RuntimeService {
     const why = this.unsupported(kind, slug);
     if (why) throw new BadRequestException(why);
     const { root } = this.layout(kind, slug);
-    if (kind === 'site') return this.walk(root, (n) => SKIP.has(n) || n.startsWith('.env'));
+    if (kind === 'site') return this.prebuiltTree(kind, slug) ?? this.walk(root, (n) => SKIP.has(n) || n.startsWith('.env'));
 
     const api = path.join(root, 'api');
     const main = path.join(api, 'dist', 'main.js');
@@ -171,10 +286,11 @@ export class RuntimeService {
       this.log.log(`${slug}: building the API for the browser runtime …`);
       await run('bun', ['run', 'build'], { cwd: api, maxBuffer: 32 * 1048576 });
     }
-    const web = this.walk(path.join(root, 'web'), (n) => SKIP.has(n) || n === '.env');
+    const built = this.prebuiltTree(kind, slug);
+    const web = built ?? this.walk(path.join(root, 'web'), (n) => SKIP.has(n) || n === '.env');
     // its API answers on the web's own address inside the container (/apis → the API's port): one origin, so its
-    // session cookies and calls work as in a deployment
-    const cfg = web['next.config.ts'];
+    // session cookies and calls work as in a deployment (a prebuilt web has it already)
+    const cfg = built ? undefined : web['next.config.ts'];
     if (cfg && 'file' in cfg && 'contents' in cfg.file) {
       const marker = 'const nextConfig: NextConfig = {';
       if (cfg.file.contents.includes(marker)) {

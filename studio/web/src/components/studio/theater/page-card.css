@@ -337,3 +337,63 @@
 
 /* a website's page while its site runs (site-page-live.tsx): a taller window, so several of its sections show one under another */
 .s-pc[data-site-live] .s-pc__screen { aspect-ratio: 4 / 5; transition: aspect-ratio 420ms var(--ease-film, ease-out); }
+
+/* ---------- a website's wall of pages (views/site-stage.tsx): the wide card ---------- */
+/* roomier: a bar with the page's name at reading size and its address as a pill, the screen a desktop's 16:10, the edges rounder; under it the section rail */
+@property --pc-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.s-pc[data-wide] { border-radius: 18px; --pc-accent: var(--app-primary, var(--ember)); }
+.s-pc[data-wide] .s-pc__bar { grid-template-columns: auto minmax(0, auto) minmax(0, 1fr) auto; grid-template-areas: "dots title path end"; column-gap: 12px; min-height: 44px; padding: 8px 10px 8px 16px; }
+.s-pc[data-wide] .s-pc__dots { gap: 6px; }
+.s-pc[data-wide] .s-pc__dots > i { width: 9px; height: 9px; }
+.s-pc[data-wide] .s-pc__title { font: 600 14.5px/20px var(--font-sans); letter-spacing: -.012em; }
+.s-pc[data-wide] .s-pc__path {
+  justify-self: start; max-width: 100%; margin: 0; padding: 0 10px; height: 24px; border-radius: var(--radius-pill); direction: ltr;
+  font: 450 12px/24px var(--font-mono); color: var(--text-muted); background: color-mix(in oklab, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 7%, transparent);
+}
+.s-pc[data-wide] .s-pc-pill { height: 24px; padding: 0 10px 0 9px; gap: 6px; font-size: 12px; }
+.s-pc[data-wide] .s-pc-pill > i { width: 7px; height: 7px; }
+.s-pc[data-wide] .s-pc__screen, .s-pc[data-wide][data-site-live] .s-pc__screen { aspect-ratio: 16 / 10; }
+.s-pc[data-wide] .s-pc__open { right: 14px; bottom: 14px; height: 30px; padding: 0 13px 0 11px; gap: 6px; font-size: 12.5px; }
+.s-pc[data-wide] .s-pc__open-i { width: 14px; height: 14px; }
+/* (the drawings made for a small card, larger: its rows of sections, its wireframe) */
+.s-pc[data-wide] .s-pc-parts { gap: 4px; padding: 14px 16px; }
+.s-pc[data-wide] .s-pc-part { height: 30px; gap: 10px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
+.s-pc[data-wide] .s-pc-part > small, .s-pc[data-wide] .s-pc-part > em { font-size: 12px; }
+.s-pc[data-wide] .s-pc-part > i { width: 11px; height: 11px; }
+.s-pc[data-wide] .s-pc-part[data-state="ready"] > i::after { left: 3.6px; top: 2px; width: 3px; height: 5.5px; border-width: 0 1.8px 1.8px 0; }
+.s-pc[data-wide] .s-pc-wire__about { font-size: 13px; line-height: 19px; }
+
+/* the rail: a segment per section, in its state's colour, the words beside it */
+.s-pc[data-wide] .s-pc__info[data-rail] { display: flex; align-items: center; gap: 14px; padding: 12px 16px 14px; }
+.s-pc[data-wide] .s-pc__info[data-rail] > .s-pc__foot { flex: 0 1 auto; font-size: 12.5px; }
+.s-pc-rail { display: flex; flex: 1 1 0; gap: 3px; min-width: 64px; height: 6px; }
+.s-pc-rail > i { position: relative; flex: 1 1 0; min-width: 4px; border-radius: 3px; overflow: hidden; background: var(--ps-track, var(--line)); }
+.s-pc-rail > i::after { content: ""; position: absolute; inset: 0; border-radius: inherit; transform-origin: left center; transform: scaleX(0); }
+.s-pc-rail > i[data-state="queued"] { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 18%, transparent); }
+.s-pc-rail > i:is([data-state="writing"], [data-state="checking"])::after {
+  transform: none; background: linear-gradient(90deg, color-mix(in oklab, var(--pc-accent) 35%, transparent), var(--pc-accent), color-mix(in oklab, var(--pc-accent) 35%, transparent));
+  background-size: 200% 100%; animation: s-pc-rail-run 1.4s linear infinite;
+}
+.s-pc-rail > i[data-state="checking"]::after { background: var(--amber); animation: s-pc-breathe 1.1s var(--ease-in-out) infinite alternate; }
+.s-pc-rail > i[data-state="fixing"]::after { transform: none; background: var(--warning); animation: s-pc-breathe 900ms var(--ease-in-out) infinite alternate; }
+.s-pc-rail > i[data-state="failed"]::after { transform: none; background: var(--danger); }
+.s-pc-rail > i[data-state="ready"]::after { transform: none; background: var(--success); animation: s-pc-rail-land 620ms cubic-bezier(.34, 1.56, .64, 1) both; }
+@keyframes s-pc-rail-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes s-pc-rail-land { from { transform: scaleX(0); } }
+
+/* at work: a light in the site's accent running round its edge (a still glow where @property is not known) */
+.s-pc[data-wide]:is([data-phase="writing"], [data-phase="checking"], [data-phase="fixing"])::before {
+  content: ""; position: absolute; inset: 0; z-index: 5; border-radius: inherit; padding: 1.5px; pointer-events: none;
+  background: conic-gradient(from var(--pc-a), transparent 0deg, transparent 230deg, color-mix(in oklab, var(--pc-accent) 85%, white) 320deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: s-pc-orbit 3.2s linear infinite;
+}
+.s-pc[data-wide][data-phase="fixing"] { --pc-accent: var(--warning); }
+.s-pc[data-wide]:is([data-phase="writing"], [data-phase="checking"]) { --pc-edge: color-mix(in oklab, var(--pc-accent) 34%, transparent); --pc-ring: color-mix(in oklab, var(--pc-accent) 10%, transparent); --pc-glow: color-mix(in oklab, var(--pc-accent) 14%, transparent); }
+@keyframes s-pc-orbit { to { --pc-a: 360deg; } }
+
+[data-motion="reduce"] .s-pc[data-wide]::before, [data-motion="reduce"] .s-pc-rail > i::after { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .s-pc[data-wide]::before, .s-pc-rail > i::after { animation: none !important; } }
+/* (what a wide card draws before its page runs, the drawings made for a small card: drawn at a small card's size and magnified to fill the screen) */
+.s-pc[data-wide] .s-pc__view > :is(.s-pc-wire, .s-pc-secs, .s-pc-chrome, .s-pc-wait) { inset: 0 auto auto 0; width: 40%; height: 40%; transform: scale(2.5); transform-origin: 0 0; }
+.s-pc[data-wide] .s-spl__under > :is(.s-pc-wire, .s-pc-secs, .s-pc-chrome, .s-pc-wait) { inset: 0 auto auto 0; width: 40%; height: 40%; transform: scale(2.5); transform-origin: 0 0; }

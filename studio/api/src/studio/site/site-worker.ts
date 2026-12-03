@@ -16,6 +16,7 @@ import {
 } from '../shared';
 import { pointedLabel, storedNotes, targetArgs, withSources } from '../target';
 import { UsageService } from '../usage.service';
+import { RuntimeService } from '../runtime/runtime.service';
 import { SiteService, siteOneRun } from './site.service';
 import { restoreSnapshot } from './snapshot';
 import { exploreAllow } from './source-url';
@@ -89,6 +90,7 @@ export class SiteWorker {
     private readonly usage: UsageService,
     private readonly sites: SiteService,
     private readonly settings: SettingsService,
+    private readonly runtime: RuntimeService,
   ) {}
 
   async begin(next: BuildJob & { project: ProjectRow }, limits: Limits) {
@@ -454,8 +456,16 @@ export class SiteWorker {
       this.log.warn(`${run.slug}: the live preview didn't start while writing (${started.logTail.split('\n').filter(Boolean).slice(-1).join(' ').slice(0, 200)}); the build goes on`);
       return;
     }
+    // its first page compiled once, before the Build page opens one frame per page: the kit and the layout are compiled by the first page asked for, and five
+    // pages asked for at once, while the writers start, each took 25 to 100 s (2026-12-04). Not waited for past 90 s: the frames ask on their own after that.
+    const url = previewUrl(run.webPort, run.slug);
+    const t0 = Date.now();
+    try { await fetch(`${url}/`, { signal: AbortSignal.timeout(90_000) }).then((r) => r.arrayBuffer()); }
+    catch (e) { this.log.warn(`${run.slug}: the site's first page didn't compile in time (${(e as Error).message}); the frames will ask for it`); }
+    if (run.cancelled) return;
+    this.log.log(`${run.slug}: the site answers; its first page compiled in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     // by the name Studio is opened by: the Build page shows it in a frame
-    await this.emit(run, { type: 'site.live', url: previewUrl(run.webPort, run.slug) });
+    await this.emit(run, { type: 'site.live', url });
   }
 
   private async build(run: SiteRun): Promise<Done> {
@@ -479,6 +489,8 @@ export class SiteWorker {
     await this.phase(run, 'done', 'Ready');
     this.preview.touch(run.slug);
     void this.preview.snap(run.slug, run.webPort);
+    // built for the browser runtime now, in the background (one at a time), so "Run in your browser" starts it at once rather than compiling it there
+    this.runtime.prebuild('site', run.slug);
     const plan = this.sites.plan(run.slug);
     const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
     return {

@@ -122,6 +122,8 @@ export type Agent = {
    * (`block`, the same for every draft of one call). The SDK may run the call before its last drafts are read.
    */
   onDraft?: (tool: string, input: string, block: string) => void;
+  /** Its tool calls' input streams as it is written (not held back an argument at a time): what `onDraft` needs to show a file being typed. */
+  eager?: boolean;
   /** The reasoning summary of the current turn so far. */
   onThinking?: (text: string) => void;
   /** What the agent says between its tool calls: each text block once it is whole (never the deltas). */
@@ -184,7 +186,7 @@ export async function run(a: Agent, text: string, runId: string) {
     includePartialMessages: true, // live drafts, and a heartbeat for Studio's stall watchdog
     // the prompt for as long as another run may read it; the conversation for 5 minutes (probed: the API then
     // writes the tools and system as ephemeral_1h and the messages as ephemeral_5m)
-    env: { ...claudeEnv(), CLAUDE_CODE_PROMPT_CACHE_TTL: a.cache ?? '5m', CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL: '5m' },
+    env: { ...claudeEnv(), CLAUDE_CODE_PROMPT_CACHE_TTL: a.cache ?? '5m', CLAUDE_CODE_MESSAGES_PROMPT_CACHE_TTL: '5m', ...(a.eager ? { CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING: '1' } : {}) },
     ...(a.session ? { resume: a.session } : {}),
   };
   // a message's usage arrives in pieces — its input and cache figures first, its output as it is written (the

@@ -1,0 +1,10 @@
+/* A website's page expanded in place on the wall (site-page-focus.tsx): the wall dimmed and blurred under it, the site's live window (live-window.css `s-lw`)
+   over the whole stage. Its growing out of its card and going back is played by the component (transform and opacity). */
+.s-spf { position: absolute; inset: 0; z-index: 10; display: grid; padding: 4px 2px 10px; }
+.s-spf__veil {
+  position: absolute; inset: 0 -24px -14px; background: color-mix(in oklab, var(--background) 62%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1); cursor: zoom-out;
+}
+.s-spf__win { position: relative; display: grid; min-height: 0; min-width: 0; border-radius: 18px; outline: none; transform-origin: 0 0; will-change: transform; box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .7); }
+.s-spf__lw { min-height: 0; min-width: 0; height: 100%; }
+.s-spf[data-closing] { pointer-events: none; }

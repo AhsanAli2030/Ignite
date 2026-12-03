@@ -8,20 +8,22 @@
  *             a new one"), the palette dropping in swatch by swatch, a type specimen in the site's own faces, a sample page washed in its colours, and the
  *             kit's parts (Film, Depth, Live 3D). After it the stage wears the site's accent.
  *   Site map  the navigation draws, in the site's colours, and a card pops in per page (each Drafted, then Planned).
- *   Pages     the board of the app's Pages Studio (pages-studio.tsx): a card per page (theater/page-card.tsx) and one for the header and footer, the crew
- *             over it (characters/crew-layer.tsx: page writers, layouts, section writers, fixers, bursting out of the person's character), each page going
- *             on as it really is (its words, its layout, n of m sections, checking, fixing, ready with its picture) and the live window beside it showing the
- *             running site at the page that most recently became ready (site-live-window.tsx). Under it what is happening now in plain words.
+ *   Pages     the wall of pages (2026-12-03, no live window beside it): a strip over the whole width (the ring and how many pages are ready, what is
+ *             happening now in one line, the design, the agents at work, the controls), then a large card per page (theater/page-card.tsx `wide`: the
+ *             running page itself, the code of each section typing in its place, a rail of its sections under it) and one for the header and footer, two
+ *             to a row, the crew over them (characters/crew-layer.tsx: page writers, layouts, section writers, fixers, bursting out of the person's
+ *             character, who watches from the strip). A press on a live card expands it in place (site-page-focus.tsx). Every page ready: a wave.
  *   Launch    types, the production build, every page visited, every form sent (lib/studio/theater/site-director.ts `launchSteps`). A build that stopped or failed has its card at
  *             the top of the board (site-build-end.tsx).
- * Controls as the app's: Skip, Follow, Overview, Watch the build (`?watch=<plan job>`: a replay with its long waits shortened, 1×/2×/4×) and Done watching;
- * Stop is the head's. Reduced motion: fades only.
+ * Controls as the app's, in the strip (under the design scene: its foot): Skip, Watch the build (`?watch=<plan job>`: a replay with its long waits shortened,
+ * 1×/2×/4×) and Done watching; no Follow or Overview (the wall shows every page at once). Stop is the head's. Reduced motion: fades only.
  */
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { familyOf, type DesignTokens } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
 import { Steps } from '@/components/kiln/steps';
+import { tip } from '@/components/kiln/tooltip-attrs';
 import { useGoogleFonts } from '@/components/studio/build/page-sketch';
 import { CrewLayer, crewAnchor } from '@/components/studio/characters/crew-layer';
 import { Controls } from '@/components/studio/theater/hud';
@@ -29,6 +31,7 @@ import { PageCard, type PageCardTile } from '@/components/studio/theater/page-ca
 import { followWork, workOver } from '@/components/studio/workspace/follow-work';
 import type { CinderApi } from '@/hooks/use-cinder';
 import type { Project } from '@/lib/mock/studio/schemas';
+import { useWakePreview } from '@/lib/studio/api';
 import type { Detail } from '@/lib/studio/detail';
 import { useSiteFonts } from '@/lib/studio/site-fonts';
 import type { CrewMember } from '@/lib/studio/theater/crew';
@@ -38,7 +41,7 @@ import { lookTokens, siteCrewExit, type DesignOrigin } from '@/lib/studio/theate
 import { useReducedMotion } from '@/lib/studio/theater/use-reduced-motion';
 import type { SiteFilm } from '@/lib/studio/theater/use-site-film';
 import { SiteBuildEnd } from './site-build-end';
-import { SiteLiveWindow, type SiteWindowShows } from './site-live-window';
+import { SitePageFocus } from './site-page-focus';
 import { StageSwap, useStageSwap } from './stage-swap';
 import { CrossText } from './cross-text';
 import { Bar, JUST_MS, Ring, Waiting, useBusyInView, useGlided, useJustReady, useRooms } from './pages-studio';
@@ -216,39 +219,8 @@ function useSiteFeed(tiles: PageCardTile[], live: ReadonlySet<string>, epoch: st
   return feed;
 }
 
-/** The site's navigation as it draws in the site map scene: the name, each link one after another, then the button; in the site's own colours and face. */
-/**
- * The site's header above the board: the real one, from the running site (the kit's bridge shows it alone: `?studio-part=header`), once it is written
- * and the site answers, faded in when it has loaded. Nothing before that (a drawing of it from the plan was not the header the site would have).
- */
-function SiteHeaderLive({ film }: { film: SiteFilm }) {
-  const base = film.liveBase;
-  const written = film.state.chrome.parts.header === 'ready';
-  const box = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setScale(el.clientWidth / 1280));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [written, base]);
-  if (!base || !written) return null;
-  return (
-    <div className="s-ss-head" ref={box} data-loaded={loaded || undefined} style={{ height: Math.round(112 * (scale || 0.8)) }}>
-      {scale > 0 && (
-        <iframe
-          src={`${base}/?studio-part=header`} title={`${film.name}’s header, live`} tabIndex={-1} onLoad={() => setLoaded(true)}
-          style={{ width: 1280, height: 112, transform: `scale(${scale})` }}
-        />
-      )}
-    </div>
-  );
-}
-
-/** The board's line at its top: how many pages are ready, as a ring and a bar of where every page is, how many sections are written, and how many agents are at work. */
-function Summary({ film, crew }: { film: SiteFilm; crew: readonly CrewMember[] }) {
+/** What the strip says of the board: how many pages are ready (its title), a line of where the rest are, and the ring's value. */
+function boardWords(film: SiteFilm): { title: string; line: string; ring: number; done: boolean } {
   const { board, frame, schedule: sc, t } = film;
   const total = board.total, ready = board.ready, c = board.counts, secs = board.sections;
   const early = sc.pagesAt === null || t < sc.pagesAt;
@@ -260,67 +232,80 @@ function Summary({ film, crew }: { film: SiteFilm; crew: readonly CrewMember[] }
     : early ? (board.revealing ? 'Laying out the site map' : 'The writers are getting to work')
     : ready === total ? (film.state.checkAt === null ? 'Every page written' : frame.scene === 'launch' && frame.end !== 'ready' ? 'Written and checked: the final checks are running' : 'Written, checked and running')
     : [written, c.building ? `${c.building} being made` : '', c.fixing ? `${c.fixing} being fixed` : '', c.toGo ? `${c.toGo} to go` : ''].filter(Boolean).join(' · ');
-  const agents = film.frame.crewOut ? film.work.n : 0;
-  return (
-    <div className="s-ps-summary" data-key="site-map">
-      <Ring value={total ? (secs.total && !early ? (ready === total ? 1 : secs.ready / secs.total) : ready / total) : 0} size={40} stroke={4} tone={total && ready === total ? 'ok' : 'work'} />
-      <span className="s-ps-summary__words">
-        <span key={title.replace(/\d+/g, '#')} className="s-ps-summary__title">{title}</span>
-        <span className="s-ps-summary__line">{line}</span>
-        <Bar parts={total ? [['ready', c.ready], ['work', c.building], ['fix', c.fixing], ['todo', c.toGo]] : []} />
-      </span>
-      <span className="s-ps-summary__crew" data-none={agents ? undefined : ''}>
-        <span className="s-ps-summary__heads" aria-hidden="true">{crew.slice(0, 5).map((m) => <i key={m.id} data-kind={m.kind} />)}</span>
-        <span><b className="k-num">{agents}</b> {agents === 1 ? 'agent' : 'agents'} at work</span>
-      </span>
-    </div>
-  );
+  const ring = total ? (secs.total && !early ? (ready === total ? 1 : secs.ready / secs.total) : ready / total) : 0;
+  return { title, line, ring, done: !!total && ready === total };
 }
 
 /**
- * The design in one line, on the board (a design made before Approve: the person saw it on the Brief, so it is not played again): where it came from, its
- * colours and its faces. A press shows the whole design (the head's Design step).
+ * The design in a glance, in the strip (a design made before Approve: the person saw it on the Brief, so it is not played again): its colours and its face;
+ * where it came from and its faces in its tooltip.
  */
-function DesignStrip({ film }: { film: SiteFilm }) {
+function DesignDots({ film }: { film: SiteFilm }) {
   const look = film.state.look, d = film.frame.design;
   if (!look) return null;
   const c = look.palette.light;
   const origin = d ? (d.from === 'library' ? `“${d.name}”, made ${film.name}’s own` : d.name) : look.summary;
+  const words = `The design · ${origin} · ${familyOf(look.type.heading)} and ${familyOf(look.type.body)}`;
   return (
-    <div className="s-ss-strip world-fade" aria-label="The design">
+    <span className="s-ss-dots world-fade" role="img" aria-label={words} {...tip(words)}>
       <span className="s-ss-strip__chips" aria-hidden="true">{[c.canvas, c.surface, c.ink, c.accent].map((x, i) => <i key={i} style={{ background: x }} />)}</span>
       <span className="s-ss-strip__aa" aria-hidden="true" style={{ fontFamily: face(look.type.heading) }}>Aa</span>
-      <span className="s-ss-strip__words"><b>The design</b> · {origin} · {familyOf(look.type.heading)} and {familyOf(look.type.body)}</span>
+    </span>
+  );
+}
+
+/**
+ * The strip over the wall: one glass bar with all the board says. The ring and how many pages are ready (a bar of where every page is under it); what is
+ * happening now in one line (the newest change, each crossfading in over the last; Now, Live or Ended before it); the design; how many agents are at
+ * work; and the film's controls (Skip, the replay's, Watch the build). The person's character watches the pages from its top edge.
+ */
+function Strip({ film, crew, now, controls, perch }: {
+  film: SiteFilm; crew: readonly CrewMember[]; now: { label: string; text: string; tone: Tone; id: string }; controls: ReactNode; perch: Ref<HTMLDivElement>;
+}) {
+  const { board, frame } = film;
+  const w = boardWords(film);
+  const c = board.counts;
+  const agents = frame.crewOut ? film.work.n : 0;
+  return (
+    <div ref={perch} className="s-ps-summary s-ss-bar" data-key="site-map" data-cinder-perch="center" data-done={w.done || undefined}>
+      <Ring value={w.ring} size={44} stroke={4} tone={w.done ? 'ok' : 'work'} />
+      <span className="s-ps-summary__words">
+        <span key={w.title.replace(/\d+/g, '#')} className="s-ps-summary__title">{w.title}</span>
+        <span className="s-ps-summary__line">{w.line}</span>
+        <Bar parts={board.total ? [['ready', c.ready], ['work', c.building], ['fix', c.fixing], ['todo', c.toGo]] : []} />
+      </span>
+      <span className="s-ss-tick" aria-live="polite">
+        <span className="s-ps-now__label" data-tone={now.tone}>{now.label}</span>
+        <span key={now.id} className="s-ss-tick__text" data-tone={now.tone}><i aria-hidden="true" />{now.text}</span>
+      </span>
+      <span className="s-ss-bar__end">
+        {film.schedule.warm && <DesignDots film={film} />}
+        <span className="s-ps-summary__crew s-ss-agents" data-none={agents ? undefined : ''}>
+          <span className="s-ps-summary__heads" aria-hidden="true">{crew.slice(0, 5).map((m) => <i key={m.id} data-kind={m.kind} />)}</span>
+          <span><b className="k-num">{agents}</b> {agents === 1 ? 'agent' : 'agents'}</span>
+        </span>
+        {controls}
+      </span>
     </div>
   );
 }
 
-/** One page's place on the board: its card, the room over it while one of the crew stands on it, the light of its turning ready. */
-function Cell({ tile, design, i, live, showing, pinned, why, tech, wait, just, room, reduced, onPress, liveBase }: {
-  tile: PageCardTile; design: DesignTokens | null; i: number; live: boolean; showing: boolean; pinned: boolean; why: string | null; tech: boolean; wait: boolean; just: boolean; room: boolean; reduced: boolean;
-  onPress: (t: PageCardTile, live: boolean) => void; liveBase: string | null;
+/** One page's place on the wall: its card (large), the room over it while one of the crew stands on it, the light of its turning ready. */
+function Cell({ tile, design, i, live, why, tech, wait, just, room, reduced, onPress, liveBase, replay }: {
+  tile: PageCardTile; design: DesignTokens | null; i: number; live: boolean; why: string | null; tech: boolean; wait: boolean; just: boolean; room: boolean; reduced: boolean;
+  onPress: (t: PageCardTile, live: boolean) => void; liveBase: string | null; replay: boolean;
 }) {
   const book = useMemo(() => roleBook(null, []), []);
   return (
-    <li className="s-ps-cell" data-wait={wait || undefined} data-room={room || undefined}>
+    <li className="s-ps-cell" data-wait={wait || undefined} data-room={room || undefined} style={{ '--w': Math.min(i, 12) } as CSSProperties}>
       <div className="s-ps-cell__card" data-just={just || undefined}>
         <PageCard
-          tile={tile} design={design} picture={tile.phase === 'ready' ? tile.shot : null} i={i} live={live} showing={showing} pinned={pinned} why={why} tech={tech} book={book} flash={false}
-          reduced={reduced} onPress={onPress} liveBase={liveBase}
+          tile={tile} design={design} picture={tile.phase === 'ready' ? tile.shot : null} i={i} live={live} showing={false} pinned={false} why={why} tech={tech} book={book} flash={false}
+          reduced={reduced} onPress={onPress} liveBase={liveBase} replay={replay} wide
         />
       </div>
     </li>
   );
-}
-
-/** How long the live window stays on a page before it follows the next one that is ready (ms on the film's clock). */
-const WINDOW_DWELL = 6000;
-
-/** `value`, changed at most every `ms` of `t` (the first value at once; one that comes back meanwhile is simply kept). */
-function useDwell<T>(value: T, t: number, ms: number): T {
-  const [kept, setKept] = useState<{ v: T; at: number }>({ v: value, at: t });
-  if (kept.v !== value && (kept.v === null || t - kept.at >= ms || t < kept.at)) setKept({ v: value, at: t });
-  return kept.v;
 }
 
 /* ---------- the stage ---------- */
@@ -331,8 +316,18 @@ type StageProps = {
   picked: SiteScene | null; setPicked: (s: SiteScene | null) => void;
 };
 
-export function SiteStage({ film, detail, cinder, picked, setPicked }: StageProps) {
+export function SiteStage({ film, project, detail, cinder, picked }: StageProps) {
   const reduced = useReducedMotion();
+  // a replay draws its pages on the site as it runs now: one asleep is woken as the replay starts (once a replay), else its cards have no page to draw on
+  const { mutate: wake } = useWakePreview(project.slug);
+  const asleep = !!film && film.mode !== 'live' && project.preview?.awake === false;
+  const woke = useRef<string | null>(null);
+  const replayId = film && film.mode !== 'live' ? film.run.spec.id : null;
+  useEffect(() => {
+    if (!asleep || !replayId || woke.current === replayId) return;
+    woke.current = replayId;
+    wake();
+  }, [asleep, replayId, wake]);
   const router = useRouter(), q = useSearchParams();
   const setParams = useCallback((next: Record<string, string | null>) => {
     const p = new URLSearchParams(q.toString());
@@ -348,11 +343,6 @@ export function SiteStage({ film, detail, cinder, picked, setPicked }: StageProp
   // what the stage shows (stage-swap.tsx, as an app's): first what the film is at (a finished build opened is the board at once, never the design fading
   // into it), then crossfading; the design is the stage's canvas, the board its studio
   const { shown, leaving } = useStageSwap(film ? (scene === 'design' ? 'canvas' : 'studio') : null, reduced);
-
-  const [pin, setPin] = useState<string | null>(null);
-  const [overview, setOverview] = useState(false);
-  const follow = !pin && !overview && picked === null;
-  const onFollow = () => { setPin(null); setOverview(false); setPicked(null); };
   const onDone = () => setParams({ watch: null, sim: null, from: null, speed: null });
 
   // (before the film's events are on the page: the stage's ground alone; only a wait that goes on is said, fading in after a moment, so Approve never shows
@@ -368,29 +358,33 @@ export function SiteStage({ film, detail, cinder, picked, setPicked }: StageProp
   const designK = picked === 'design' || frame.scene !== 'design' ? 1 : frame.designK;
   const replay = film.mode !== 'live';
   const ended = frame.end !== 'running';
+  // the wall shows every page at all times: nothing to follow back to, no overview to open (Skip, the replay's controls and Watch the build stay)
+  const controls = (
+    <Controls
+      follow onFollow={() => {}}
+      canSkip={frame.canSkip && !replay} onSkip={film.skip}
+      replay={replay} clock={film.clock}
+      onWatch={ended && !replay ? () => setParams({ watch: film.run.spec.id, from: null, speed: null }) : undefined} onDone={onDone}
+      className="s-ss-ctl"
+    />
+  );
   return (
     <div className="s-site theater" data-accent={frame.accent ? 'app' : undefined} data-motion={reduced ? 'reduce' : undefined} style={look ? ({ '--app-primary': look.palette.light.accent } as CSSProperties) : undefined}>
       <StageSwap
         className="s-site__stage" shown={shown} leaving={leaving} reduced={reduced}
         canvas={() => <DesignScene film={film} k={designK} still={reduced || picked === 'design' || frame.scene !== 'design'} />}
-        studio={(settled) => <Board film={film} detail={detail} cinder={cinder} overview={overview} pin={pin} setPin={setPin} settled={settled} />}
+        studio={(settled) => <Board film={film} detail={detail} cinder={cinder} settled={settled} controls={controls} />}
       />
-      <footer className="s-site__foot">
-        <Controls
-          follow={follow} onFollow={onFollow} onOverview={() => { setOverview(true); setPicked(scene === 'design' ? 'sitemap' : null); }}
-          canSkip={frame.canSkip && !replay} onSkip={film.skip}
-          replay={replay} clock={film.clock}
-          onWatch={ended && !replay ? () => setParams({ watch: film.run.spec.id, from: null, speed: null }) : undefined} onDone={onDone}
-        />
-      </footer>
+      {/* (the design scene's controls; the wall has its own in its strip) */}
+      {shown === 'canvas' && <footer className="s-site__foot">{controls}</footer>}
     </div>
   );
 }
 
-/* ---------- the board, with the live window and the crew ---------- */
+/* ---------- the wall: the strip, the pages, the crew ---------- */
 
-function Board({ film, detail, cinder, overview, pin, setPin, settled }: {
-  film: SiteFilm; detail: Detail; cinder: CinderApi | null; overview: boolean; pin: string | null; setPin: (k: string | null) => void; settled: boolean;
+function Board({ film, detail, cinder, settled, controls }: {
+  film: SiteFilm; detail: Detail; cinder: CinderApi | null; settled: boolean; controls: ReactNode;
 }) {
   const { state, board: b, frame, crew, schedule: sc, t } = film;
   const tech = detail === 'technical';
@@ -418,31 +412,26 @@ function Board({ film, detail, cinder, overview, pin, setPin, settled }: {
   const all = useMemo(() => (b.chrome ? [...tiles, b.chrome] : tiles), [tiles, b.chrome]);
   const just = useJustReady(tiles, epoch, t);
   const feed = useSiteFeed(b.revealing ? [] : all, b.live, epoch, t);
-
-  // a press on a card: a live one is shown in the window (pressed again, the window follows the build); any other says why it can't be, for a moment
-  const [why, setWhy] = useState<{ id: string; text: string } | null>(null);
-  useEffect(() => { if (!why) return; const x = window.setTimeout(() => setWhy(null), 2600); return () => clearTimeout(x); }, [why]);
   const live = b.live;
-  const onPress = useCallback((x: PageCardTile, isLive: boolean) => {
-    if (isLive) { setPin(pin === x.id ? null : x.id); return; }
-    setWhy({ id: x.id, text: x.chrome ? 'Shared by every page of the site' : x.phase === 'ready' ? 'Ready · it opens here once the site answers' : x.phase === 'planned' || x.phase === 'drafted' ? 'Not written yet' : x.phase === 'failed' ? 'Needs work · see the conversation' : 'Being made' });
-  }, [pin, setPin]);
-
-  // the window: the pinned page, else the one that most recently became ready (the home page once the site answers, before any is), each kept a while
-  // (pages that are ready one after another would each cost the site a page load: the window moves on at most every WINDOW_DWELL)
-  const followed = useDwell(b.newest, t, reduced ? 0 : WINDOW_DWELL);
-  const shownTile = tiles.find((x) => x.id === (pin ?? followed)) ?? null;
-  const path = film.url ? shownTile?.path ?? '/' : null;
-  const [shows, setShows] = useState<SiteWindowShows>('none');
-  const [windowOpen, setWindowOpen] = useState(true);
   const design = useMemo(() => lookTokens(state.look), [state.look]);
 
-  // the board keeps the busy cards in view: the crew's (nothing at work at the end: it goes back to its top)
-  const overNow = ended;
-  const busyKeys = useCallback(() => crew.map((m) => m.on), [crew]);
-  useBusyInView(boardEl, busyKeys, Math.round(size * 1.9), reduced, overNow);
+  // a press on a card: a live one expands in place (site-page-focus.tsx); any other says why it can't, for a moment
+  const [focus, setFocus] = useState<string | null>(null);
+  const [why, setWhy] = useState<{ id: string; text: string } | null>(null);
+  useEffect(() => { if (!why) return; const x = window.setTimeout(() => setWhy(null), 2600); return () => clearTimeout(x); }, [why]);
+  const onPress = useCallback((x: PageCardTile, isLive: boolean) => {
+    if (isLive) { setFocus(x.id); return; }
+    setWhy({ id: x.id, text: x.chrome ? 'Shared by every page of the site' : x.phase === 'ready' ? 'Ready · it opens here once the site answers' : x.phase === 'planned' || x.phase === 'drafted' ? 'Not written yet' : x.phase === 'failed' ? 'Needs work · see the conversation' : 'Being made' });
+  }, []);
+  const livePages = useMemo(() => tiles.filter((x) => live.has(x.id)), [tiles, live]);
+  const cardOf = useCallback((x: PageCardTile) => boardEl.current?.querySelector<HTMLElement>(`.s-pc[data-key="${CSS.escape(x.key)}"]`) ?? null, []);
+  const closeFocus = useCallback(() => setFocus(null), []);
 
-  // the crew over the board; the burst: it flies out of the person's character (where it watches from the window's top edge, else from that edge)
+  // the board keeps the busy cards in view: the crew's (nothing at work at the end: it goes back to its top); not while a page is expanded over it
+  const busyKeys = useCallback(() => (focus ? [] : crew.map((m) => m.on)), [crew, focus]);
+  useBusyInView(boardEl, busyKeys, Math.round(size * 1.9), reduced, ended);
+
+  // the crew over the board; the burst: it flies out of the person's character (where it watches from the strip's top edge, else from that edge)
   const anchorOf = useCallback((m: CrewMember) => crewAnchor(() => boardEl.current)(m), []);
   const stateRef = useRef(state);
   useLayoutEffect(() => { stateRef.current = state; });
@@ -455,7 +444,7 @@ function Board({ film, detail, cinder, overview, pin, setPin, settled }: {
       if (r && r.width && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth) return { x: r.left + r.width / 2, y: r.top + r.height * .6 };
     }
     const r = perch.current?.getBoundingClientRect();
-    return r && r.width ? { x: r.right - 64, y: r.top } : null;
+    return r && r.width ? { x: r.left + r.width / 2, y: r.top } : null;
   }, []);
   const clipTo = useCallback(() => stageBox.current?.getBoundingClientRect() ?? null, []);
   // a figure that lands on a card: the card gives a little under it (as the app's board does)
@@ -465,8 +454,8 @@ function Board({ film, detail, cinder, overview, pin, setPin, settled }: {
     el.removeAttribute('data-landed'); void el.offsetWidth; el.setAttribute('data-landed', '');
   }, [reduced]);
 
-  // the person's character: it charges up as the burst starts and lets go as the crew flies out (once, as the film reaches it); it watches the window while the
-  // site is made, and flares when a build that was watched passes
+  // the person's character: it charges up as the burst starts and lets go as the crew flies out (once, as the film reaches it); it watches the pages from
+  // the strip's top edge while the site is made, and flares when a build that was watched passes
   const runId = film.run.spec.id;
   const burst = useRef<string | null>(null);
   const delight = useRef(0);
@@ -479,16 +468,16 @@ function Board({ film, detail, cinder, overview, pin, setPin, settled }: {
     delight.current = window.setTimeout(() => void cinder.react('delight'), DELIGHT_AFTER);
   }, [cinder, frame.bursting, reduced, settled, runId, sc.burstAt]);
   useEffect(() => {
-    if (!cinder || ended || !settled || phone && !windowOpen) return;
+    if (!cinder || ended || !settled) return;
     let tries = 0, timer = 0;
     const look = () => {
       const el = perch.current;
       if (!el || !el.getClientRects().length) { if (tries++ < 10) timer = window.setTimeout(look, 300); return; }
-      void followWork(el, { run: runId, key: 'live-window', say: 'Watching your site' });
+      void followWork(el, { run: runId, key: 'site-strip', say: 'Watching your pages' });
     };
     look();
     return () => clearTimeout(timer);
-  }, [cinder, ended, settled, runId, phone, windowOpen]);
+  }, [cinder, ended, settled, runId]);
   const finished = useRef<string | null>(null);
   useEffect(() => {
     if (!cinder || !ended || !settled || finished.current === `${runId}:${frame.end}`) return;
@@ -498,79 +487,55 @@ function Board({ film, detail, cinder, overview, pin, setPin, settled }: {
     if (frame.end === 'ready' && film.mode === 'live' && !reduced) void cinder.react('done');
   }, [cinder, ended, settled, runId, frame.end, film.mode, reduced]);
 
+  // every page ready while it is watched (never a finished build opened): the cards lift in a wave in reading order
+  const allReady = b.total > 0 && b.ready === b.total;
+  const wasReady = useRef(allReady);
+  const [wave, setWave] = useState(false);
+  useEffect(() => { if (allReady && !wasReady.current && !reduced) setWave(true); wasReady.current = allReady; }, [allReady, reduced]);
+  useEffect(() => { if (!wave) return; const x = window.setTimeout(() => setWave(false), 2400); return () => clearTimeout(x); }, [wave]);
+
   // (the launch's steps are the final checks: only a build that runs them shows them, never one that is ready with its last page)
   const launching = frame.scene === 'launch' && !ended && state.checkAt !== null;
   const who = film.frame.crewOut ? film.work.words : '';
-  const line = ended ? frame.caption.line : launching ? frame.caption.line : frame.scene === 'sitemap' ? `Laying out the site map: ${tiles.length} pages` : frame.caption.line;
+  const line = frame.scene === 'sitemap' && !ended && !launching ? `Laying out the site map: ${tiles.length} pages` : frame.caption.line;
   const label = frame.end === 'ready' ? 'Live' : ended ? 'Ended' : 'Now';
   const gate = useMemo(() => launchSteps(state, state.checkAt !== null, state.end.kind), [state]);
+  const tick = feed[0];
+  const now = tick && !ended
+    ? { label, text: tick.text, tone: tick.tone, id: tick.id }
+    : { label, text: who || line, tone: (frame.end === 'ready' ? 'live' : ended ? 'quiet' : 'work') as Tone, id: `line:${who || line}` };
 
   return (
-    <section ref={root} className="s-ps" data-scene={frame.scene} data-phone={phone || undefined} data-ended={ended || undefined} data-tech={tech || undefined} data-overview={overview || undefined}
-      data-motion={reduced ? 'reduce' : undefined} aria-label="The pages being made" style={{ '--ps-size': `${size}px` } as CSSProperties}>
+    <section ref={root} className="s-ps s-ss-wall" data-scene={frame.scene} data-phone={phone || undefined} data-ended={ended || undefined} data-tech={tech || undefined}
+      data-focus={focus ? '' : undefined} data-wave={wave || undefined} data-motion={reduced ? 'reduce' : undefined} aria-label="The pages being made" style={{ '--ps-size': `${size}px` } as CSSProperties}>
       <div className="s-ps__board-col">
-        {/* (the summary stays once the site is live: the board never jumps up) */}
-        <div className="s-ps__lead"><Summary film={film} crew={crew} />{film.schedule.warm && <DesignStrip film={film} />}</div>
+        {/* (the strip stays once the site is live: the board never jumps up) */}
+        <div className="s-ps__lead">
+          <Strip film={film} crew={crew} now={now} controls={controls} perch={perch} />
+          {launching && <div className="s-ps-now s-ps__launch s-ss-launch"><Steps label="Launch" enter steps={gate} /></div>}
+        </div>
         <div ref={stageBox} className="s-ps__stage">
-          <div ref={boardEl} className="s-ps__board" tabIndex={-1}>
+          <div ref={boardEl} className="s-ps__board" tabIndex={-1} inert={focus ? true : undefined}>
             {endIn && <SiteBuildEnd film={film} className="s-ps__end" />}
-            <SiteHeaderLive film={film} />
             {tiles.length ? (
-              <section className="s-ps-area" data-key="area:pages" aria-label={`Pages: ${b.ready} of ${b.total} ready`}>
-                <header className="s-ps-area__head">
-                  <span className="s-ps-area__name"><h3 className="s-ps-area__title">Pages</h3></span>
-                  <span className="s-ps-area__count">
-                    <span className="s-ps-area__n"><b className="k-num">{b.ready}</b> of <span className="k-num">{b.total}</span> ready</span>
-                    <Ring value={b.total ? b.ready / b.total : 0} size={26} stroke={3} tone={b.total && b.ready === b.total ? 'ok' : 'work'} />
-                  </span>
-                </header>
+              <section className="s-ps-area s-ss-area" data-key="area:pages" aria-label={`Pages: ${b.ready} of ${b.total} ready`}>
                 <ul className="s-ps-grid">
-                  {tiles.map((x, i) => <Cell liveBase={film.liveBase} key={x.key} tile={x} design={design} i={b.revealing ? 0 : i} live={live.has(x.id)} showing={shownTile?.id === x.id && !!path} pinned={pin === x.id} why={why?.id === x.id ? why.text : null} tech={tech} wait={b.wait.has(x.key)} just={t - (just.get(x.id) ?? Number.NEGATIVE_INFINITY) < JUST_MS} room={rooms.has(x.key)} reduced={reduced} onPress={onPress} />)}
-                  {b.chrome && <Cell liveBase={film.liveBase} key={b.chrome.key} tile={b.chrome} design={design} i={tiles.length} live={false} showing={false} pinned={false} why={why?.id === b.chrome.id ? why.text : null} tech={tech} wait={b.wait.has(b.chrome.key)} just={false} room={rooms.has(b.chrome.key)} reduced={reduced} onPress={onPress} />}
+                  {tiles.map((x, i) => <Cell liveBase={film.liveBase} replay={film.mode !== 'live'} key={x.key} tile={x} design={design} i={b.revealing ? 0 : i} live={live.has(x.id)} why={why?.id === x.id ? why.text : null} tech={tech} wait={b.wait.has(x.key)} just={t - (just.get(x.id) ?? Number.NEGATIVE_INFINITY) < JUST_MS} room={rooms.has(x.key)} reduced={reduced} onPress={onPress} />)}
+                  {b.chrome && <Cell liveBase={film.liveBase} replay={film.mode !== 'live'} key={b.chrome.key} tile={b.chrome} design={design} i={tiles.length} live={false} why={why?.id === b.chrome.id ? why.text : null} tech={tech} wait={b.wait.has(b.chrome.key)} just={false} room={rooms.has(b.chrome.key)} reduced={reduced} onPress={onPress} />}
                 </ul>
               </section>
             ) : <Waiting />}
           </div>
-        </div>
-      </div>
-      <div className="s-ps__live-col" data-open={windowOpen || undefined}>
-        <div className="s-ps__live-head">
-          <span className="s-ps__live-title">
-            <span className="s-ps__live-dot" data-on={shows === 'live' ? '' : undefined} data-s={shows} aria-hidden="true" />
-            {shows === 'live' ? 'Your site, live' : 'Your site'}
-          </span>
-          {phone && (
-            <button type="button" className="k-btn k-btn--ghost k-btn--sm s-ps__fold" aria-expanded={windowOpen} onClick={() => setWindowOpen(!windowOpen)}>
-              <span className="k-btn__label"><Icon name={windowOpen ? 'caret-up' : 'caret-down'} size="sm" />{windowOpen ? 'Hide' : 'Show'}</span>
-            </button>
+          {focus && film.url && (
+            <SitePageFocus
+              pages={livePages} id={focus} onPick={setFocus} onClose={closeFocus} cardOf={cardOf}
+              url={film.url} name={film.name} over={frame.end} replay={film.mode !== 'live'} reduced={reduced}
+            />
           )}
         </div>
-        <div ref={perch} className="s-ps__window" data-key="live-window" data-cinder-perch="-64" hidden={phone && !windowOpen}>
-          <SiteLiveWindow
-            url={film.url} path={path} title={shownTile?.title ?? null} name={film.name} ready={b.ready} pinned={pin ? tiles.find((x) => x.id === pin)?.title ?? 'this page' : null}
-            onFollow={() => setPin(null)} over={frame.end} replay={film.mode !== 'live'} className="s-ps__app s-ss-live" onShows={setShows}
-          />
-        </div>
-        {launching ? (
-          <div className="s-ps-now s-ps__launch"><Steps label="Launch" enter steps={gate} /></div>
-        ) : (
-          <section className="s-ps-now" aria-label="What is happening now">
-            <header className="s-ps-now__head">
-              <span className="s-ps-now__label">{label}</span>
-              <span key={who || line} className="s-ps-now__who">{who || line}</span>
-            </header>
-            {(feed.length > 0 || who) && (
-              <ol className="s-ps-now__feed" aria-live="polite">
-                {feed.length ? feed.map((f, k) => <li key={f.id} className="s-ps-now__item" data-tone={f.tone} style={{ '--k': k } as CSSProperties}><i aria-hidden="true" />{f.text}</li>)
-                  : <li className="s-ps-now__item" data-tone="work"><i aria-hidden="true" />{line}</li>}
-              </ol>
-            )}
-          </section>
-        )}
       </div>
-      {/* (over the whole studio, so the crew can fly out of the person's character on the window; drawn only over the board otherwise) */}
+      {/* (over the whole studio, so the crew can fly out of the person's character on the strip; drawn only over the board otherwise) */}
       <CrewLayer crew={crew} anchorOf={anchorOf} exitOf={exitOf} size={size} max={phone ? 3 : 6} from={bursting ? fromChar : null} clip={clipTo} onLand={onLand} className="s-ps__crew" />
     </section>
   );
 }
-
