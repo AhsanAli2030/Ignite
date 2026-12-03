@@ -2,7 +2,7 @@ import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs
 import { currentMachine } from './machine/machine';
 import { machineFor } from './machine/machines.service';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaService } from '../prisma/prisma.service';
 import { GEN, GEN_SITES, PREVIEW_API_ENTRY, REPO, SNAP_ENTRY, previewDir, shotsDir, thumbsDir } from './paths';
@@ -20,6 +20,13 @@ const IDLE_MS = 30 * 60_000;
 const TIDY_MS = 60 * 60_000;
 /** A build cache changed this recently may belong to an app someone runs by hand (`bun --cwd gen-projects/<slug> dev`): left alone. */
 const CACHE_FRESH_MS = 2 * 60 * 60_000;
+/**
+ * Below this much free disk (GB, `STUDIO_DISK_LOW_GB`), every build cache of an app or website that isn't running or building goes at once, checked
+ * every minute: two app builds grew 4 GB of caches in minutes on the server and filled its disk between two hourly tidies (2026-12-03: ENOSPC, the API
+ * crashed, and a brief couldn't be saved).
+ */
+const DISK_LOW_BYTES = (Number(process.env.STUDIO_DISK_LOW_GB) || 3) * 1024 ** 3;
+const freeBytes = (dir: string) => { try { const f = statfsSync(dir); return f.bavail * f.bsize; } catch { return Infinity; } };
 /**
  * After how many days without being opened a file-database app is packed down to its database, settings and spec
  * (STUDIO_KEEP_APP_DAYS; 0: as soon as it is found stopped). Unset: apps are never packed (a laptop).
@@ -201,6 +208,13 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
         if (r.ok === true) this.log.log(`${slug}: packed down to its database, settings and spec (${(r.freed / 1048576).toFixed(0)} MB freed); it is made again when opened`);
         else if (r.ok === false && r.why !== 'packed already') this.log.warn(`${slug}: not packed: ${r.why}`);
       }
+      // websites too: a site's cache is ~0.5 GB, made again in seconds when it starts
+      for (const e of existsSync(GEN_SITES) ? readdirSync(GEN_SITES, { withFileTypes: true }) : []) {
+        const slug = e.name;
+        if (!e.isDirectory() || slug.startsWith('.') || this.running.has(slug) || busy.has(slug)) continue;
+        const cache = path.join(GEN_SITES, slug, '.next');
+        if (existsSync(cache) && Date.now() - statSync(cache).mtimeMs > CACHE_FRESH_MS) this.dropCache(slug);
+      }
     } catch (e) {
       this.log.warn(`tidy: ${(e as Error).message}`);
     } finally {
@@ -249,7 +263,27 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     rmSync(path.join(previewDir(), `${slug}.json`), { force: true });
   }
 
+  private lowSaid = 0;
+  /** The disk is nearly full: the caches of everything not running or building go, whatever their age (DISK_LOW_BYTES). */
+  private async spareDisk() {
+    const free = freeBytes(GEN);
+    if (free >= DISK_LOW_BYTES) return;
+    const busy = new Set((await this.prisma.buildJob.findMany({ where: { status: { in: ['QUEUED', 'RUNNING'] } }, select: { project: { select: { slug: true } } } })).map((j) => j.project.slug));
+    let dropped = 0;
+    for (const root of [GEN, GEN_SITES]) {
+      for (const e of existsSync(root) ? readdirSync(root, { withFileTypes: true }) : []) {
+        if (!e.isDirectory() || e.name.startsWith('.') || this.running.has(e.name) || busy.has(e.name) || this.unpacking.has(e.name)) continue;
+        if (this.dropCache(e.name)) dropped++;
+      }
+    }
+    if (dropped || Date.now() - this.lowSaid > 10 * 60_000) {
+      this.lowSaid = Date.now();
+      this.log.warn(`the disk has ${(free / 1024 ** 3).toFixed(1)} GB free: ${dropped} build cache${dropped === 1 ? '' : 's'} of stopped apps and websites removed`);
+    }
+  }
+
   private async sweep() {
+    await this.spareDisk().catch((e: Error) => this.log.warn(`disk check: ${e.message}`));
     for (const p of this.running.values()) {
       if (!alive(p.pid)) this.forget(p.slug);
       else if (Date.now() - p.lastSeen > IDLE_MS) {
@@ -263,13 +297,14 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
   /**
    * An app's Next.js build cache (`gen-projects/<slug>/web/.next`), removed once its preview has stopped for good (idle, or Stop on the admin page): the
    * next start compiles again, a few seconds slower. Kept, it grows to ~0.5–2 GB per app, and 140 GB of them across 326 apps filled the disk on
-   * 2026-11-26 (a build then died of ENOSPC). A build's own stops and restarts keep it (they start again at once). Websites (gen-sites) keep theirs.
+   * 2026-11-26 (a build then died of ENOSPC). A build's own stops and restarts keep it (they start again at once). A website's (`gen-sites/<slug>/.next`)
+   * goes the same way. Whether one was removed.
    */
-  dropCache(slug: string) {
-    if (this.running.has(slug)) return;
-    const web = path.join(GEN, slug, 'web');
+  dropCache(slug: string): boolean {
+    if (this.running.has(slug)) return false;
+    const web = [path.join(GEN, slug, 'web'), path.join(GEN_SITES, slug)].find((d) => existsSync(path.join(d, '.next')));
+    if (!web) return false;
     const dir = path.join(web, '.next');
-    if (!existsSync(dir)) return;
     try {
       // moved aside at once (a start right after finds no half-removed cache), then removed by a process of its own: a cache is thousands of
       // files (up to 2 GB), and removing them here would hold up every request this API is answering meanwhile. One an earlier removal
@@ -279,8 +314,10 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
       const left = readdirSync(web).filter((n) => n.startsWith('.next.gone-')).map((n) => path.join(web, n));
       spawn('rm', ['-rf', ...left], { detached: true, stdio: 'ignore' }).unref();
       this.log.log(`${slug}: its build cache removed (it stopped)`);
+      return true;
     } catch (e) {
       this.log.warn(`${slug}: its build cache could not be removed: ${(e as Error).message}`);
+      return false;
     }
   }
 
