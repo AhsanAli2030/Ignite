@@ -1,0 +1,960 @@
+{
+  "pages": [
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in to Pipeline Five with email and password; reps who are new can go on to join.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in to Pipeline Five",
+            "intent": "A rep or sales manager enters their email and password to reach their work: reps land on their follow-ups, the manager on the dashboard."
+          },
+          {
+            "id": "new-rep",
+            "title": "New to the team?",
+            "intent": "A new sales rep who has no account yet goes on to join and create one.",
+            "links": [
+              "sign-up"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-up",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join the team",
+      "kind": "auth",
+      "about": "A new sales rep creates their own account with name, email, phone and password.",
+      "map": {
+        "sections": [
+          {
+            "id": "join-form",
+            "title": "Join Pipeline Five",
+            "intent": "A new sales rep fills in their name, email, phone and password to create their own account, then lands on their follow-ups.",
+            "shows": {
+              "entity": "RepProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "phone"
+              ]
+            },
+            "links": [
+              "sign-in",
+              "my-follow-ups"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-follow-ups",
+      "surface": "team",
+      "path": "/work/follow-ups",
+      "title": "My follow-ups",
+      "roles": "REP",
+      "kind": "list",
+      "entity": "Deal",
+      "about": "A rep's day plan: their own open deals with a follow-up due today or overdue, oldest first, each with company, value and a quick Log call, Log note and Set follow-up menu (rowActions).",
+      "lead": "Deals waiting on you today or already late",
+      "empty": "Nothing is due. Open the pipeline board to pick the next deal to push.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "due-today",
+            "title": "Due today and overdue",
+            "intent": "The rep's day plan: their own open deals with a follow-up due today or earlier, oldest first; they work through the list and log what happened.",
+            "shows": {
+              "entity": "Deal",
+              "fields": [
+                "title",
+                "company.name",
+                "contact.fullName",
+                "value",
+                "nextFollowUpOn",
+                "expectedCloseOn"
+              ],
+              "filter": "this rep's own open deals (Lead, Qualified, Proposal) with nextFollowUpOn today or earlier, oldest follow-up first"
+            },
+            "actions": [
+              "logCall",
+              "logNote",
+              "setFollowUp"
+            ],
+            "links": [
+              "deal"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "nothing-due",
+            "title": "All caught up",
+            "intent": "Shown when no follow-ups are due: tells the rep they are clear and offers a way to find deals or add one.",
+            "links": [
+              "pipeline-board",
+              "deal-new",
+              "deals"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "manager-dashboard",
+      "surface": "team",
+      "path": "/work/dashboard",
+      "title": "Team dashboard",
+      "roles": "SALES_MANAGER",
+      "kind": "dashboard",
+      "about": "Manager view: figures for open pipeline value, deals won this month and win rate (won over won plus lost); a chart of pipeline value by stage and a chart of deals won this month per rep.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "team-numbers",
+            "title": "Pipeline at a glance",
+            "intent": "The manager reads open pipeline value, deals won this month and win rate (won over won plus lost) first.",
+            "shows": {
+              "entity": "Deal",
+              "fields": [
+                "value",
+                "wonAt",
+                "lostAt",
+                "title"
+              ],
+              "filter": "all deals across the team; open = Lead, Qualified or Proposal; won this month by wonAt"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "value-by-stage",
+            "title": "Pipeline value by stage",
+            "intent": "See where open money sits across Lead, Qualified and Proposal, and spot a thin stage.",
+            "shows": {
+              "entity": "Deal",
+              "fields": [
+                "value",
+                "leadAt",
+                "qualifiedAt",
+                "proposalAt"
+              ],
+              "filter": "open deals, total value grouped by stage"
+            },
+            "links": [
+              "pipeline-board"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "won-by-rep",
+            "title": "Deals won this month per rep",
+            "intent": "Compare how many deals each rep has won this month and open a rep to see their deals.",
+            "shows": {
+              "entity": "Deal",
+              "fields": [
+                "owner.displayName",
+                "wonAt",
+                "value"
+              ],
+              "filter": "deals won this calendar month, counted per owner"
+            },
+            "links": [
+              "rep",
+              "team"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "deals-to-watch",
+            "title": "Open deals to chase",
+            "intent": "Jump from the numbers into the deals themselves, starting with those overdue for follow-up.",
+            "shows": {
+              "entity": "Deal",
+              "fields": [
+                "title",
+                "company.name",
+                "owner.displayName",
+                "value",
+                "nextFollowUpOn"
+              ],
+              "filter": "open deals with follow-up overdue, oldest first"
+            },
+            "links": [
+              "deal",
+              "deals"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pipeline-board",
+      "surface": "team",
+      "path": "/work/pipeline",
+      "title": "Pipeline board",
+      "kind": "dashboard",
+      "entity": "Deal",
+      "about": "The board element: columns Lead, Qualified, Proposal, Won, Lost with total value per column; drag a deal to move it between stages (reps their own deals, the manager sees all); rowActions on each card.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "pipeline-totals",
+            "title": "Pipeline at a glance",
+            "intent": "See how much value sits in each stage before working the board.",
+            "shows": {
+              "entity": "Deal",
+              "fields": [
+                "value",
+                "title"
+              ],
+              "filter": "deals visible to the person (reps their own, manager all), totalled by stage"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "pipeline-board",
+            "title": "Pipeline board",
+            "intent": "Move deals through Lead, Qualified, Proposal, Won and Lost by dragging cards, with total value on each column; open a deal or use the card menu for quick actions.",
+            "shows": {
+              "entity": "Deal",
+              "fields": [
+                "title",
+                "company.name",
+                "value",
+                "owner.displayName",
+                "expectedCloseOn",
+                "nextFollowUpOn"
+              ],
+              "filter": "deals visible to the person, grouped in columns by stage, Lead to Lost"
+            },
+            "actions": [
+              "dealFlow.qualify",
+              "dealFlow.propose",
+              "dealFlow.backToLead",
+              "dealFlow.win",
+              "dealFlow.lose",
+              "logNote",
+              "logCall",
+              "setFollowUp"
+            ],
+            "links": [
+              "deal",
+              "deal-new"
+            ],
+            "uses": [
+              "board",
+              "rowActions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "deals",
+      "surface": "team",
+      "path": "/work/deals",
+      "title": "Deals",
+      "kind": "list",
+      "entity": "Deal",
+      "about": "Every deal visible to the person (reps their own, manager all): filter by stage and owner, search by title or company, open one.",
+      "lead": "All deals with stage, value and next follow-up",
+      "empty": "No deals yet. Add the first one."
+    },
+    {
+      "id": "deal",
+      "surface": "team",
+      "path": "/work/deals/[id]",
+      "title": "Deal",
+      "roles": "REP|SALES_MANAGER",
+      "kind": "record",
+      "entity": "Deal",
+      "about": "One deal: company, main contact, value, dates, stage with the moves that fit (qualify, send proposal, back to lead, mark won, mark lost with reason), Log a note, Log a call and Set follow-up, and its history as an activityLog.",
+      "lead": "Everything about this deal and what happened on it",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "deal-summary",
+            "title": "Deal",
+            "intent": "See the deal at a glance: company, main contact, owner, value, dates and current stage; edit it.",
+            "shows": {
+              "entity": "Deal",
+              "fields": [
+                "reference",
+                "title",
+                "company.name",
+                "contact.fullName",
+                "owner.displayName",
+                "value",
+                "expectedCloseOn",
+                "nextFollowUpOn",
+                "lostReason"
+              ]
+            },
+            "links": [
+              "deal-edit",
+              "company",
+              "contact",
+              "rep"
+            ]
+          },
+          {
+            "id": "deal-stage-moves",
+            "title": "Move this deal",
+            "intent": "Move the deal along the pipeline with the moves that fit its current stage; marking lost asks for a reason.",
+            "actions": [
+              "dealFlow.qualify",
+              "dealFlow.propose",
+              "dealFlow.backToLead",
+              "dealFlow.win",
+              "dealFlow.lose"
+            ]
+          },
+          {
+            "id": "deal-follow-up",
+            "title": "Notes, calls and follow-up",
+            "intent": "Log a call or a note on the deal and set the next follow-up date.",
+            "actions": [
+              "logNote",
+              "logCall",
+              "setFollowUp"
+            ]
+          },
+          {
+            "id": "deal-history",
+            "title": "History",
+            "intent": "Read the deal's trail of stage changes, notes and calls, with who and when.",
+            "shows": {
+              "entity": "DealEvent",
+              "fields": [
+                "kind",
+                "body",
+                "toStage",
+                "by.displayName",
+                "at"
+              ],
+              "filter": "events for this deal, newest first"
+            },
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "deal-new",
+      "surface": "team",
+      "path": "/work/deals/new",
+      "title": "New deal",
+      "roles": "REP",
+      "kind": "form",
+      "entity": "Deal",
+      "about": "A rep adds a deal: title, company, main contact, value, expected close and follow-up date.",
+      "lead": "Start a new opportunity on the pipeline"
+    },
+    {
+      "id": "deal-edit",
+      "surface": "team",
+      "path": "/work/deals/[id]/edit",
+      "title": "Edit deal",
+      "roles": "REP",
+      "kind": "form",
+      "entity": "Deal",
+      "about": "Change a deal's title, company, contact, value and dates.",
+      "lead": "Keep the details of this deal current"
+    },
+    {
+      "id": "companies",
+      "surface": "team",
+      "path": "/work/companies",
+      "title": "Companies",
+      "kind": "list",
+      "entity": "Company",
+      "about": "All companies with industry, city and deal count; search by name, filter by industry, open one.",
+      "lead": "Everyone the team sells to",
+      "empty": "No companies yet. Add the first one."
+    },
+    {
+      "id": "company",
+      "surface": "team",
+      "path": "/work/companies/[id]",
+      "title": "Company",
+      "kind": "record",
+      "entity": "Company",
+      "about": "One company with its details, its contacts and its deals.",
+      "lead": "Who works here and what we are selling them"
+    },
+    {
+      "id": "company-new",
+      "surface": "team",
+      "path": "/work/companies/new",
+      "title": "New company",
+      "kind": "form",
+      "entity": "Company",
+      "about": "Add a company: name, industry, website and city.",
+      "lead": "Add a company to sell to"
+    },
+    {
+      "id": "company-edit",
+      "surface": "team",
+      "path": "/work/companies/[id]/edit",
+      "title": "Edit company",
+      "kind": "form",
+      "entity": "Company",
+      "about": "Change a company's details.",
+      "lead": "Keep company details current"
+    },
+    {
+      "id": "contacts",
+      "surface": "team",
+      "path": "/work/contacts",
+      "title": "Contacts",
+      "kind": "list",
+      "entity": "Contact",
+      "about": "All people at companies; one search by name, email or company; open one.",
+      "lead": "The people behind every deal",
+      "empty": "No contacts yet. Add someone from a company you work with."
+    },
+    {
+      "id": "contact",
+      "surface": "team",
+      "path": "/work/contacts/[id]",
+      "title": "Contact",
+      "kind": "record",
+      "entity": "Contact",
+      "about": "One contact: details, company and the deals they are main contact on.",
+      "lead": "How to reach this person and what we do with them"
+    },
+    {
+      "id": "contact-new",
+      "surface": "team",
+      "path": "/work/contacts/new",
+      "title": "New contact",
+      "kind": "form",
+      "entity": "Contact",
+      "about": "Add a contact: name, email, phone, job title and company.",
+      "lead": "Add a person at a company"
+    },
+    {
+      "id": "contact-edit",
+      "surface": "team",
+      "path": "/work/contacts/[id]/edit",
+      "title": "Edit contact",
+      "kind": "form",
+      "entity": "Contact",
+      "about": "Change a contact's details.",
+      "lead": "Keep contact details current"
+    },
+    {
+      "id": "deal-history",
+      "surface": "team",
+      "path": "/work/history",
+      "title": "Deal history",
+      "kind": "list",
+      "entity": "DealEvent",
+      "about": "Every stage change, note and call across deals: who, what and when; filter by kind.",
+      "lead": "Who moved or noted a deal, and when",
+      "empty": "Nothing has been logged yet."
+    },
+    {
+      "id": "deal-event",
+      "surface": "team",
+      "path": "/work/history/[id]",
+      "title": "History entry",
+      "kind": "record",
+      "entity": "DealEvent",
+      "about": "One entry: the deal, kind, details, new stage, who and when.",
+      "lead": "One step in a deal's story"
+    },
+    {
+      "id": "team",
+      "surface": "team",
+      "path": "/work/team",
+      "title": "Sales team",
+      "kind": "list",
+      "entity": "RepProfile",
+      "about": "The five reps with email and phone and open deals; open one.",
+      "lead": "Who is on the team",
+      "empty": "No reps yet."
+    },
+    {
+      "id": "rep",
+      "surface": "team",
+      "path": "/work/team/[id]",
+      "title": "Sales rep",
+      "kind": "record",
+      "entity": "RepProfile",
+      "about": "One rep: contact details and the deals they own.",
+      "lead": "A rep and their deals"
+    },
+    {
+      "id": "profile",
+      "surface": "team",
+      "path": "/work/profile",
+      "title": "Your details",
+      "kind": "form",
+      "entity": "RepProfile",
+      "about": "Edit your own name, email and phone.",
+      "lead": "How teammates see and reach you"
+    },
+    {
+      "id": "settings",
+      "surface": "team",
+      "path": "/work/settings",
+      "title": "Account settings",
+      "kind": "settings",
+      "about": "Password, email, closing the account (accountSettings) and signed-in devices (sessions).",
+      "lead": "Sign-in and account safety",
+      "components": [
+        "accountSettings",
+        "sessions"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your name, email and password, or close your account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "See where you are signed in and sign out devices you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "surface": "team",
+      "path": "/work/people",
+      "title": "People",
+      "roles": "SALES_MANAGER",
+      "kind": "settings",
+      "about": "Manager manages accounts and invitations with userAdmin.",
+      "lead": "Who can sign in to Pipeline Five",
+      "components": [
+        "userAdmin"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Team accounts",
+            "intent": "The manager searches the accounts of reps and managers, and manages access and invitations.",
+            "links": [
+              "team"
+            ],
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "sign-in"
+    },
+    "team": {
+      "layout": "console",
+      "access": "REP|SALES_MANAGER",
+      "basePath": "/work",
+      "home": "pipeline-board",
+      "menu": "team"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        },
+        {
+          "label": "Join the team",
+          "page": "sign-up",
+          "icon": "Handshake"
+        }
+      ],
+      "byRole": {
+        "REP": [
+          {
+            "label": "Your details",
+            "page": "profile",
+            "icon": "IdCard"
+          },
+          {
+            "label": "Account settings",
+            "page": "settings",
+            "icon": "Settings"
+          }
+        ],
+        "SALES_MANAGER": [
+          {
+            "label": "Account settings",
+            "page": "settings",
+            "icon": "Settings"
+          },
+          {
+            "label": "People",
+            "page": "people",
+            "icon": "UsersRound"
+          }
+        ]
+      }
+    }
+  },
+  "footer": {
+    "note": "Pipeline Five"
+  },
+  "menus": {
+    "team": [
+      {
+        "label": "Selling",
+        "items": [
+          {
+            "label": "My follow-ups",
+            "page": "my-follow-ups",
+            "icon": "CalendarCheck",
+            "roles": "REP"
+          },
+          {
+            "label": "Team dashboard",
+            "page": "manager-dashboard",
+            "icon": "ChartNoAxesCombined",
+            "roles": "SALES_MANAGER"
+          },
+          {
+            "label": "Pipeline board",
+            "page": "pipeline-board",
+            "icon": "Kanban"
+          },
+          {
+            "label": "Deals",
+            "page": "deals",
+            "icon": "Handshake"
+          },
+          {
+            "label": "Deal history",
+            "page": "deal-history",
+            "icon": "History"
+          }
+        ]
+      },
+      {
+        "label": "Accounts",
+        "items": [
+          {
+            "label": "Companies",
+            "page": "companies",
+            "icon": "Building2"
+          },
+          {
+            "label": "Contacts",
+            "page": "contacts",
+            "icon": "Contact"
+          }
+        ]
+      },
+      {
+        "label": "Team",
+        "items": [
+          {
+            "label": "Sales team",
+            "page": "team",
+            "icon": "Users"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "RepProfile": {
+        "name": "Sales rep",
+        "plural": "Sales team",
+        "icon": "UserCheck"
+      },
+      "Company": {
+        "name": "Company",
+        "plural": "Companies",
+        "icon": "Building2"
+      },
+      "Contact": {
+        "name": "Contact",
+        "plural": "Contacts",
+        "icon": "Contact"
+      },
+      "Deal": {
+        "name": "Deal",
+        "plural": "Deals",
+        "icon": "Handshake"
+      },
+      "DealEvent": {
+        "name": "History entry",
+        "plural": "Deal history",
+        "icon": "History"
+      }
+    },
+    "states": {
+      "dealFlow": {
+        "LEAD": {
+          "text": "Lead",
+          "tone": "neutral",
+          "icon": "Sprout"
+        },
+        "QUALIFIED": {
+          "text": "Qualified",
+          "tone": "info",
+          "icon": "BadgeCheck"
+        },
+        "PROPOSAL": {
+          "text": "Proposal",
+          "tone": "warning",
+          "icon": "FileText"
+        },
+        "WON": {
+          "text": "Won",
+          "tone": "success",
+          "icon": "Trophy"
+        },
+        "LOST": {
+          "text": "Lost",
+          "tone": "danger",
+          "icon": "CircleX"
+        }
+      }
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "REP": "my-follow-ups",
+      "SALES_MANAGER": "manager-dashboard"
+    },
+    "registerPage": "sign-up"
+  },
+  "entities": {
+    "RepProfile": {
+      "api": {
+        "list": "REP|SALES_MANAGER",
+        "detail": "REP|SALES_MANAGER",
+        "create": "SALES_MANAGER",
+        "update": "SALES_MANAGER|REP",
+        "delete": "SALES_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "phone"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "phone"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "deals": [
+            "reference",
+            "title",
+            "value",
+            "state"
+          ]
+        }
+      }
+    },
+    "Company": {
+      "api": {
+        "list": "REP|SALES_MANAGER",
+        "detail": "REP|SALES_MANAGER",
+        "create": "REP|SALES_MANAGER",
+        "update": "REP|SALES_MANAGER",
+        "delete": "SALES_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "industry",
+          "city",
+          "dealCount"
+        ],
+        "form": [
+          "name",
+          "industry",
+          "website",
+          "city"
+        ],
+        "search": [
+          "name",
+          "industry",
+          "city"
+        ]
+      },
+      "detail": {
+        "include": {
+          "contacts": [
+            "firstName",
+            "lastName",
+            "email",
+            "jobTitle"
+          ],
+          "deals": [
+            "reference",
+            "title",
+            "value",
+            "state"
+          ]
+        }
+      }
+    },
+    "Contact": {
+      "api": {
+        "list": "REP|SALES_MANAGER",
+        "detail": "REP|SALES_MANAGER",
+        "create": "REP|SALES_MANAGER",
+        "update": "REP|SALES_MANAGER",
+        "delete": "SALES_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "firstName",
+          "lastName",
+          "company",
+          "email",
+          "jobTitle"
+        ],
+        "form": [
+          "firstName",
+          "lastName",
+          "email",
+          "phone",
+          "jobTitle",
+          "company"
+        ],
+        "search": [
+          "firstName",
+          "lastName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "deals": [
+            "reference",
+            "title",
+            "value",
+            "state"
+          ]
+        }
+      }
+    },
+    "Deal": {
+      "api": {
+        "list": "REP|SALES_MANAGER",
+        "detail": "REP|SALES_MANAGER",
+        "create": "REP",
+        "update": "REP",
+        "delete": "REP"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "company",
+          "owner",
+          "value",
+          "state",
+          "nextFollowUpOn"
+        ],
+        "form": [
+          "title",
+          "company",
+          "contact",
+          "value",
+          "expectedCloseOn",
+          "nextFollowUpOn"
+        ],
+        "search": [
+          "title",
+          "reference"
+        ],
+        "dateField": "nextFollowUpOn"
+      },
+      "detail": {
+        "include": {
+          "events": [
+            "kind",
+            "body",
+            "toStage",
+            "by",
+            "at"
+          ]
+        }
+      }
+    },
+    "DealEvent": {
+      "api": {
+        "list": "REP|SALES_MANAGER",
+        "detail": "REP|SALES_MANAGER",
+        "update": "SALES_MANAGER",
+        "delete": "SALES_MANAGER"
+      },
+      "ui": {
+        "list": [
+          "at",
+          "deal",
+          "kind",
+          "toStage",
+          "by"
+        ],
+        "search": [
+          "body"
+        ],
+        "dateField": "at"
+      }
+    }
+  },
+  "lead": {
+    "page": "my-follow-ups",
+    "because": "because reps start every day chasing follow-ups"
+  }
+}

@@ -1,0 +1,11 @@
+{"kind": "stateMachine", "name": "problemReportFlow", "label": "Problem report lifecycle", "subject": "ProblemReport", "initial": "NEW", "states": ["NEW", "IN_REVIEW", "FIXED", "REJECTED"], "final": ["FIXED", "REJECTED"], "transitions": [
+  {"action": "startReview", "label": "Start review", "from": ["NEW"], "to": "IN_REVIEW", "roles": "CONTENT_ADMIN|ADMIN", "effects": [{"set": {"inReviewAt": "$now"}}]},
+  {"action": "markFixed", "label": "Mark fixed", "from": ["IN_REVIEW"], "to": "FIXED", "roles": "CONTENT_ADMIN|ADMIN", "pre": {"requireNote": true}, "effects": [
+    {"set": {"fixedAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": "$row.reporter.user", "title": "Your problem report was fixed", "kind": "problemReports"}}
+  ]},
+  {"action": "reject", "label": "Reject", "from": ["IN_REVIEW"], "to": "REJECTED", "roles": "CONTENT_ADMIN|ADMIN", "pre": {"requireNote": true}, "effects": [
+    {"set": {"rejectedAt": "$now", "stateNote": "$note"}},
+    {"notify": {"to": "$row.reporter.user", "title": "Your problem report was reviewed", "kind": "problemReports"}}
+  ]}
+]}

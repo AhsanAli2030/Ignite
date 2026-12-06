@@ -1,0 +1,105 @@
+{
+  "kind": "stateMachine",
+  "name": "dealFlow",
+  "label": "Deal lifecycle",
+  "subject": "Deal",
+  "initial": "LEAD",
+  "states": ["LEAD", "QUALIFIED", "PROPOSAL", "WON", "LOST"],
+  "final": ["WON", "LOST"],
+  "transitions": [
+    {"action": "qualify", "label": "Qualify", "from": ["LEAD", "PROPOSAL"], "to": "QUALIFIED", "roles": "REP", "pre": {"where": [{"test": {"$row.owner.user": "$actor.id"}, "message": "Only the owner on this deal can do this."}]}, "effects": [
+      {"set": {"qualifiedAt": "$now"}},
+      {
+        "create": "DealEvent",
+        "data": {"by": "$actor.repProfile.id", "deal": "$row.id", "kind": "STAGE_CHANGE", "toStage": "Qualified"},
+        "as": "made"
+      }
+    ]},
+    {"action": "propose", "label": "Send proposal", "from": ["LEAD", "QUALIFIED"], "to": "PROPOSAL", "roles": "REP", "pre": {"where": [{"test": {"$row.owner.user": "$actor.id"}, "message": "Only the owner on this deal can do this."}]}, "effects": [
+      {"set": {"proposalAt": "$now"}},
+      {
+        "create": "DealEvent",
+        "data": {"by": "$actor.repProfile.id", "deal": "$row.id", "kind": "STAGE_CHANGE", "toStage": "Proposal"},
+        "as": "made"
+      }
+    ]},
+    {"action": "backToLead", "label": "Back to lead", "from": ["QUALIFIED", "PROPOSAL"], "to": "LEAD", "roles": "REP", "pre": {"where": [{"test": {"$row.owner.user": "$actor.id"}, "message": "Only the owner on this deal can do this."}]}, "effects": [
+      {"set": {"leadAt": "$now"}},
+      {
+        "create": "DealEvent",
+        "data": {"by": "$actor.repProfile.id", "deal": "$row.id", "kind": "STAGE_CHANGE", "toStage": "Lead"},
+        "as": "made"
+      }
+    ]},
+    {"action": "win", "label": "Mark won", "from": ["QUALIFIED", "PROPOSAL"], "to": "WON", "roles": "REP", "pre": {"where": [{"test": {"$row.owner.user": "$actor.id"}, "message": "Only the owner on this deal can do this."}]}, "effects": [
+      {"set": {"wonAt": "$now"}},
+      {
+        "create": "DealEvent",
+        "data": {"by": "$actor.repProfile.id", "deal": "$row.id", "kind": "STAGE_CHANGE", "toStage": "Won"},
+        "as": "made"
+      }
+    ]},
+    {
+      "action": "lose",
+      "label": "Mark lost",
+      "from": ["LEAD", "QUALIFIED", "PROPOSAL"],
+      "to": "LOST",
+      "roles": "REP",
+      "input": {"reason": {"type": "string", "required": true, "label": "Why was it lost?"}},
+      "pre": {"where": [
+        {"test": {"$row.owner.user": "$actor.id"}, "message": "Only the owner on this deal can do this."}
+      ]},
+      "effects": [
+        {"set": {"lostAt": "$now"}},
+        {"set": {"lostReason": "$input.reason"}},
+        {
+          "create": "DealEvent",
+          "data": {"by": "$actor.repProfile.id", "body": "$input.reason", "deal": "$row.id", "kind": "STAGE_CHANGE", "toStage": "Lost"},
+          "as": "made"
+        }
+      ],
+      "ui": {"confirm": "Mark this deal as lost?"}
+    }
+  ],
+  "procedures": [
+    {
+      "name": "logNote",
+      "label": "Log a note",
+      "subject": "Deal",
+      "roles": "REP",
+      "input": {"body": {"type": "text", "required": true, "label": "Note"}},
+      "pre": {"where": [
+        {"test": {"$row.owner.user": "$actor.id"}, "message": "Only the owner on this deal can do this."}
+      ]},
+      "steps": [
+        {
+          "create": "DealEvent",
+          "data": {"by": "$actor.repProfile.id", "body": "$input.body", "deal": "$row.id", "kind": "NOTE"},
+          "as": "made"
+        }
+      ],
+      "returns": {"id": "$made.id"}
+    },
+    {
+      "name": "logCall",
+      "label": "Log a call",
+      "subject": "Deal",
+      "roles": "REP",
+      "input": {"body": {"type": "text", "required": true, "label": "What was discussed"}},
+      "pre": {"where": [
+        {"test": {"$row.owner.user": "$actor.id"}, "message": "Only the owner on this deal can do this."}
+      ]},
+      "steps": [
+        {
+          "create": "DealEvent",
+          "data": {"by": "$actor.repProfile.id", "body": "$input.body", "deal": "$row.id", "kind": "CALL"},
+          "as": "made"
+        }
+      ],
+      "returns": {"id": "$made.id"}
+    },
+    {"name": "setFollowUp", "label": "Set follow-up", "subject": "Deal", "roles": "REP", "when": ["LEAD", "QUALIFIED", "PROPOSAL"], "input": {"date": {"type": "date", "required": true, "label": "Follow up on"}}, "pre": {"where": [{"test": {"$row.owner.user": "$actor.id"}, "message": "Only the owner on this deal can do this."}]}, "steps": [
+      {"set": {"nextFollowUpOn": "$input.date"}}
+    ]}
+  ]
+}

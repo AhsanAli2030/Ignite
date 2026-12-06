@@ -1,0 +1,4120 @@
+{
+  "pages": [
+    {
+      "id": "public-home",
+      "surface": "entry",
+      "path": "/",
+      "title": "Opsgrade",
+      "kind": "home",
+      "about": "Public home: what Opsgrade is (timed cloud operations practice), a clear practice-only notice that it is not an official certification, the pathways on offer and a join button.",
+      "map": {
+        "sections": [
+          {
+            "id": "hero",
+            "title": "Timed cloud operations practice",
+            "intent": "Say what Opsgrade is and let a visitor join or sign in.",
+            "links": [
+              "join",
+              "sign-in"
+            ]
+          },
+          {
+            "id": "practice-notice",
+            "title": "Practice only, not an official certification",
+            "intent": "State clearly that Opsgrade is practice, is not an official certification, and never predicts an exam result; figures are practice estimates."
+          },
+          {
+            "id": "pathways",
+            "title": "Pathways on offer",
+            "intent": "Show the active pathways with cover and description; a visitor opens one.",
+            "shows": {
+              "entity": "Pathway",
+              "fields": [
+                "cover",
+                "name",
+                "description"
+              ],
+              "filter": "active pathways, by name"
+            },
+            "links": [
+              "pathway-public"
+            ]
+          },
+          {
+            "id": "join-band",
+            "title": "Start practising",
+            "intent": "Close with one join button and a link to the plans.",
+            "links": [
+              "join",
+              "pricing"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pathway-public",
+      "surface": "entry",
+      "path": "/pathways/[slug]",
+      "title": "Pathway",
+      "kind": "content",
+      "entity": "Pathway",
+      "about": "A public page for one pathway: cover picture, description, its domains with covers and a join button.",
+      "map": {
+        "sections": [
+          {
+            "id": "pathway-intro",
+            "title": "About this pathway",
+            "intent": "Show the pathway's cover and description, with a practice-only note, and invite the visitor to join.",
+            "shows": {
+              "entity": "Pathway",
+              "fields": [
+                "cover",
+                "name",
+                "description"
+              ]
+            },
+            "links": [
+              "join"
+            ]
+          },
+          {
+            "id": "pathway-domains",
+            "title": "Domains you will practise",
+            "intent": "Show the domains of this pathway with covers so the visitor sees what is covered.",
+            "shows": {
+              "entity": "Domain",
+              "fields": [
+                "cover",
+                "name",
+                "description"
+              ],
+              "filter": "domains of this pathway"
+            },
+            "links": [
+              "join"
+            ]
+          },
+          {
+            "id": "pathway-join",
+            "title": "Start practising",
+            "intent": "Close the page with a join button and a note that Opsgrade is practice only, not an official certification.",
+            "links": [
+              "join",
+              "pricing"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pricing",
+      "surface": "entry",
+      "path": "/pricing",
+      "title": "Pricing",
+      "kind": "content",
+      "entity": "Plan",
+      "about": "The plans on sale: price, length in days, renewal discount and whether diagnostics are included, with a join button.",
+      "map": {
+        "sections": [
+          {
+            "id": "plans",
+            "title": "Plans",
+            "intent": "Compare the plans on sale by price, length, renewal discount and diagnostics, and join.",
+            "shows": {
+              "entity": "Plan",
+              "fields": [
+                "name",
+                "price",
+                "lengthDays",
+                "renewalDiscountPercent",
+                "includesDiagnostics"
+              ],
+              "filter": "active plans, by price"
+            },
+            "links": [
+              "join"
+            ],
+            "uses": [
+              "priceTable"
+            ]
+          },
+          {
+            "id": "pricing-notes",
+            "title": "Good to know",
+            "intent": "Explain that practice and simulation are unlimited, that renewals are discounted and that Opsgrade is practice only.",
+            "links": [
+              "join"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "sign-in",
+      "surface": "entry",
+      "path": "/sign-in",
+      "title": "Sign in",
+      "kind": "auth",
+      "about": "Sign in with email and password, with a collage of the product's own timer and scale shapes beside the form.",
+      "map": {
+        "sections": [
+          {
+            "id": "sign-in-form",
+            "title": "Sign in",
+            "intent": "Enter email and password to sign in, or go to join if new.",
+            "links": [
+              "join"
+            ]
+          },
+          {
+            "id": "sign-in-collage",
+            "title": "Timer and scale shapes",
+            "intent": "A decorative collage of the product's own timer and scale shapes beside the form.",
+            "uses": [
+              "drawing"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "join",
+      "surface": "entry",
+      "path": "/join",
+      "title": "Join Opsgrade",
+      "kind": "auth",
+      "about": "Sign-up for learners and instructors: choose which you are, then enter name, email and password.",
+      "map": {
+        "sections": [
+          {
+            "id": "join-wizard",
+            "title": "Join Opsgrade",
+            "intent": "Choose whether you are a learner or an instructor, then enter name, email and password to create the account.",
+            "links": [
+              "sign-in",
+              "learner-dashboard",
+              "cohort-overview"
+            ],
+            "uses": [
+              "wizard",
+              "steps"
+            ]
+          },
+          {
+            "id": "practice-notice",
+            "title": "Practice only",
+            "intent": "State that Opsgrade is practice only, not an official certification, and that figures are practice estimates.",
+            "links": [
+              "pricing",
+              "public-home"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "learner-dashboard",
+      "surface": "learn",
+      "path": "/learn",
+      "title": "My progress",
+      "roles": "LEARNER",
+      "kind": "dashboard",
+      "about": "Learner home: a queue of the next open assignments and a button to start a quiz, a ruled strip of figures (attempts, average score), a line chart of score trend, donut charts of score by domain and by reasoning skill, a progress ring for the pathway, and recent attempt history.",
+      "custom": true,
+      "components": [
+        "lineChart",
+        "donutChart",
+        "progressRing"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "next-up",
+            "title": "Next up",
+            "intent": "Queue of the learner's next open assignments by due date, with a button to start a quiz.",
+            "shows": {
+              "entity": "Assignment",
+              "fields": [
+                "quiz.title",
+                "quiz.mode",
+                "dueAt",
+                "note",
+                "cohort.name"
+              ],
+              "filter": "this learner's open assignments, soonest due first"
+            },
+            "actions": [
+              "markDone"
+            ],
+            "links": [
+              "learner-assignments",
+              "quiz-catalog",
+              "quiz-take"
+            ]
+          },
+          {
+            "id": "practice-figures",
+            "title": "Your practice figures",
+            "intent": "Ruled strip of attempts and average score, labelled as practice estimates.",
+            "shows": {
+              "entity": "LearnerProfile",
+              "fields": [
+                "attemptCount",
+                "averageScore"
+              ],
+              "filter": "this learner"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "score-trend",
+            "title": "Score trend (practice estimate)",
+            "intent": "Line chart of attempt percent over time.",
+            "shows": {
+              "entity": "Attempt",
+              "fields": [
+                "takenAt",
+                "percent"
+              ],
+              "filter": "this learner's attempts, oldest to newest"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "score-breakdown",
+            "title": "Score by domain and by reasoning skill",
+            "intent": "Two donut charts showing where the learner scores well or poorly.",
+            "shows": {
+              "entity": "Attempt",
+              "fields": [
+                "quiz.domain.name",
+                "quiz.skill",
+                "percent"
+              ],
+              "filter": "this learner's attempts, averaged by domain and by skill"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "pathway-progress",
+            "title": "Pathway progress",
+            "intent": "Progress ring of the learner's pathway, quizzes attempted against published quizzes.",
+            "shows": {
+              "entity": "LearnerProfile",
+              "fields": [
+                "pathway.name",
+                "attemptCount"
+              ],
+              "filter": "this learner"
+            },
+            "links": [
+              "learner-pathways"
+            ],
+            "uses": [
+              "meter"
+            ]
+          },
+          {
+            "id": "recent-attempts",
+            "title": "Recent attempts",
+            "intent": "The latest attempts; open one for its result.",
+            "shows": {
+              "entity": "Attempt",
+              "fields": [
+                "quiz.title",
+                "percent",
+                "score",
+                "maxScore",
+                "takenAt"
+              ],
+              "filter": "this learner's latest attempts, newest first"
+            },
+            "links": [
+              "attempt-result",
+              "attempts"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "quiz-catalog",
+      "surface": "learn",
+      "path": "/learn/quizzes",
+      "title": "Quizzes",
+      "roles": "LEARNER",
+      "kind": "list",
+      "entity": "Quiz",
+      "about": "Published quizzes of the learner's pathway, grouped by domain, filterable by mode and difficulty, searchable, with Ctrl+K search across quizzes, learners and cohorts.",
+      "lead": "Timed practice for your pathway, one domain at a time",
+      "empty": "No published quizzes in your pathway yet. Check back soon or choose a pathway in your profile.",
+      "custom": true,
+      "components": [
+        "commandPalette"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "find-quiz",
+            "title": "Find a quiz",
+            "intent": "Search and filter by mode and difficulty; Ctrl+K jumps across quizzes, learners and cohorts.",
+            "uses": [
+              "searchBar",
+              "filters",
+              "commandPalette"
+            ]
+          },
+          {
+            "id": "quizzes-by-domain",
+            "title": "Quizzes by domain",
+            "intent": "Published quizzes of the learner's pathway grouped by domain; open one to take it.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "title",
+                "domain.name",
+                "subtopic.name",
+                "mode",
+                "difficulty",
+                "skill",
+                "timeLimitMinutes"
+              ],
+              "filter": "published, not retired quizzes of the learner's pathway, grouped by domain; diagnostic ones only if the plan includes diagnostics"
+            },
+            "actions": [
+              "bookmarkQuiz"
+            ],
+            "links": [
+              "quiz-take"
+            ]
+          },
+          {
+            "id": "no-quizzes",
+            "title": "Nothing matches",
+            "intent": "Empty state when no quiz fits the filters or the learner has no pathway; clear filters or choose a pathway.",
+            "links": [
+              "learner-profile",
+              "learner-pathways"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "quiz-take",
+      "surface": "learn",
+      "path": "/learn/quizzes/[id]",
+      "title": "Quiz",
+      "roles": "LEARNER",
+      "kind": "record",
+      "entity": "Quiz",
+      "about": "One quiz: video and audio above the questions, a countdown timer of the time limit on the device, one question per step with the self-scoring quiz form whose sending creates the attempt, resources, and Bookmark, Add a note and Report a problem actions.",
+      "lead": "Answer one question at a time against the clock",
+      "custom": true,
+      "components": [
+        "stopwatch",
+        "quiz",
+        "videoPlayer",
+        "audioPlayer"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "quiz-summary",
+            "title": "Quiz",
+            "intent": "What the quiz is and its time limit, with Bookmark, Add a note and Report a problem.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "title",
+                "domain.name",
+                "mode",
+                "difficulty",
+                "skill",
+                "timeLimitMinutes",
+                "totalPoints"
+              ],
+              "filter": "this quiz"
+            },
+            "actions": [
+              "bookmarkQuiz",
+              "addNote",
+              "reportProblem"
+            ],
+            "links": [
+              "quiz-catalog",
+              "my-access"
+            ]
+          },
+          {
+            "id": "quiz-media",
+            "title": "Clips and materials",
+            "intent": "Watch the video, listen to the audio and view the diagram or log file before answering.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "videoClip",
+                "audioClip",
+                "diagram",
+                "logFile"
+              ],
+              "filter": "this quiz"
+            },
+            "uses": [
+              "mediaPlayer",
+              "attachments"
+            ]
+          },
+          {
+            "id": "quiz-questions",
+            "title": "Questions",
+            "intent": "Countdown of the time limit on the device, one question per step; sending the answers creates the attempt, which the server scores.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "questions",
+                "timeLimitMinutes"
+              ],
+              "filter": "this quiz"
+            },
+            "links": [
+              "attempt-result"
+            ],
+            "uses": [
+              "timer",
+              "wizard",
+              "steps",
+              "formRenderer"
+            ]
+          },
+          {
+            "id": "quiz-resources",
+            "title": "Learning resources",
+            "intent": "Links to read about this quiz's topic.",
+            "shows": {
+              "entity": "Resource",
+              "fields": [
+                "title",
+                "url"
+              ],
+              "filter": "resources of this quiz"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "attempts",
+      "surface": "learn",
+      "path": "/learn/attempts",
+      "title": "Attempt history",
+      "kind": "list",
+      "entity": "Attempt",
+      "about": "Every attempt of the learner with quiz, score percent, date taken, newest first.",
+      "lead": "Every go you have had, with a practice estimate score",
+      "empty": "You have not taken a quiz yet. Start one from Quizzes.",
+      "map": {
+        "sections": [
+          {
+            "id": "attempt-history",
+            "title": "My attempts",
+            "intent": "Browse every attempt the learner has made, newest first, and open one to see its result.",
+            "shows": {
+              "entity": "Attempt",
+              "fields": [
+                "quiz.title",
+                "quiz.mode",
+                "percent",
+                "score",
+                "maxScore",
+                "takenAt"
+              ],
+              "filter": "this learner's attempts, newest first by date taken"
+            },
+            "links": [
+              "attempt-result"
+            ]
+          },
+          {
+            "id": "attempts-empty",
+            "title": "No attempts yet",
+            "intent": "When the learner has taken no quiz, invite them to pick one from the catalog.",
+            "links": [
+              "quiz-catalog"
+            ],
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "attempt-result",
+      "surface": "learn",
+      "path": "/learn/attempts/[id]",
+      "title": "Attempt",
+      "roles": "LEARNER",
+      "kind": "record",
+      "entity": "Attempt",
+      "about": "Result of one attempt: points, right and wrong answers, correct answers, the quiz explanation and its resources.",
+      "lead": "How this attempt went, answer by answer",
+      "map": {
+        "sections": [
+          {
+            "id": "result-summary",
+            "title": "Your result",
+            "intent": "Show the score for this attempt as a practice estimate: points, percent and when it was taken.",
+            "shows": {
+              "entity": "Attempt",
+              "fields": [
+                "quiz.title",
+                "score",
+                "maxScore",
+                "percent",
+                "takenAt"
+              ],
+              "filter": "this attempt"
+            },
+            "links": [
+              "quiz-take",
+              "attempts"
+            ],
+            "uses": [
+              "meter",
+              "figures"
+            ]
+          },
+          {
+            "id": "result-answers",
+            "title": "Right and wrong answers",
+            "intent": "Go through each question with the learner's answer next to the correct answer, now that they have submitted.",
+            "shows": {
+              "entity": "Attempt",
+              "fields": [
+                "answers",
+                "score",
+                "maxScore"
+              ],
+              "filter": "this attempt's answers with the correct answers"
+            }
+          },
+          {
+            "id": "result-explanation",
+            "title": "Explanation",
+            "intent": "Read the quiz explanation to understand the answers.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "explanation"
+              ],
+              "filter": "the quiz of this attempt"
+            },
+            "uses": [
+              "prose"
+            ]
+          },
+          {
+            "id": "result-resources",
+            "title": "Resources to study",
+            "intent": "Open the learning links attached to this quiz.",
+            "shows": {
+              "entity": "Resource",
+              "fields": [
+                "title",
+                "url"
+              ],
+              "filter": "resources of this attempt's quiz"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "bookmarks",
+      "surface": "learn",
+      "path": "/learn/bookmarks",
+      "title": "Bookmarks",
+      "kind": "list",
+      "entity": "Bookmark",
+      "about": "Quizzes the learner saved for later, with remove.",
+      "lead": "Quizzes you saved to come back to",
+      "empty": "Nothing saved yet. Bookmark a quiz to find it here.",
+      "map": {
+        "sections": [
+          {
+            "id": "saved-quizzes",
+            "title": "Saved quizzes",
+            "intent": "See quizzes saved for later, open one, or remove it from the list.",
+            "shows": {
+              "entity": "Bookmark",
+              "fields": [
+                "quiz.title",
+                "quiz.domain.name",
+                "quiz.mode",
+                "quiz.difficulty",
+                "savedAt"
+              ],
+              "filter": "this learner's bookmarks, newest saved first"
+            },
+            "links": [
+              "bookmark-detail",
+              "quiz-take"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "bookmarks-empty",
+            "title": "Nothing saved yet",
+            "intent": "When no quiz is saved, point the learner to the catalog to find one.",
+            "links": [
+              "quiz-catalog"
+            ],
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bookmark-detail",
+      "surface": "learn",
+      "path": "/learn/bookmarks/[id]",
+      "title": "Saved quiz",
+      "roles": "LEARNER",
+      "kind": "record",
+      "entity": "Bookmark",
+      "about": "One saved quiz with when it was saved, a link to take it, and remove.",
+      "lead": "A quiz you saved",
+      "map": {
+        "sections": [
+          {
+            "id": "saved-quiz",
+            "title": "Saved quiz",
+            "intent": "See the quiz that was saved, when it was saved, and take it or remove the bookmark.",
+            "shows": {
+              "entity": "Bookmark",
+              "fields": [
+                "quiz.title",
+                "quiz.domain.name",
+                "quiz.mode",
+                "quiz.difficulty",
+                "quiz.timeLimitMinutes",
+                "savedAt"
+              ],
+              "filter": "this bookmark"
+            },
+            "links": [
+              "quiz-take",
+              "bookmarks"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "notes",
+      "surface": "learn",
+      "path": "/learn/notes",
+      "title": "My notes",
+      "kind": "list",
+      "entity": "QuizNote",
+      "about": "The learner's private notes on quizzes; their instructor can read them.",
+      "lead": "Private notes you made on quizzes",
+      "empty": "No notes yet. Add one from any quiz.",
+      "map": {
+        "sections": [
+          {
+            "id": "notes-list",
+            "title": "My notes",
+            "intent": "Browse the learner's private notes on quizzes, newest quiz first, and open one to edit; a reminder says the instructor can read them.",
+            "shows": {
+              "entity": "QuizNote",
+              "fields": [
+                "quiz.title",
+                "quiz.domain.name",
+                "body"
+              ],
+              "filter": "the signed-in learner's own notes"
+            },
+            "links": [
+              "note-edit",
+              "quiz-take"
+            ]
+          },
+          {
+            "id": "notes-empty",
+            "title": "No notes yet",
+            "intent": "When the learner has no notes, explain that notes are added from a quiz and point them to the catalog.",
+            "links": [
+              "quiz-catalog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "note-edit",
+      "surface": "learn",
+      "path": "/learn/notes/[id]",
+      "title": "Edit note",
+      "kind": "form",
+      "entity": "QuizNote",
+      "about": "Edit or delete one note on a quiz.",
+      "lead": "Change what you wrote",
+      "map": {
+        "sections": [
+          {
+            "id": "note-form",
+            "title": "Edit note",
+            "intent": "Change the text of one note and save it; the quiz it belongs to is shown for context and its instructor can read it.",
+            "shows": {
+              "entity": "QuizNote",
+              "fields": [
+                "quiz.title",
+                "body"
+              ],
+              "filter": "this note, owned by the signed-in learner"
+            },
+            "links": [
+              "quiz-take",
+              "notes"
+            ]
+          },
+          {
+            "id": "note-delete",
+            "title": "Delete this note",
+            "intent": "Remove the note after a confirmation, then return to the notes list.",
+            "shows": {
+              "entity": "QuizNote",
+              "fields": [
+                "quiz.title"
+              ],
+              "filter": "this note"
+            },
+            "links": [
+              "notes"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "learner-pathways",
+      "surface": "learn",
+      "path": "/learn/pathways",
+      "title": "Pathways",
+      "kind": "list",
+      "entity": "Pathway",
+      "about": "Pathways with cover pictures and descriptions.",
+      "lead": "The pathways you can follow",
+      "empty": "No pathways are open yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "pathways-list",
+            "title": "Pathways",
+            "intent": "See the pathways on offer with cover and description, and which one is the learner's own.",
+            "shows": {
+              "entity": "Pathway",
+              "fields": [
+                "cover",
+                "name",
+                "description"
+              ],
+              "filter": "active pathways"
+            },
+            "links": [
+              "learner-domains",
+              "quiz-catalog",
+              "learner-profile"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "learner-domains",
+      "surface": "learn",
+      "path": "/learn/domains",
+      "title": "Domains",
+      "kind": "list",
+      "entity": "Domain",
+      "about": "Domains and subtopics with covers and icons, grouped by pathway.",
+      "lead": "The topics each pathway covers",
+      "empty": "No domains yet.",
+      "map": {
+        "sections": [
+          {
+            "id": "domains-by-pathway",
+            "title": "Domains by pathway",
+            "intent": "Browse domains and their subtopics grouped under each pathway, with cover and icon, and open the quizzes of one.",
+            "shows": {
+              "entity": "Domain",
+              "fields": [
+                "cover",
+                "icon",
+                "name",
+                "description",
+                "pathway.name",
+                "parentDomain.name"
+              ],
+              "filter": "all domains, grouped by pathway, subtopics under their parent domain, the learner's own pathway first"
+            },
+            "links": [
+              "quiz-catalog",
+              "learner-pathways"
+            ],
+            "uses": [
+              "tree"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "learner-assignments",
+      "surface": "learn",
+      "path": "/learn/assignments",
+      "title": "Assigned to me",
+      "kind": "list",
+      "entity": "Assignment",
+      "about": "Quizzes my instructor assigned, grouped by state with due dates; mark one done after taking the quiz.",
+      "lead": "Quizzes your instructor wants you to take",
+      "empty": "Nothing assigned to you right now.",
+      "map": {
+        "sections": [
+          {
+            "id": "assignments-by-state",
+            "title": "My assignments",
+            "intent": "See quizzes my instructor assigned, grouped by Open, Done and Closed, soonest due first, and mark an open one done after taking the quiz.",
+            "shows": {
+              "entity": "Assignment",
+              "fields": [
+                "quiz.title",
+                "quiz.mode",
+                "dueAt",
+                "note",
+                "cohort.name",
+                "doneAt",
+                "closedAt"
+              ],
+              "filter": "the signed-in learner's own assignments, grouped by state, open first, by due date"
+            },
+            "actions": [
+              "assignmentFlow.markDone"
+            ],
+            "links": [
+              "quiz-take"
+            ],
+            "uses": [
+              "tabs"
+            ]
+          },
+          {
+            "id": "assignments-empty",
+            "title": "Nothing assigned",
+            "intent": "When there are no assignments, say the instructor has not set any and offer the catalog for practice.",
+            "links": [
+              "quiz-catalog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "plans-buy",
+      "surface": "learn",
+      "path": "/learn/plans",
+      "title": "Plans",
+      "kind": "list",
+      "entity": "Plan",
+      "about": "Plans on sale with price, length, renewal discount and diagnostics; each leads to demo checkout.",
+      "lead": "Choose how long you want access",
+      "empty": "No plans are on sale right now.",
+      "map": {
+        "sections": [
+          {
+            "id": "plans-on-sale",
+            "title": "Plans on sale",
+            "intent": "Compare the plans currently on sale and pick one to buy; opens demo checkout.",
+            "shows": {
+              "entity": "Plan",
+              "fields": [
+                "name",
+                "price",
+                "lengthDays",
+                "renewalDiscountPercent",
+                "includesDiagnostics"
+              ],
+              "filter": "active plans only, cheapest first"
+            },
+            "actions": [
+              "buyPlan"
+            ],
+            "links": [
+              "checkout"
+            ]
+          },
+          {
+            "id": "practice-notice",
+            "title": "Practice only",
+            "intent": "Remind the learner that Opsgrade is practice only, not an official certification, and that checkout is a demo where no card is charged.",
+            "links": [
+              "my-access",
+              "payments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "checkout",
+      "surface": "learn",
+      "path": "/learn/plans/[id]/buy",
+      "title": "Checkout",
+      "kind": "form",
+      "entity": "Plan",
+      "about": "Demo checkout for one plan: shows the plan, its price (with the renewal discount for returning buyers), and takes the last 4 digits of a demo card. No real card is charged.",
+      "lead": "A demo payment: no real card is charged",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "plan-chosen",
+            "title": "Your plan",
+            "intent": "Show the plan being bought.",
+            "shows": {
+              "entity": "Plan",
+              "fields": [
+                "name",
+                "lengthDays",
+                "includesDiagnostics",
+                "renewalDiscountPercent"
+              ],
+              "filter": "this plan"
+            },
+            "links": [
+              "plans-buy"
+            ]
+          },
+          {
+            "id": "price",
+            "title": "Price",
+            "intent": "Price worked out line by line, with the renewal discount for returning buyers.",
+            "shows": {
+              "entity": "Plan",
+              "fields": [
+                "price",
+                "renewalDiscountPercent"
+              ],
+              "filter": "this plan"
+            },
+            "uses": [
+              "priceSummary"
+            ]
+          },
+          {
+            "id": "demo-card",
+            "title": "Demo card",
+            "intent": "Enter the last 4 digits of a demo card and buy; no real card is charged.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "cardLast4"
+              ],
+              "filter": "form to fill"
+            },
+            "actions": [
+              "buyPlan"
+            ],
+            "links": [
+              "payments",
+              "my-access"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "payments",
+      "surface": "learn",
+      "path": "/learn/payments",
+      "title": "Payments",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "The learner's demo payments by plan, amount and date.",
+      "lead": "What you have paid for, newest first",
+      "empty": "No payments yet. Pick a plan to start.",
+      "map": {
+        "sections": [
+          {
+            "id": "my-payments",
+            "title": "My payments",
+            "intent": "Read the learner's own demo payments, newest first, and open one.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "reference",
+                "plan.name",
+                "amount",
+                "cardLast4",
+                "paidAt"
+              ],
+              "filter": "this learner's payments, newest first"
+            },
+            "links": [
+              "payment-detail"
+            ]
+          },
+          {
+            "id": "no-payments",
+            "title": "No payments yet",
+            "intent": "When the learner has bought nothing, point them to the plans.",
+            "links": [
+              "plans-buy"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "payment-detail",
+      "surface": "learn",
+      "path": "/learn/payments/[id]",
+      "title": "Payment",
+      "roles": "LEARNER",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "One demo payment with plan, amount, card ending and date.",
+      "lead": "Receipt for a demo payment",
+      "map": {
+        "sections": [
+          {
+            "id": "payment-receipt",
+            "title": "Payment receipt",
+            "intent": "Read one demo payment as a receipt: plan, amount, card ending and date, with a note that no real card was charged.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "reference",
+                "plan.name",
+                "plan.lengthDays",
+                "amount",
+                "cardLast4",
+                "paidAt"
+              ],
+              "filter": "this one payment, only if it is the learner's own"
+            },
+            "links": [
+              "payments",
+              "my-access"
+            ],
+            "uses": [
+              "document"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-access",
+      "surface": "learn",
+      "path": "/learn/access",
+      "title": "My access",
+      "kind": "list",
+      "entity": "AccessGrant",
+      "about": "The learner's periods of access with start, end, source and state.",
+      "lead": "When your access runs until",
+      "empty": "You have no access yet. Buy a plan to start practising.",
+      "map": {
+        "sections": [
+          {
+            "id": "access-periods",
+            "title": "My access periods",
+            "intent": "See each period of access with start, end, source and state; past attempts and notes stay readable after access expires.",
+            "shows": {
+              "entity": "AccessGrant",
+              "fields": [
+                "reference",
+                "plan.name",
+                "source",
+                "startsAt",
+                "endsAt",
+                "includesDiagnostics",
+                "stateNote"
+              ],
+              "filter": "this learner's access grants, newest first, grouped by state (active, expired, revoked)"
+            },
+            "links": [
+              "plans-buy"
+            ]
+          },
+          {
+            "id": "no-access",
+            "title": "No access yet",
+            "intent": "When the learner has no access or it has expired, offer to buy a plan.",
+            "links": [
+              "plans-buy"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "learner-inbox",
+      "surface": "learn",
+      "path": "/learn/notifications",
+      "title": "Inbox",
+      "kind": "inbox",
+      "about": "Notifications as a timeline: problem reports fixed or reviewed, being added to a cohort, access extended or reactivated."
+    },
+    {
+      "id": "learner-profile",
+      "surface": "learn",
+      "path": "/learn/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "LearnerProfile",
+      "about": "The learner edits their name and chosen pathway and sees whether access and diagnostics are active.",
+      "lead": "Your name and pathway"
+    },
+    {
+      "id": "learner-settings",
+      "surface": "learn",
+      "path": "/learn/settings",
+      "title": "Account",
+      "kind": "settings",
+      "about": "Account settings: password, email and closing the account (accountSettings), and signed-in devices (sessions).",
+      "lead": "Password, email and sign-in devices",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Account",
+            "intent": "Change password and email, or close the account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "Review the devices signed in and sign out any of them.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cohort-overview",
+      "surface": "teach",
+      "path": "/teach",
+      "title": "My cohorts",
+      "kind": "dashboard",
+      "about": "Instructor home: a queue of late and unsubmitted assignments, learners compared across the instructor's own cohorts, weak domains and reasoning skills as charts, and who has submitted. Figures labelled practice estimate.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "late-assignments",
+            "title": "Late and unsubmitted assignments",
+            "intent": "The instructor's queue of assignments past due or not yet done; open one to follow up or close it.",
+            "shows": {
+              "entity": "Assignment",
+              "fields": [
+                "quiz.title",
+                "learner.displayName",
+                "cohort.name",
+                "dueAt",
+                "doneAt"
+              ],
+              "filter": "assignments in my own cohorts that are still Open, past due first, then by due date"
+            },
+            "actions": [
+              "close"
+            ],
+            "links": [
+              "teach-assignment",
+              "teach-assignments"
+            ]
+          },
+          {
+            "id": "practice-figures",
+            "title": "Cohort figures (practice estimates)",
+            "intent": "Key numbers across my cohorts, each labelled as a practice estimate, not an exam prediction.",
+            "shows": {
+              "entity": "LearnerProfile",
+              "fields": [
+                "displayName",
+                "averageScore",
+                "attemptCount"
+              ],
+              "filter": "learners in my own cohorts"
+            },
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "learner-comparison",
+            "title": "Learners compared across my cohorts",
+            "intent": "Compare average practice scores of learners and cohorts to see who is ahead or behind.",
+            "shows": {
+              "entity": "LearnerProfile",
+              "fields": [
+                "displayName",
+                "cohort.name",
+                "averageScore",
+                "attemptCount"
+              ],
+              "filter": "learners in my own cohorts, by average score"
+            },
+            "links": [
+              "cohort-detail",
+              "teach-learner",
+              "cohorts"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "weak-areas",
+            "title": "Weak domains and reasoning skills",
+            "intent": "See which domains and reasoning skills my learners score lowest on, as practice estimates.",
+            "shows": {
+              "entity": "Attempt",
+              "fields": [
+                "quiz.domain.name",
+                "quiz.skill",
+                "percent"
+              ],
+              "filter": "attempts by learners in my own cohorts, averaged by domain and by skill"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "who-submitted",
+            "title": "Who has submitted",
+            "intent": "See which learners have completed their assigned quizzes and who has not.",
+            "shows": {
+              "entity": "Assignment",
+              "fields": [
+                "learner.displayName",
+                "quiz.title",
+                "dueAt",
+                "doneAt"
+              ],
+              "filter": "recent assignments in my own cohorts, done versus open"
+            },
+            "links": [
+              "teach-assignments"
+            ],
+            "uses": [
+              "meter"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "cohorts",
+      "surface": "teach",
+      "path": "/teach/cohorts",
+      "title": "Cohorts",
+      "kind": "list",
+      "entity": "Cohort",
+      "about": "The instructor's own cohorts with pathway, start date and learner count.",
+      "lead": "The groups you follow",
+      "empty": "The admin has not given you a cohort yet, so you see no learners."
+    },
+    {
+      "id": "cohort-detail",
+      "surface": "teach",
+      "path": "/teach/cohorts/[id]",
+      "title": "Cohort",
+      "kind": "record",
+      "entity": "Cohort",
+      "about": "One cohort: learner comparison, weak domains and skills, members and assignments, and an Assign a quiz action for the whole cohort or one learner.",
+      "lead": "How this cohort is doing",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "cohort-summary",
+            "title": "Cohort",
+            "intent": "Summary of this cohort: instructor, pathway, start date and learner count, with the Assign a quiz action.",
+            "shows": {
+              "entity": "Cohort",
+              "fields": [
+                "name",
+                "pathway.name",
+                "startsOn",
+                "memberCount"
+              ]
+            },
+            "actions": [
+              "assignQuiz"
+            ],
+            "links": [
+              "teach-quizzes",
+              "cohorts"
+            ]
+          },
+          {
+            "id": "learner-comparison",
+            "title": "Learner comparison (practice estimates)",
+            "intent": "Compare members' average practice scores and attempts.",
+            "shows": {
+              "entity": "LearnerProfile",
+              "fields": [
+                "displayName",
+                "averageScore",
+                "attemptCount"
+              ],
+              "filter": "members of this cohort, by average score"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "weak-areas",
+            "title": "Weak domains and skills",
+            "intent": "See this cohort's weakest domains and reasoning skills as practice estimates.",
+            "shows": {
+              "entity": "Attempt",
+              "fields": [
+                "quiz.domain.name",
+                "quiz.skill",
+                "percent"
+              ],
+              "filter": "attempts by members of this cohort, averaged by domain and skill"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "members",
+            "title": "Members",
+            "intent": "The learners in this cohort; open one for their details, or assign a quiz to one learner.",
+            "shows": {
+              "entity": "LearnerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "accessActive",
+                "attemptCount",
+                "averageScore"
+              ],
+              "filter": "learners in this cohort"
+            },
+            "actions": [
+              "assignQuiz"
+            ],
+            "links": [
+              "teach-learner"
+            ],
+            "uses": [
+              "avatars"
+            ]
+          },
+          {
+            "id": "cohort-assignments",
+            "title": "Assignments",
+            "intent": "Quizzes assigned to this cohort and their state.",
+            "shows": {
+              "entity": "Assignment",
+              "fields": [
+                "reference",
+                "quiz.title",
+                "learner.displayName",
+                "dueAt",
+                "doneAt",
+                "closedAt"
+              ],
+              "filter": "assignments of this cohort, by due date"
+            },
+            "actions": [
+              "close"
+            ],
+            "links": [
+              "teach-assignment"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teach-learners",
+      "surface": "teach",
+      "path": "/teach/learners",
+      "title": "Learners",
+      "kind": "list",
+      "entity": "LearnerProfile",
+      "about": "Learners in the instructor's cohorts with access and activity; select rows and export as CSV.",
+      "lead": "Learners in your cohorts",
+      "empty": "No learners yet: the admin adds them to your cohorts.",
+      "custom": true,
+      "components": [
+        "bulkSelect"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "learner-search",
+            "title": "Find learners",
+            "intent": "Search and narrow the learners in my cohorts.",
+            "uses": [
+              "filters"
+            ]
+          },
+          {
+            "id": "learner-list",
+            "title": "My learners",
+            "intent": "Learners in my cohorts with access and activity; tick rows and export them as CSV.",
+            "shows": {
+              "entity": "LearnerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "cohort.name",
+                "pathway.name",
+                "accessActive",
+                "attemptCount",
+                "averageScore"
+              ],
+              "filter": "learners in my own cohorts, by name"
+            },
+            "links": [
+              "teach-learner"
+            ],
+            "uses": [
+              "dataTable"
+            ]
+          },
+          {
+            "id": "learners-empty",
+            "title": "No learners yet",
+            "intent": "Shown until the admin gives me a cohort with learners; explains there is nothing to see yet.",
+            "links": [
+              "cohorts"
+            ],
+            "uses": [
+              "emptyState"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teach-learner",
+      "surface": "teach",
+      "path": "/teach/learners/[id]",
+      "title": "Learner",
+      "kind": "record",
+      "entity": "LearnerProfile",
+      "about": "One learner: details, access, attempts, notes and assignments, read-only.",
+      "lead": "Everything this learner has done"
+    },
+    {
+      "id": "teach-attempts",
+      "surface": "teach",
+      "path": "/teach/attempts",
+      "title": "Attempts",
+      "kind": "list",
+      "entity": "Attempt",
+      "about": "Attempts by learners in the instructor's cohorts with score, date and time taken.",
+      "lead": "Every attempt in your cohorts",
+      "empty": "No attempts yet."
+    },
+    {
+      "id": "teach-attempt",
+      "surface": "teach",
+      "path": "/teach/attempts/[id]",
+      "title": "Attempt",
+      "kind": "record",
+      "entity": "Attempt",
+      "about": "One cohort learner's attempt with answers and score, read-only.",
+      "lead": "The answers behind a score"
+    },
+    {
+      "id": "teach-assignments",
+      "surface": "teach",
+      "path": "/teach/assignments",
+      "title": "Assignments",
+      "kind": "list",
+      "entity": "Assignment",
+      "about": "Assignments with due date and state; close open or done ones.",
+      "lead": "Quizzes you set and who has handed them in",
+      "empty": "You have not assigned a quiz yet. Open a cohort to assign one."
+    },
+    {
+      "id": "teach-assignment",
+      "surface": "teach",
+      "path": "/teach/assignments/[id]",
+      "title": "Assignment",
+      "kind": "record",
+      "entity": "Assignment",
+      "about": "One assignment with learner, quiz, due date, instruction and state, with Close.",
+      "lead": "One assignment in detail"
+    },
+    {
+      "id": "teach-notes",
+      "surface": "teach",
+      "path": "/teach/notes",
+      "title": "Learner notes",
+      "kind": "list",
+      "entity": "QuizNote",
+      "about": "Notes written by learners in the instructor's cohorts, read-only.",
+      "lead": "What your learners wrote about quizzes",
+      "empty": "No notes from your learners yet."
+    },
+    {
+      "id": "teach-quizzes",
+      "surface": "teach",
+      "path": "/teach/quizzes",
+      "title": "Quizzes",
+      "kind": "list",
+      "entity": "Quiz",
+      "about": "Published quizzes by domain, mode and difficulty to pick from when assigning.",
+      "lead": "Quizzes you can assign",
+      "empty": "No published quizzes yet."
+    },
+    {
+      "id": "teach-quiz",
+      "surface": "teach",
+      "path": "/teach/quizzes/[id]",
+      "title": "Quiz",
+      "kind": "record",
+      "entity": "Quiz",
+      "about": "One published quiz with its details and resources, read-only.",
+      "lead": "What this quiz covers"
+    },
+    {
+      "id": "teach-access",
+      "surface": "teach",
+      "path": "/teach/access",
+      "title": "Access",
+      "kind": "list",
+      "entity": "AccessGrant",
+      "about": "Access periods of learners with end dates, and a Grant access form to issue access to a learner with a reason.",
+      "lead": "Who can practise until when",
+      "empty": "No access periods yet.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "access-periods",
+            "title": "Access periods",
+            "intent": "Access periods of learners in my cohorts with their end dates and state.",
+            "shows": {
+              "entity": "AccessGrant",
+              "fields": [
+                "reference",
+                "learner.displayName",
+                "plan.name",
+                "source",
+                "startsAt",
+                "endsAt",
+                "periodDays",
+                "includesDiagnostics"
+              ],
+              "filter": "access grants of learners in my cohorts, soonest ending first"
+            },
+            "links": [
+              "teach-access-log",
+              "teach-learner"
+            ]
+          },
+          {
+            "id": "grant-access",
+            "title": "Grant access",
+            "intent": "Issue access to a learner with a reason, optionally with a plan and length in days.",
+            "shows": {
+              "entity": "AccessGrant",
+              "fields": [
+                "learner",
+                "plan",
+                "periodDays",
+                "reason"
+              ]
+            },
+            "actions": [
+              "grantAccess"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "teach-access-log",
+      "surface": "teach",
+      "path": "/teach/access-history",
+      "title": "Access history",
+      "kind": "list",
+      "entity": "AccessLog",
+      "about": "History of every grant and change to access.",
+      "lead": "Every change to access, in order",
+      "empty": "No access changes yet."
+    },
+    {
+      "id": "teach-inbox",
+      "surface": "teach",
+      "path": "/teach/notifications",
+      "title": "Inbox",
+      "kind": "inbox",
+      "about": "The instructor's notifications as a timeline."
+    },
+    {
+      "id": "teach-profile",
+      "surface": "teach",
+      "path": "/teach/profile",
+      "title": "Your details",
+      "kind": "settings",
+      "entity": "InstructorProfile",
+      "about": "The instructor edits name and bio.",
+      "lead": "How learners and the admin see you"
+    },
+    {
+      "id": "teach-settings",
+      "surface": "teach",
+      "path": "/teach/settings",
+      "title": "Account",
+      "kind": "settings",
+      "about": "Password, email, closing the account (accountSettings) and sessions.",
+      "lead": "Password, email and sign-in devices",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Instructor changes their password and email, or closes the account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "Instructor reviews the devices signed in and signs out ones they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "problem-board",
+      "surface": "studio",
+      "path": "/studio",
+      "title": "Problem reports",
+      "kind": "dashboard",
+      "entity": "ProblemReport",
+      "about": "Kanban triage board (board element) of problem reports in New, In review, Fixed and Rejected; move cards with Start review, Mark fixed and Reject (a note is needed), open one for its reviewer note.",
+      "custom": true,
+      "components": [
+        "kanban"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "report-board",
+            "title": "Problem reports",
+            "intent": "Triage reports by moving cards through New, In review, Fixed and Rejected; rejecting or fixing needs a note.",
+            "shows": {
+              "entity": "ProblemReport",
+              "fields": [
+                "reference",
+                "quiz.title",
+                "questionRef",
+                "reporter.displayName",
+                "details",
+                "reviewerNote"
+              ],
+              "filter": "all problem reports, in columns by state, newest first"
+            },
+            "actions": [
+              "problemReportFlow.startReview",
+              "problemReportFlow.markFixed",
+              "problemReportFlow.reject"
+            ],
+            "links": [
+              "problem-report"
+            ],
+            "uses": [
+              "board",
+              "rowActions",
+              "dialog"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "problem-report",
+      "surface": "studio",
+      "path": "/studio/reports/[id]",
+      "title": "Problem report",
+      "kind": "record",
+      "entity": "ProblemReport",
+      "about": "One report: quiz, question, what is wrong, reporter, reviewer note, the moves available now, and a thread of messages.",
+      "lead": "What was reported and how it was handled"
+    },
+    {
+      "id": "content-quizzes",
+      "surface": "studio",
+      "path": "/studio/quizzes",
+      "title": "Quizzes",
+      "kind": "list",
+      "entity": "Quiz",
+      "about": "All quizzes grouped by state with domain, mode and difficulty; search, filter and Ctrl+K search; New quiz.",
+      "lead": "Every quiz, draft to retired",
+      "empty": "No quizzes yet. Build the first one.",
+      "custom": true,
+      "components": [
+        "commandPalette"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "find-quiz",
+            "title": "Find a quiz",
+            "intent": "Search and filter the quizzes by mode, difficulty, domain and pathway; Ctrl+K jumps to any quiz.",
+            "links": [
+              "content-quiz"
+            ],
+            "uses": [
+              "commandPalette",
+              "filters"
+            ]
+          },
+          {
+            "id": "quizzes-by-state",
+            "title": "Quizzes by state",
+            "intent": "See every quiz grouped as Draft, Published and Retired, and open one to edit or publish.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "reference",
+                "title",
+                "domain.name",
+                "mode",
+                "difficulty",
+                "skill",
+                "timeLimitMinutes",
+                "totalPoints",
+                "publishedAt",
+                "retiredAt"
+              ],
+              "filter": "all quizzes, grouped by state (draft, published, retired), newest first, narrowed by the search and filters"
+            },
+            "links": [
+              "content-quiz"
+            ],
+            "uses": [
+              "tabs",
+              "dataTable"
+            ]
+          },
+          {
+            "id": "no-quizzes",
+            "title": "No quizzes yet",
+            "intent": "When nothing matches or no quiz exists, invite the content admin to clear filters or create the first quiz.",
+            "links": [
+              "content-quiz-new"
+            ]
+          },
+          {
+            "id": "new-quiz",
+            "title": "New quiz",
+            "intent": "Start a new quiz from the page header.",
+            "links": [
+              "content-quiz-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "content-quiz",
+      "surface": "studio",
+      "path": "/studio/quizzes/[id]",
+      "title": "Quiz",
+      "kind": "record",
+      "entity": "Quiz",
+      "about": "One quiz: form builder for questions (choice, number, short text, yes/no, with points), rich text explanation, video and audio players, resources, and Publish and Retire moves.",
+      "lead": "Build and publish this quiz",
+      "custom": true,
+      "components": [
+        "formBuilder",
+        "richText",
+        "videoPlayer",
+        "audioPlayer"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "quiz-summary",
+            "title": "Quiz summary",
+            "intent": "Read the quiz's reference, state, pathway, domain, mode, difficulty, skill and time limit, and publish or retire it.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "reference",
+                "title",
+                "pathway.name",
+                "domain.name",
+                "subtopic.name",
+                "mode",
+                "difficulty",
+                "skill",
+                "timeLimitMinutes",
+                "totalPoints",
+                "publishedAt",
+                "retiredAt"
+              ],
+              "filter": "this quiz"
+            },
+            "actions": [
+              "quizFlow.publish",
+              "quizFlow.retire"
+            ],
+            "uses": [
+              "keyValue",
+              "status"
+            ]
+          },
+          {
+            "id": "questions",
+            "title": "Questions",
+            "intent": "Build and edit the quiz's questions (choice, number, short text, yes/no, with points).",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "questions",
+                "totalPoints"
+              ],
+              "filter": "this quiz"
+            },
+            "uses": [
+              "formBuilder"
+            ]
+          },
+          {
+            "id": "explanation",
+            "title": "Explanation",
+            "intent": "Write the explanation learners read after submitting; it is needed before publishing.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "explanation"
+              ],
+              "filter": "this quiz"
+            },
+            "uses": [
+              "richText"
+            ]
+          },
+          {
+            "id": "media",
+            "title": "Media and files",
+            "intent": "Check the diagram, log file, video and audio clips that go with the questions.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "diagram",
+                "logFile",
+                "videoClip",
+                "audioClip"
+              ],
+              "filter": "this quiz"
+            },
+            "uses": [
+              "mediaPlayer",
+              "fileInput"
+            ]
+          },
+          {
+            "id": "quiz-resources",
+            "title": "Learning resources",
+            "intent": "See the learning links attached to this quiz and add or edit them.",
+            "shows": {
+              "entity": "Resource",
+              "fields": [
+                "title",
+                "url"
+              ],
+              "filter": "resources of this quiz"
+            },
+            "links": [
+              "resource-new",
+              "resource-edit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "content-quiz-new",
+      "surface": "studio",
+      "path": "/studio/quizzes/new",
+      "title": "New quiz",
+      "kind": "form",
+      "entity": "Quiz",
+      "about": "Create a quiz: title, pathway, domain and subtopic, mode, difficulty, reasoning skill, time limit, media, rich text explanation, questions in the form builder and total points.",
+      "lead": "Start a new draft quiz",
+      "custom": true,
+      "components": [
+        "formBuilder",
+        "richText"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "quiz-basics",
+            "title": "Quiz basics",
+            "intent": "Name the quiz and place it in a pathway, domain and subtopic.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "title",
+                "pathway",
+                "domain",
+                "subtopic"
+              ]
+            }
+          },
+          {
+            "id": "quiz-setup",
+            "title": "Mode, difficulty and timing",
+            "intent": "Choose the mode, difficulty, reasoning skill and time limit.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "mode",
+                "difficulty",
+                "skill",
+                "timeLimitMinutes"
+              ]
+            }
+          },
+          {
+            "id": "quiz-media",
+            "title": "Media",
+            "intent": "Attach a diagram, log file, audio clip or video clip to the quiz.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "diagram",
+                "logFile",
+                "audioClip",
+                "videoClip"
+              ]
+            },
+            "uses": [
+              "upload"
+            ]
+          },
+          {
+            "id": "quiz-explanation",
+            "title": "Explanation",
+            "intent": "Write the explanation shown after a learner submits.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "explanation"
+              ]
+            },
+            "uses": [
+              "richText"
+            ]
+          },
+          {
+            "id": "quiz-questions",
+            "title": "Questions and points",
+            "intent": "Build the questions and set the total points, then save the quiz as a draft.",
+            "shows": {
+              "entity": "Quiz",
+              "fields": [
+                "questions",
+                "totalPoints"
+              ]
+            },
+            "links": [
+              "content-quizzes"
+            ],
+            "uses": [
+              "formBuilder"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "content-domains",
+      "surface": "studio",
+      "path": "/studio/domains",
+      "title": "Domains",
+      "kind": "list",
+      "entity": "Domain",
+      "about": "Domains and subtopics by pathway with covers and icons; New domain.",
+      "lead": "How each pathway is divided",
+      "empty": "No domains yet. Add one.",
+      "map": {
+        "sections": [
+          {
+            "id": "domains",
+            "title": "Domains",
+            "intent": "Domains and subtopics by pathway; import many from a spreadsheet.",
+            "shows": {
+              "entity": "Domain",
+              "fields": [
+                "name",
+                "pathway.name",
+                "parentDomain.name"
+              ]
+            },
+            "links": [
+              "import-domains",
+              "domain-new",
+              "domain-edit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "domain-new",
+      "surface": "studio",
+      "path": "/studio/domains/new",
+      "title": "New domain",
+      "kind": "form",
+      "entity": "Domain",
+      "about": "Create a domain or a subtopic under a parent domain.",
+      "lead": "A topic that quizzes belong to"
+    },
+    {
+      "id": "domain-edit",
+      "surface": "studio",
+      "path": "/studio/domains/[id]",
+      "title": "Edit domain",
+      "kind": "form",
+      "entity": "Domain",
+      "about": "Edit or delete one domain.",
+      "lead": "Change this domain",
+      "map": {
+        "sections": [
+          {
+            "id": "domain-form",
+            "title": "Edit domain",
+            "intent": "Content admin changes the domain's name, pathway, parent domain, description, cover and icon, then saves.",
+            "shows": {
+              "entity": "Domain",
+              "fields": [
+                "name",
+                "pathway",
+                "parentDomain",
+                "description",
+                "cover",
+                "icon"
+              ],
+              "filter": "the domain being edited"
+            },
+            "links": [
+              "content-domains"
+            ]
+          },
+          {
+            "id": "delete-domain",
+            "title": "Delete this domain",
+            "intent": "Content admin deletes the domain after confirming in a dialog.",
+            "links": [
+              "content-domains"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "content-resources",
+      "surface": "studio",
+      "path": "/studio/resources",
+      "title": "Learning resources",
+      "kind": "list",
+      "entity": "Resource",
+      "about": "Learning links attached to quizzes; New resource.",
+      "lead": "Reading shown beside quizzes",
+      "empty": "No resources yet. Attach a link to a quiz.",
+      "map": {
+        "sections": [
+          {
+            "id": "resources",
+            "title": "Learning resources",
+            "intent": "Learning links attached to quizzes; import many from a spreadsheet.",
+            "shows": {
+              "entity": "Resource",
+              "fields": [
+                "title",
+                "url",
+                "quiz.title"
+              ]
+            },
+            "links": [
+              "import-resources",
+              "resource-new",
+              "resource-edit"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "resource-new",
+      "surface": "studio",
+      "path": "/studio/resources/new",
+      "title": "New resource",
+      "kind": "form",
+      "entity": "Resource",
+      "about": "Add a learning link to a quiz.",
+      "lead": "A link learners see with the quiz"
+    },
+    {
+      "id": "resource-edit",
+      "surface": "studio",
+      "path": "/studio/resources/[id]",
+      "title": "Edit resource",
+      "kind": "form",
+      "entity": "Resource",
+      "about": "Edit or delete one learning link.",
+      "lead": "Change this link",
+      "map": {
+        "sections": [
+          {
+            "id": "resource-form",
+            "title": "Edit learning link",
+            "intent": "Content admin changes the link's title, URL and the quiz it belongs to, then saves.",
+            "shows": {
+              "entity": "Resource",
+              "fields": [
+                "title",
+                "url",
+                "quiz"
+              ],
+              "filter": "the resource being edited"
+            },
+            "links": [
+              "content-resources"
+            ]
+          },
+          {
+            "id": "delete-resource",
+            "title": "Delete this link",
+            "intent": "Content admin removes the learning link after confirming in a dialog.",
+            "links": [
+              "content-resources"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "content-pathways",
+      "surface": "studio",
+      "path": "/studio/pathways",
+      "title": "Pathways",
+      "kind": "list",
+      "entity": "Pathway",
+      "about": "Pathways with covers, read-only for content admins.",
+      "lead": "The pathways content belongs to",
+      "empty": "No pathways yet."
+    },
+    {
+      "id": "studio-inbox",
+      "surface": "studio",
+      "path": "/studio/notifications",
+      "title": "Inbox",
+      "kind": "inbox",
+      "about": "Notifications as a timeline, including new problem reports."
+    },
+    {
+      "id": "studio-settings",
+      "surface": "studio",
+      "path": "/studio/settings",
+      "title": "Account",
+      "kind": "settings",
+      "about": "Password, email, closing the account (accountSettings) and sessions.",
+      "lead": "Password, email and sign-in devices",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Content admin changes their password and email, or closes the account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "Content admin reviews the devices signed in and signs out ones they don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-dashboard",
+      "surface": "admin",
+      "path": "/admin",
+      "title": "Platform overview",
+      "roles": "ADMIN",
+      "kind": "dashboard",
+      "about": "Admin home: a queue of access expiring in 14 days with Extend buttons, a ruled strip of figures (active learners, enrolments), payments by plan chart, enrolments over time, and average practice scores by pathway.",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "expiring-access",
+            "title": "Access expiring in 14 days",
+            "intent": "Work the queue of access ending soon and extend it.",
+            "shows": {
+              "entity": "AccessGrant",
+              "fields": [
+                "learner.displayName",
+                "plan.name",
+                "source",
+                "endsAt",
+                "reference"
+              ],
+              "filter": "active grants ending within 14 days, soonest first"
+            },
+            "actions": [
+              "accessGrantFlow.extend"
+            ],
+            "links": [
+              "admin-access-record",
+              "admin-access"
+            ],
+            "uses": [
+              "rowActions"
+            ]
+          },
+          {
+            "id": "key-figures",
+            "title": "Key figures",
+            "intent": "Lead with active learners and enrolments.",
+            "uses": [
+              "figures"
+            ]
+          },
+          {
+            "id": "payments-by-plan",
+            "title": "Payments by plan",
+            "intent": "Compare demo payment totals across plans.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "plan.name",
+                "amount"
+              ],
+              "filter": "all payments, totalled by plan"
+            },
+            "links": [
+              "admin-payments"
+            ],
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "enrolments-over-time",
+            "title": "Enrolments over time",
+            "intent": "Follow how many learners enrolled over time.",
+            "shows": {
+              "entity": "Payment",
+              "fields": [
+                "paidAt",
+                "plan.name"
+              ],
+              "filter": "payments by month"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "scores-by-pathway",
+            "title": "Average practice score by pathway",
+            "intent": "Compare average practice estimate scores across pathways; every figure is a practice estimate.",
+            "shows": {
+              "entity": "Attempt",
+              "fields": [
+                "quiz.pathway.name",
+                "percent"
+              ],
+              "filter": "all attempts, averaged by pathway"
+            },
+            "links": [
+              "admin-attempts"
+            ],
+            "uses": [
+              "chart"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-learners",
+      "surface": "admin",
+      "path": "/admin/learners",
+      "title": "Learners",
+      "roles": "ADMIN",
+      "kind": "list",
+      "entity": "LearnerProfile",
+      "about": "Search all learners with pathway, cohort and access; select rows and export as CSV; New learner.",
+      "lead": "Every learner account",
+      "empty": "No learners yet.",
+      "custom": true,
+      "components": [
+        "bulkSelect"
+      ],
+      "map": {
+        "sections": [
+          {
+            "id": "find-learners",
+            "title": "Find learners",
+            "intent": "Search learners by name or email and filter by pathway, cohort and access.",
+            "uses": [
+              "searchBar",
+              "filters"
+            ]
+          },
+          {
+            "id": "learner-list",
+            "title": "All learners",
+            "intent": "Browse every learner, select rows and export them as CSV, or open one.",
+            "shows": {
+              "entity": "LearnerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "pathway.name",
+                "cohort.name",
+                "accessActive",
+                "diagnosticsIncluded",
+                "attemptCount",
+                "averageScore"
+              ],
+              "filter": "all learners matching the search and filters, by name"
+            },
+            "links": [
+              "admin-learner",
+              "admin-learner-new"
+            ],
+            "uses": [
+              "dataTable",
+              "pagination"
+            ]
+          },
+          {
+            "id": "no-learners",
+            "title": "No learners found",
+            "intent": "When nothing matches, offer to clear filters or create a learner.",
+            "links": [
+              "admin-learner-new"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-learner",
+      "surface": "admin",
+      "path": "/admin/learners/[id]",
+      "title": "Learner",
+      "kind": "record",
+      "entity": "LearnerProfile",
+      "about": "One learner: details, cohort, access periods, payments, attempts and edit.",
+      "lead": "Everything about this learner"
+    },
+    {
+      "id": "admin-learner-new",
+      "surface": "admin",
+      "path": "/admin/learners/new",
+      "title": "New learner",
+      "kind": "form",
+      "entity": "LearnerProfile",
+      "about": "Create a learner profile with name, email and pathway.",
+      "lead": "Add a learner by hand"
+    },
+    {
+      "id": "admin-instructors",
+      "surface": "admin",
+      "path": "/admin/instructors",
+      "title": "Instructors",
+      "kind": "list",
+      "entity": "InstructorProfile",
+      "about": "Instructor directory with email and cohorts.",
+      "lead": "Everyone who teaches",
+      "empty": "No instructors have signed up yet."
+    },
+    {
+      "id": "admin-instructor",
+      "surface": "admin",
+      "path": "/admin/instructors/[id]",
+      "title": "Instructor",
+      "kind": "record",
+      "entity": "InstructorProfile",
+      "about": "One instructor with bio and their cohorts; edit.",
+      "lead": "An instructor and their cohorts"
+    },
+    {
+      "id": "admin-cohorts",
+      "surface": "admin",
+      "path": "/admin/cohorts",
+      "title": "Cohorts",
+      "kind": "list",
+      "entity": "Cohort",
+      "about": "All cohorts with instructor, pathway, start date and learner count; New cohort.",
+      "lead": "Every cohort and who runs it",
+      "empty": "No cohorts yet. Create one and give it an instructor."
+    },
+    {
+      "id": "admin-cohort",
+      "surface": "admin",
+      "path": "/admin/cohorts/[id]",
+      "title": "Cohort",
+      "roles": "ADMIN",
+      "kind": "record",
+      "entity": "Cohort",
+      "about": "One cohort: members, learner comparison, assignments, Add a learner (a learner may be in only one cohort) and Assign a quiz.",
+      "lead": "Members and work of this cohort",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "cohort-summary",
+            "title": "Cohort",
+            "intent": "See which instructor and pathway this cohort belongs to, when it starts and how many learners it has.",
+            "shows": {
+              "entity": "Cohort",
+              "fields": [
+                "name",
+                "instructor.displayName",
+                "pathway.name",
+                "startsOn",
+                "memberCount"
+              ]
+            },
+            "links": [
+              "admin-cohorts",
+              "admin-instructor"
+            ]
+          },
+          {
+            "id": "cohort-members",
+            "title": "Members",
+            "intent": "See the learners in this cohort and add another; a learner can be in only one cohort.",
+            "shows": {
+              "entity": "LearnerProfile",
+              "fields": [
+                "displayName",
+                "email",
+                "accessActive",
+                "averageScore",
+                "attemptCount"
+              ],
+              "filter": "learners in this cohort, by name"
+            },
+            "actions": [
+              "addLearnerToCohort"
+            ],
+            "links": [
+              "admin-learner"
+            ]
+          },
+          {
+            "id": "learner-comparison",
+            "title": "Learner comparison (practice estimate)",
+            "intent": "Compare the cohort's learners by average practice score and attempts.",
+            "shows": {
+              "entity": "LearnerProfile",
+              "fields": [
+                "displayName",
+                "averageScore",
+                "attemptCount"
+              ],
+              "filter": "learners in this cohort, highest average score first"
+            },
+            "uses": [
+              "chart"
+            ]
+          },
+          {
+            "id": "cohort-assignments",
+            "title": "Assignments",
+            "intent": "Review the quizzes assigned to this cohort and its learners, and assign another.",
+            "shows": {
+              "entity": "Assignment",
+              "fields": [
+                "quiz.title",
+                "learner.displayName",
+                "dueAt",
+                "doneAt",
+                "closedAt"
+              ],
+              "filter": "assignments of this cohort, by due date"
+            },
+            "actions": [
+              "assignQuiz"
+            ],
+            "links": [
+              "admin-assignments"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-cohort-new",
+      "surface": "admin",
+      "path": "/admin/cohorts/new",
+      "title": "New cohort",
+      "kind": "form",
+      "entity": "Cohort",
+      "about": "Create a cohort with name, instructor, pathway and start date.",
+      "lead": "Group learners under one instructor"
+    },
+    {
+      "id": "admin-plans",
+      "surface": "admin",
+      "path": "/admin/plans",
+      "title": "Plans",
+      "kind": "list",
+      "entity": "Plan",
+      "about": "Plans with price, length, renewal discount, diagnostics and on-sale state; New plan.",
+      "lead": "What learners can buy",
+      "empty": "No plans yet. Add one."
+    },
+    {
+      "id": "admin-plan-new",
+      "surface": "admin",
+      "path": "/admin/plans/new",
+      "title": "New plan",
+      "kind": "form",
+      "entity": "Plan",
+      "about": "Create a plan.",
+      "lead": "Price, length and what is included"
+    },
+    {
+      "id": "admin-plan-edit",
+      "surface": "admin",
+      "path": "/admin/plans/[id]",
+      "title": "Edit plan",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Plan",
+      "about": "Edit a plan or take it off sale.",
+      "lead": "Change this plan",
+      "map": {
+        "sections": [
+          {
+            "id": "plan-form",
+            "title": "Edit plan",
+            "intent": "Admin changes the plan's name, price, length in days, renewal discount and diagnostics, then saves.",
+            "shows": {
+              "entity": "Plan",
+              "fields": [
+                "name",
+                "price",
+                "lengthDays",
+                "renewalDiscountPercent",
+                "includesDiagnostics"
+              ],
+              "filter": "the plan being edited"
+            },
+            "links": [
+              "admin-plans"
+            ]
+          },
+          {
+            "id": "on-sale",
+            "title": "On sale",
+            "intent": "Admin switches the plan on or off sale; off sale hides it from learners buying.",
+            "shows": {
+              "entity": "Plan",
+              "fields": [
+                "active"
+              ],
+              "filter": "the plan being edited"
+            },
+            "links": [
+              "admin-plans"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-pathways",
+      "surface": "admin",
+      "path": "/admin/pathways",
+      "title": "Pathways",
+      "kind": "list",
+      "entity": "Pathway",
+      "about": "Pathways with cover and open state; New pathway.",
+      "lead": "The pathways on the platform",
+      "empty": "No pathways yet. Create the first."
+    },
+    {
+      "id": "admin-pathway-new",
+      "surface": "admin",
+      "path": "/admin/pathways/new",
+      "title": "New pathway",
+      "kind": "form",
+      "entity": "Pathway",
+      "about": "Create a pathway with name, description, cover and open state.",
+      "lead": "A body of learning with its own content"
+    },
+    {
+      "id": "admin-pathway-edit",
+      "surface": "admin",
+      "path": "/admin/pathways/[id]",
+      "title": "Edit pathway",
+      "roles": "ADMIN",
+      "kind": "form",
+      "entity": "Pathway",
+      "about": "Edit a pathway or close it to learners.",
+      "lead": "Change this pathway",
+      "map": {
+        "sections": [
+          {
+            "id": "pathway-details",
+            "title": "Pathway details",
+            "intent": "Edit the pathway's name, description and cover, then save.",
+            "shows": {
+              "entity": "Pathway",
+              "fields": [
+                "name",
+                "description",
+                "cover",
+                "slug"
+              ],
+              "filter": "the one pathway being edited"
+            },
+            "links": [
+              "admin-pathways"
+            ],
+            "uses": [
+              "fileInput"
+            ]
+          },
+          {
+            "id": "open-state",
+            "title": "Open to learners",
+            "intent": "Close the pathway to learners or reopen it by switching its open state, then save.",
+            "shows": {
+              "entity": "Pathway",
+              "fields": [
+                "active"
+              ],
+              "filter": "the one pathway being edited"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-payments",
+      "surface": "admin",
+      "path": "/admin/payments",
+      "title": "Payments",
+      "kind": "list",
+      "entity": "Payment",
+      "about": "All demo payments by learner, plan, amount and date.",
+      "lead": "Every demo payment",
+      "empty": "No payments yet."
+    },
+    {
+      "id": "admin-payment",
+      "surface": "admin",
+      "path": "/admin/payments/[id]",
+      "title": "Payment",
+      "kind": "record",
+      "entity": "Payment",
+      "about": "One demo payment with learner, plan, amount and card ending.",
+      "lead": "A single demo payment"
+    },
+    {
+      "id": "admin-access",
+      "surface": "admin",
+      "path": "/admin/access",
+      "title": "Access",
+      "kind": "list",
+      "entity": "AccessGrant",
+      "about": "Who has access until when, grouped by state; Grant access.",
+      "lead": "Every access period",
+      "empty": "No access periods yet."
+    },
+    {
+      "id": "admin-access-record",
+      "surface": "admin",
+      "path": "/admin/access/[id]",
+      "title": "Access period",
+      "kind": "record",
+      "entity": "AccessGrant",
+      "about": "One access period with its history timeline and the moves Extend, Reactivate and Revoke (revoking needs a note).",
+      "lead": "Change this learner's access"
+    },
+    {
+      "id": "admin-grant-access",
+      "surface": "admin",
+      "path": "/admin/access/grant",
+      "title": "Grant access",
+      "kind": "form",
+      "entity": "AccessGrant",
+      "about": "Grant access to a learner using the Grant access action: optional plan, length in days (empty for no end date), and a reason.",
+      "lead": "Give a learner time on the platform",
+      "custom": true,
+      "map": {
+        "sections": [
+          {
+            "id": "grant-form",
+            "title": "Grant access",
+            "intent": "Choose a learner, optionally a plan and a length in days (empty for no end date), give a reason and grant access.",
+            "shows": {
+              "entity": "AccessGrant",
+              "fields": [
+                "learner",
+                "plan",
+                "periodDays",
+                "reason"
+              ]
+            },
+            "actions": [
+              "grantAccess"
+            ],
+            "links": [
+              "admin-access"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-access-log",
+      "surface": "admin",
+      "path": "/admin/access-history",
+      "title": "Access history",
+      "kind": "list",
+      "entity": "AccessLog",
+      "about": "History of every grant, extension, reactivation and revocation.",
+      "lead": "Every change to access",
+      "empty": "No access changes yet."
+    },
+    {
+      "id": "admin-attempts",
+      "surface": "admin",
+      "path": "/admin/attempts",
+      "title": "Attempts",
+      "kind": "list",
+      "entity": "Attempt",
+      "about": "Every attempt with learner, quiz, score and date.",
+      "lead": "All practice attempts",
+      "empty": "No attempts yet."
+    },
+    {
+      "id": "admin-assignments",
+      "surface": "admin",
+      "path": "/admin/assignments",
+      "title": "Assignments",
+      "kind": "list",
+      "entity": "Assignment",
+      "about": "All assignments with cohort, learner, due date and state; close one.",
+      "lead": "Quizzes set across cohorts",
+      "empty": "No assignments yet."
+    },
+    {
+      "id": "admin-people",
+      "surface": "admin",
+      "path": "/admin/people",
+      "title": "People",
+      "kind": "settings",
+      "about": "Accounts and invitations (userAdmin): invite content admins and manage accounts.",
+      "lead": "Accounts and invitations",
+      "map": {
+        "sections": [
+          {
+            "id": "accounts",
+            "title": "Accounts",
+            "intent": "Search all accounts, invite content admins and manage existing accounts.",
+            "uses": [
+              "userAdmin"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-inbox",
+      "surface": "admin",
+      "path": "/admin/notifications",
+      "title": "Inbox",
+      "kind": "inbox",
+      "about": "Notifications as a timeline."
+    },
+    {
+      "id": "admin-settings",
+      "surface": "admin",
+      "path": "/admin/settings",
+      "title": "Account",
+      "kind": "settings",
+      "about": "Password, email, closing the account (accountSettings) and sessions.",
+      "lead": "Password, email and sign-in devices",
+      "map": {
+        "sections": [
+          {
+            "id": "account",
+            "title": "Your account",
+            "intent": "Change your name, email and password, or close the account.",
+            "uses": [
+              "accountSettings"
+            ]
+          },
+          {
+            "id": "devices",
+            "title": "Signed-in devices",
+            "intent": "Review the devices signed in to this account and sign out any you don't recognise.",
+            "uses": [
+              "sessions"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "learner-messages",
+      "surface": "learn",
+      "path": "/learn/messages",
+      "title": "Messages",
+      "kind": "messages",
+      "about": "Conversations, including those about a learner's problem reports."
+    },
+    {
+      "id": "teach-messages",
+      "surface": "teach",
+      "path": "/teach/messages",
+      "title": "Messages",
+      "kind": "messages",
+      "about": "The instructor's conversations."
+    },
+    {
+      "id": "studio-messages",
+      "surface": "studio",
+      "path": "/studio/messages",
+      "title": "Messages",
+      "kind": "messages",
+      "about": "Conversations on problem reports."
+    },
+    {
+      "id": "admin-messages",
+      "surface": "admin",
+      "path": "/admin/messages",
+      "title": "Messages",
+      "kind": "messages",
+      "about": "The admin's conversations."
+    },
+    {
+      "id": "import-domains",
+      "surface": "studio",
+      "path": "/studio/domains/import",
+      "title": "Import domains",
+      "kind": "settings",
+      "entity": "Domain",
+      "about": "Import domains from a CSV or Excel spreadsheet: map the columns, see a dry run with an error for each bad row, then run it.",
+      "lead": "Bring domains in from a spreadsheet",
+      "map": {
+        "sections": [
+          {
+            "id": "import",
+            "title": "Import domains",
+            "intent": "Upload a spreadsheet, map its columns, review the dry run's errors per row, then run the import.",
+            "links": [
+              "content-domains"
+            ],
+            "uses": [
+              "importWizard"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "import-resources",
+      "surface": "studio",
+      "path": "/studio/resources/import",
+      "title": "Import learning resources",
+      "kind": "settings",
+      "entity": "Resource",
+      "about": "Import learning resources from a CSV or Excel spreadsheet: map the columns, see a dry run with an error for each bad row, then run it.",
+      "lead": "Bring learning links in from a spreadsheet",
+      "map": {
+        "sections": [
+          {
+            "id": "import",
+            "title": "Import learning resources",
+            "intent": "Upload a spreadsheet, map its columns, review the dry run's errors per row, then run the import.",
+            "links": [
+              "content-resources"
+            ],
+            "uses": [
+              "importWizard"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "admin-audit-log",
+      "surface": "admin",
+      "path": "/admin/audit-log",
+      "title": "Audit log",
+      "kind": "settings",
+      "about": "Every change to plans, access records, quizzes, cohorts, pathways and learner records: who, when, and what changed from what to what, newest first.",
+      "lead": "Who changed what, and when",
+      "map": {
+        "sections": [
+          {
+            "id": "audit",
+            "title": "Audit log",
+            "intent": "Newest first: who made each change, when, and each field's before and after.",
+            "uses": [
+              "activityLog"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "surfaces": {
+    "entry": {
+      "layout": "storefront",
+      "access": "public",
+      "basePath": "/",
+      "home": "public-home"
+    },
+    "learn": {
+      "layout": "account",
+      "access": "LEARNER",
+      "basePath": "/learn",
+      "home": "learner-dashboard",
+      "menu": "learn"
+    },
+    "teach": {
+      "layout": "console",
+      "access": "INSTRUCTOR",
+      "basePath": "/teach",
+      "home": "cohort-overview",
+      "menu": "teach"
+    },
+    "studio": {
+      "layout": "console",
+      "access": "CONTENT_ADMIN|ADMIN",
+      "basePath": "/studio",
+      "home": "problem-board",
+      "menu": "studio"
+    },
+    "admin": {
+      "layout": "console",
+      "access": "ADMIN",
+      "basePath": "/admin",
+      "home": "admin-dashboard",
+      "menu": "admin"
+    }
+  },
+  "navbar": {
+    "account": {
+      "signedOut": [
+        {
+          "label": "Sign in",
+          "page": "sign-in",
+          "icon": "KeyRound"
+        }
+      ],
+      "byRole": {
+        "LEARNER": [
+          {
+            "label": "Account",
+            "page": "learner-settings",
+            "icon": "Settings"
+          }
+        ],
+        "INSTRUCTOR": [
+          {
+            "label": "Account",
+            "page": "teach-settings",
+            "icon": "Settings"
+          }
+        ],
+        "CONTENT_ADMIN": [],
+        "ADMIN": []
+      }
+    }
+  },
+  "footer": {
+    "about": "Opsgrade is practice only. It is not an official certification and never predicts an exam result.",
+    "columns": [
+      {
+        "title": "Opsgrade",
+        "links": [
+          {
+            "label": "Pricing",
+            "page": "pricing"
+          },
+          {
+            "label": "Sign in",
+            "page": "sign-in"
+          },
+          {
+            "label": "Join",
+            "page": "join"
+          }
+        ]
+      }
+    ]
+  },
+  "menus": {
+    "learn": [
+      {
+        "label": "Practise",
+        "items": [
+          {
+            "label": "My progress",
+            "page": "learner-dashboard",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Quizzes",
+            "page": "quiz-catalog",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Assigned to me",
+            "page": "learner-assignments",
+            "icon": "ClipboardList",
+            "badge": {
+              "entity": "Assignment",
+              "states": [
+                "OPEN"
+              ]
+            }
+          },
+          {
+            "label": "Attempt history",
+            "page": "attempts",
+            "icon": "History"
+          },
+          {
+            "label": "Bookmarks",
+            "page": "bookmarks",
+            "icon": "Bookmark"
+          },
+          {
+            "label": "My notes",
+            "page": "notes",
+            "icon": "StickyNote"
+          }
+        ]
+      },
+      {
+        "label": "Library",
+        "items": [
+          {
+            "label": "Pathways",
+            "page": "learner-pathways",
+            "icon": "Route"
+          }
+        ]
+      },
+      {
+        "label": "Plan",
+        "items": [
+          {
+            "label": "Plans",
+            "page": "plans-buy",
+            "icon": "Ticket"
+          },
+          {
+            "label": "My access",
+            "page": "my-access",
+            "icon": "CalendarClock"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Inbox",
+            "page": "learner-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Messages",
+            "page": "learner-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Your details",
+            "page": "learner-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "teach": [
+      {
+        "label": "Cohorts",
+        "items": [
+          {
+            "label": "My cohorts",
+            "page": "cohort-overview",
+            "icon": "Gauge"
+          },
+          {
+            "label": "Cohorts",
+            "page": "cohorts",
+            "icon": "Users"
+          },
+          {
+            "label": "Learners",
+            "page": "teach-learners",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Attempts",
+            "page": "teach-attempts",
+            "icon": "History"
+          },
+          {
+            "label": "Learner notes",
+            "page": "teach-notes",
+            "icon": "StickyNote"
+          }
+        ]
+      },
+      {
+        "label": "Set work",
+        "items": [
+          {
+            "label": "Assignments",
+            "page": "teach-assignments",
+            "icon": "ClipboardList"
+          },
+          {
+            "label": "Quizzes",
+            "page": "teach-quizzes",
+            "icon": "ListChecks"
+          }
+        ]
+      },
+      {
+        "label": "Access",
+        "items": [
+          {
+            "label": "Access",
+            "page": "teach-access",
+            "icon": "KeyRound"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Inbox",
+            "page": "teach-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Messages",
+            "page": "teach-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Your details",
+            "page": "teach-profile",
+            "icon": "IdCard"
+          }
+        ]
+      }
+    ],
+    "studio": [
+      {
+        "label": "Triage",
+        "items": [
+          {
+            "label": "Problem reports",
+            "page": "problem-board",
+            "icon": "Bug",
+            "badge": {
+              "entity": "ProblemReport",
+              "states": [
+                "NEW"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "label": "Content",
+        "items": [
+          {
+            "label": "Quizzes",
+            "page": "content-quizzes",
+            "icon": "ListChecks"
+          },
+          {
+            "label": "Domains",
+            "page": "content-domains",
+            "icon": "Layers"
+          },
+          {
+            "label": "Learning resources",
+            "page": "content-resources",
+            "icon": "Link"
+          },
+          {
+            "label": "Pathways",
+            "page": "content-pathways",
+            "icon": "Route"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Inbox",
+            "page": "studio-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Messages",
+            "page": "studio-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Account",
+            "page": "studio-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ],
+    "admin": [
+      {
+        "label": "Overview",
+        "items": [
+          {
+            "label": "Platform overview",
+            "page": "admin-dashboard",
+            "icon": "Gauge"
+          }
+        ]
+      },
+      {
+        "label": "People",
+        "items": [
+          {
+            "label": "Learners",
+            "page": "admin-learners",
+            "icon": "GraduationCap"
+          },
+          {
+            "label": "Instructors",
+            "page": "admin-instructors",
+            "icon": "Presentation"
+          },
+          {
+            "label": "Cohorts",
+            "page": "admin-cohorts",
+            "icon": "Users"
+          },
+          {
+            "label": "People",
+            "page": "admin-people",
+            "icon": "UserCog"
+          }
+        ]
+      },
+      {
+        "label": "Plans and access",
+        "items": [
+          {
+            "label": "Plans",
+            "page": "admin-plans",
+            "icon": "Ticket"
+          },
+          {
+            "label": "Access",
+            "page": "admin-access",
+            "icon": "KeyRound"
+          }
+        ]
+      },
+      {
+        "label": "Learning",
+        "items": [
+          {
+            "label": "Pathways",
+            "page": "admin-pathways",
+            "icon": "Route"
+          }
+        ]
+      },
+      {
+        "label": "Records",
+        "items": [
+          {
+            "label": "Audit log",
+            "page": "admin-audit-log",
+            "icon": "ScrollText"
+          }
+        ]
+      },
+      {
+        "label": "You",
+        "items": [
+          {
+            "label": "Inbox",
+            "page": "admin-inbox",
+            "icon": "Bell",
+            "badge": "unread"
+          },
+          {
+            "label": "Messages",
+            "page": "admin-messages",
+            "icon": "MessagesSquare"
+          },
+          {
+            "label": "Account",
+            "page": "admin-settings",
+            "icon": "Settings"
+          }
+        ]
+      }
+    ]
+  },
+  "labels": {
+    "entities": {
+      "Pathway": {
+        "name": "Pathway",
+        "plural": "Pathways",
+        "icon": "Route"
+      },
+      "Domain": {
+        "name": "Domain",
+        "plural": "Domains",
+        "icon": "Layers"
+      },
+      "Quiz": {
+        "name": "Quiz",
+        "plural": "Quizzes",
+        "icon": "ListChecks"
+      },
+      "Resource": {
+        "name": "Learning resource",
+        "plural": "Learning resources",
+        "icon": "Link"
+      },
+      "ProblemReport": {
+        "name": "Problem report",
+        "plural": "Problem reports",
+        "icon": "Bug"
+      },
+      "LearnerProfile": {
+        "name": "Learner",
+        "plural": "Learners",
+        "icon": "GraduationCap"
+      },
+      "Attempt": {
+        "name": "Attempt",
+        "plural": "Attempts",
+        "icon": "History"
+      },
+      "Bookmark": {
+        "name": "Bookmark",
+        "plural": "Bookmarks",
+        "icon": "Bookmark"
+      },
+      "QuizNote": {
+        "name": "Note",
+        "plural": "Notes",
+        "icon": "StickyNote"
+      },
+      "Cohort": {
+        "name": "Cohort",
+        "plural": "Cohorts",
+        "icon": "Users"
+      },
+      "Assignment": {
+        "name": "Assignment",
+        "plural": "Assignments",
+        "icon": "ClipboardList"
+      },
+      "InstructorProfile": {
+        "name": "Instructor",
+        "plural": "Instructors",
+        "icon": "Presentation"
+      },
+      "Plan": {
+        "name": "Plan",
+        "plural": "Plans",
+        "icon": "Ticket"
+      },
+      "Payment": {
+        "name": "Payment",
+        "plural": "Payments",
+        "icon": "CreditCard"
+      },
+      "AccessGrant": {
+        "name": "Access",
+        "plural": "Access periods",
+        "icon": "KeyRound"
+      },
+      "AccessLog": {
+        "name": "Access change",
+        "plural": "Access history",
+        "icon": "ScrollText"
+      }
+    },
+    "states": {
+      "quizFlow": {
+        "DRAFT": {
+          "text": "Draft",
+          "tone": "muted",
+          "icon": "Pencil"
+        },
+        "PUBLISHED": {
+          "text": "Published",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "RETIRED": {
+          "text": "Retired",
+          "tone": "neutral",
+          "icon": "Archive"
+        }
+      },
+      "problemReportFlow": {
+        "NEW": {
+          "text": "New",
+          "tone": "info",
+          "icon": "CircleDot"
+        },
+        "IN_REVIEW": {
+          "text": "In review",
+          "tone": "warning",
+          "icon": "Search"
+        },
+        "FIXED": {
+          "text": "Fixed",
+          "tone": "success",
+          "icon": "CheckCircle2"
+        },
+        "REJECTED": {
+          "text": "Rejected",
+          "tone": "neutral",
+          "icon": "XCircle"
+        }
+      },
+      "assignmentFlow": {
+        "OPEN": {
+          "text": "Open",
+          "tone": "info",
+          "icon": "Circle"
+        },
+        "DONE": {
+          "text": "Done",
+          "tone": "success",
+          "icon": "CheckCircle2"
+        },
+        "CLOSED": {
+          "text": "Closed",
+          "tone": "neutral",
+          "icon": "Lock"
+        }
+      },
+      "accessGrantFlow": {
+        "ACTIVE": {
+          "text": "Active",
+          "tone": "success",
+          "icon": "BadgeCheck"
+        },
+        "EXPIRED": {
+          "text": "Expired",
+          "tone": "warning",
+          "icon": "Hourglass"
+        },
+        "REVOKED": {
+          "text": "Revoked",
+          "tone": "danger",
+          "icon": "Ban"
+        }
+      }
+    },
+    "enums": {
+      "Quiz.mode": {
+        "PRACTICE": {
+          "text": "Practice"
+        },
+        "SIMULATION": {
+          "text": "Simulation"
+        },
+        "DIAGNOSTIC": {
+          "text": "Diagnostic"
+        }
+      },
+      "Quiz.difficulty": {
+        "EASY": {
+          "text": "Easy"
+        },
+        "MEDIUM": {
+          "text": "Medium"
+        },
+        "HARD": {
+          "text": "Hard"
+        }
+      },
+      "AccessGrant.source": {
+        "PURCHASE": {
+          "text": "Purchase"
+        },
+        "INSTRUCTOR": {
+          "text": "Instructor"
+        },
+        "ADMIN": {
+          "text": "Admin"
+        }
+      }
+    },
+    "fields": {
+      "Attempt.percent": "Score % (practice estimate)",
+      "LearnerProfile.averageScore": "Average score (practice estimate)"
+    }
+  },
+  "auth": {
+    "signInPage": "sign-in",
+    "landing": {
+      "LEARNER": "learner-dashboard",
+      "INSTRUCTOR": "cohort-overview",
+      "CONTENT_ADMIN": "problem-board",
+      "ADMIN": "admin-dashboard"
+    },
+    "registerPage": "join"
+  },
+  "entities": {
+    "Pathway": {
+      "api": {
+        "list": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN",
+        "detail": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "description",
+          "active"
+        ],
+        "form": [
+          "name",
+          "description",
+          "cover",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "description",
+          "cover",
+          "slug",
+          "active"
+        ],
+        "publicKey": "slug"
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      },
+      "detail": {
+        "include": {
+          "domains": [
+            "name",
+            "description"
+          ]
+        }
+      }
+    },
+    "Domain": {
+      "api": {
+        "list": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN",
+        "detail": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN",
+        "create": "CONTENT_ADMIN|ADMIN",
+        "update": "CONTENT_ADMIN|ADMIN",
+        "delete": "CONTENT_ADMIN|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "pathway",
+          "parentDomain"
+        ],
+        "form": [
+          "name",
+          "pathway",
+          "parentDomain",
+          "description",
+          "cover",
+          "icon"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "pathway",
+          "description",
+          "cover",
+          "icon"
+        ]
+      }
+    },
+    "Quiz": {
+      "api": {
+        "list": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN",
+        "detail": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN",
+        "create": "CONTENT_ADMIN|ADMIN",
+        "update": "CONTENT_ADMIN|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "title",
+          "domain",
+          "mode",
+          "difficulty",
+          "state"
+        ],
+        "form": [
+          "title",
+          "pathway",
+          "domain",
+          "subtopic",
+          "mode",
+          "difficulty",
+          "skill",
+          "timeLimitMinutes",
+          "totalPoints",
+          "diagram",
+          "logFile",
+          "audioClip",
+          "videoClip",
+          "explanation",
+          "questions"
+        ],
+        "search": [
+          "title",
+          "reference"
+        ],
+        "filters": {
+          "modeFilter": {
+            "field": "mode",
+            "op": "in"
+          },
+          "difficultyFilter": {
+            "field": "difficulty",
+            "op": "in"
+          }
+        }
+      },
+      "detail": {
+        "include": {
+          "resources": [
+            "title",
+            "url"
+          ]
+        }
+      }
+    },
+    "Resource": {
+      "api": {
+        "list": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN",
+        "detail": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN",
+        "create": "CONTENT_ADMIN|ADMIN",
+        "update": "CONTENT_ADMIN|ADMIN",
+        "delete": "CONTENT_ADMIN|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "title",
+          "url",
+          "quiz"
+        ],
+        "form": [
+          "title",
+          "url",
+          "quiz"
+        ],
+        "search": [
+          "title"
+        ]
+      }
+    },
+    "ProblemReport": {
+      "api": {
+        "list": "CONTENT_ADMIN|ADMIN",
+        "detail": "CONTENT_ADMIN|ADMIN",
+        "update": "CONTENT_ADMIN|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "quiz",
+          "questionRef",
+          "reporter",
+          "state"
+        ],
+        "search": [
+          "reference",
+          "questionRef"
+        ]
+      }
+    },
+    "LearnerProfile": {
+      "api": {
+        "list": "LEARNER|INSTRUCTOR|ADMIN",
+        "detail": "LEARNER|INSTRUCTOR|ADMIN",
+        "create": "ADMIN",
+        "update": "LEARNER|ADMIN",
+        "delete": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email",
+          "pathway",
+          "cohort",
+          "accessActive"
+        ],
+        "form": [
+          "displayName",
+          "email",
+          "pathway",
+          "user"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "attempts": [
+            "reference",
+            "quiz",
+            "score",
+            "takenAt"
+          ],
+          "grants": [
+            "reference",
+            "state",
+            "endsAt"
+          ]
+        }
+      }
+    },
+    "Attempt": {
+      "api": {
+        "list": "LEARNER|INSTRUCTOR|ADMIN",
+        "detail": "LEARNER|INSTRUCTOR|ADMIN",
+        "create": "LEARNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "learner",
+          "quiz",
+          "score",
+          "takenAt"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "takenAt"
+      }
+    },
+    "Bookmark": {
+      "api": {
+        "list": "LEARNER",
+        "detail": "LEARNER",
+        "delete": "LEARNER"
+      },
+      "ui": {
+        "list": [
+          "quiz",
+          "savedAt"
+        ]
+      }
+    },
+    "QuizNote": {
+      "api": {
+        "list": "LEARNER|INSTRUCTOR",
+        "detail": "LEARNER|INSTRUCTOR",
+        "update": "LEARNER",
+        "delete": "LEARNER"
+      },
+      "ui": {
+        "list": [
+          "quiz",
+          "body"
+        ],
+        "form": [
+          "body"
+        ],
+        "search": [
+          "body"
+        ]
+      }
+    },
+    "Cohort": {
+      "api": {
+        "list": "INSTRUCTOR|ADMIN",
+        "detail": "INSTRUCTOR|ADMIN",
+        "create": "ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "instructor",
+          "pathway",
+          "startsOn"
+        ],
+        "form": [
+          "name",
+          "instructor",
+          "pathway",
+          "startsOn"
+        ],
+        "search": [
+          "name"
+        ]
+      },
+      "detail": {
+        "include": {
+          "members": [
+            "displayName",
+            "email",
+            "accessActive"
+          ],
+          "assignments": [
+            "reference",
+            "quiz",
+            "learner",
+            "dueAt",
+            "state"
+          ]
+        }
+      }
+    },
+    "Assignment": {
+      "api": {
+        "list": "INSTRUCTOR|ADMIN|LEARNER",
+        "detail": "INSTRUCTOR|ADMIN|LEARNER"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "quiz",
+          "cohort",
+          "learner",
+          "dueAt",
+          "state"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "dueAt"
+      }
+    },
+    "InstructorProfile": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR",
+        "detail": "ADMIN|INSTRUCTOR",
+        "update": "ADMIN|INSTRUCTOR"
+      },
+      "ui": {
+        "list": [
+          "displayName",
+          "email"
+        ],
+        "form": [
+          "displayName",
+          "bio"
+        ],
+        "search": [
+          "displayName",
+          "email"
+        ]
+      },
+      "detail": {
+        "include": {
+          "cohorts": [
+            "name",
+            "pathway",
+            "startsOn"
+          ]
+        }
+      }
+    },
+    "Plan": {
+      "api": {
+        "list": "LEARNER|ADMIN|INSTRUCTOR",
+        "detail": "LEARNER|ADMIN|INSTRUCTOR",
+        "create": "ADMIN",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "name",
+          "price",
+          "lengthDays",
+          "includesDiagnostics",
+          "active"
+        ],
+        "form": [
+          "name",
+          "price",
+          "lengthDays",
+          "renewalDiscountPercent",
+          "includesDiagnostics",
+          "active"
+        ],
+        "search": [
+          "name"
+        ],
+        "public": [
+          "name",
+          "price",
+          "lengthDays",
+          "renewalDiscountPercent",
+          "includesDiagnostics",
+          "active"
+        ]
+      },
+      "publicWhere": {
+        "active": [
+          true
+        ]
+      }
+    },
+    "Payment": {
+      "api": {
+        "list": "LEARNER|ADMIN",
+        "detail": "LEARNER|ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "learner",
+          "plan",
+          "amount",
+          "paidAt"
+        ],
+        "search": [
+          "reference"
+        ],
+        "dateField": "paidAt"
+      }
+    },
+    "AccessGrant": {
+      "api": {
+        "list": "LEARNER|ADMIN|INSTRUCTOR",
+        "detail": "LEARNER|ADMIN|INSTRUCTOR",
+        "update": "ADMIN"
+      },
+      "ui": {
+        "list": [
+          "reference",
+          "learner",
+          "plan",
+          "source",
+          "startsAt",
+          "endsAt",
+          "state"
+        ],
+        "search": [
+          "reference"
+        ]
+      },
+      "detail": {
+        "include": {
+          "history": [
+            "change",
+            "note",
+            "at"
+          ]
+        }
+      }
+    },
+    "AccessLog": {
+      "api": {
+        "list": "ADMIN|INSTRUCTOR",
+        "detail": "ADMIN|INSTRUCTOR"
+      },
+      "ui": {
+        "list": [
+          "grant",
+          "change",
+          "note",
+          "at"
+        ],
+        "dateField": "at"
+      }
+    }
+  },
+  "lead": {
+    "page": "learner-dashboard",
+    "because": "because learners open their progress and next quiz first; defaults: one sign-up page, content area shared with admin"
+  }
+}

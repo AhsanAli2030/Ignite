@@ -1,0 +1,13 @@
+Corrections to the plan, about who sees what. Please change the data model itself, not only the wording.
+
+1. Instructors sign up themselves, as learners do, and each has their own profile (the instructor record is the instructor's profile). The platform admin then gives them cohorts; until then an instructor sees no learners. Content admins stay invited.
+
+2. A learner belongs to at most one cohort. Put the cohort on the learner (an optional link, set by "Add a learner" on a cohort, which also tells the learner their instructor can see their attempts and notes). Remove the separate cohort member record.
+
+3. An instructor's records are theirs alone, and belong to the instructor role: a cohort through its instructor, a learner through their cohort, an attempt and a quiz note through their learner, an assignment through its cohort. An instructor must never see another instructor's cohorts, learners, attempts, notes or assignments. Learners still see only their own rows. The platform admin sees everything.
+
+4. An assignment always belongs to one cohort and one learner (both required). "Assign a quiz" on a cohort takes a quiz, a due date and optionally one learner; for the whole cohort it makes one assignment per learner in it. An assignment goes Open → Submitted (by itself, when that learner submits an attempt of that quiz) → Closed (by the instructor), so the instructor sees who has submitted.
+
+5. Only content admins and the platform admin create, edit, publish or retire quizzes, domains and learning resources. Instructors and learners only read them, and only published quizzes (a rows rule on the quiz's state for both roles). Learners and instructors must be able to read a quiz's questions to take it and review it, so take the "only content admins see it" limit off the questions field: the server already withholds the right answers from anyone who cannot edit the quiz.
+
+6. Only the platform admin creates, edits or deletes learner records. A learner edits only their own name and pathway.

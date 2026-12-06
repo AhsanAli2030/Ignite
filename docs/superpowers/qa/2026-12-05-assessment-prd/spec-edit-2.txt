@@ -1,0 +1,11 @@
+Five fixes found while testing the running app. Change nothing else.
+
+1. Buying a plan twice at once made two payments and two access records. "Buy a plan" must be idempotent: the same learner pressing it twice at the same moment for the same plan gets one payment and one access record.
+
+2. "Grant access" with no plan fails with "Plan not found". The plan is optional: look the plan up only when one was chosen. With no plan and no length in days the learner gets access with no end date, and "Access active" is set on the learner.
+
+3. "Assign a quiz" on a cohort with no learner chosen fails with "LearnerProfile not found". With no learner chosen it must not look a learner up: it makes one assignment for every learner of that cohort. With a learner chosen it makes one assignment, for that learner, who must be in the cohort.
+
+4. Revoking or expiring one access record switches the learner's "Access active" off even when the learner still has another Active access record. Switch it off only when the learner has no other Active access record; otherwise leave it on.
+
+5. Spreadsheet import is not switched on: the Import pages for domains and learning resources say "Spreadsheet import isn't switched on". Turn import on for the Domain and Resource records (CSV and Excel, dry run with an error per row), for content admins and the platform admin.

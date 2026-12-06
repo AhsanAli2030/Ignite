@@ -1,0 +1,16 @@
+{
+  "gaps": [],
+  "unproven": [
+    {"where": "pipelinefive.manifest.json#/backend/entities/4/api/list", "rule": "scope-leak", "message": "REP has a scope but DealEvent isn't in it — REP would see every DealEvent (scope it by its link to RepProfile, with \"reads\": \"all\" when every REP should read every one)"},
+    {"where": "pipelinefive.manifest.json#/backend/entities/4/api/detail", "rule": "scope-leak", "message": "REP has a scope but DealEvent isn't in it — REP would see every DealEvent (scope it by its link to RepProfile, with \"reads\": \"all\" when every REP should read every one)"}
+  ],
+  "at": "2026-12-04T09:28:24.649Z",
+  "safety": {"passed": 4, "failed": 0, "results": [
+    {"id": "G7", "name": "two new customers can't see each other's rows or anyone else's", "ok": true, "ms": 3},
+    {"id": "G8", "name": "a new customer can't open or act on somebody else's record", "ok": true, "ms": 2},
+    {"id": "G11", "name": "a customer can't rewrite or delete a record somebody else has moved on", "ok": true, "ms": 1},
+    {"id": "G12", "name": "a customer can't write a value the server works out", "ok": true, "ms": 1}
+  ]},
+  "tier": "simple",
+  "domain": null
+}

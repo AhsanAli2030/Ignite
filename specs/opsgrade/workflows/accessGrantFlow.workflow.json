@@ -1,0 +1,48 @@
+{"kind": "stateMachine", "name": "accessGrantFlow", "label": "Access lifecycle", "subject": "AccessGrant", "initial": "ACTIVE", "states": ["ACTIVE", "EXPIRED", "REVOKED"], "final": ["REVOKED"], "transitions": [
+  {
+    "action": "expire",
+    "label": "Expire",
+    "from": ["ACTIVE"],
+    "to": "EXPIRED",
+    "roles": "system",
+    "effects": [
+      {"set": {"expiredAt": "$now"}},
+      {"find": "LearnerProfile", "id": "$row.learner", "as": "lp"},
+      {"find": "AccessGrant", "where": {"learner": "$row.learner", "state": ["ACTIVE"], "id": {"ne": "$row.id"}}, "as": "other", "require": false},
+      {"if": {"$other": {"isNull": true}}, "then": [{"set": {"accessActive": false}, "on": "$lp"}]},
+      {"create": "AccessLog", "data": {"grant": "$row.id", "change": "Expired"}, "as": "made"}
+    ],
+    "timeout": {"after": "PT0S", "since": "endsAt"}
+  },
+  {"action": "extend", "label": "Extend", "from": ["ACTIVE", "EXPIRED"], "to": "ACTIVE", "roles": "ADMIN", "input": {"periodDays": {"type": "int", "label": "New total length (days, empty for no end)"}}, "effects": [
+    {"set": {"activeAt": "$now"}},
+    {"set": {"periodDays": "$input.periodDays"}},
+    {"find": "LearnerProfile", "id": "$row.learner", "as": "lp"},
+    {"set": {"accessActive": true}, "on": "$lp"},
+    {"create": "AccessLog", "data": {"note": "$note", "grant": "$row.id", "change": "Extended"}, "as": "made"},
+    {"notify": {"to": {"roles": ["LEARNER"]}, "title": "Your access was extended", "kind": "accessGrants"}}
+  ]},
+  {"action": "reactivate", "label": "Reactivate", "from": ["EXPIRED"], "to": "ACTIVE", "roles": "ADMIN", "effects": [
+    {"set": {"activeAt": "$now"}},
+    {"find": "LearnerProfile", "id": "$row.learner", "as": "lp"},
+    {"set": {"accessActive": true}, "on": "$lp"},
+    {"create": "AccessLog", "data": {"note": "$note", "grant": "$row.id", "change": "Reactivated"}, "as": "made"},
+    {"notify": {"to": {"roles": ["LEARNER"]}, "title": "Your access was reactivated", "kind": "accessGrants"}}
+  ]},
+  {
+    "action": "revoke",
+    "label": "Revoke",
+    "from": ["ACTIVE", "EXPIRED"],
+    "to": "REVOKED",
+    "roles": "ADMIN",
+    "pre": {"requireNote": true},
+    "effects": [
+      {"set": {"revokedAt": "$now", "stateNote": "$note"}},
+      {"find": "LearnerProfile", "id": "$row.learner", "as": "lp"},
+      {"find": "AccessGrant", "where": {"learner": "$row.learner", "state": ["ACTIVE"], "id": {"ne": "$row.id"}}, "as": "other", "require": false},
+      {"if": {"$other": {"isNull": true}}, "then": [{"set": {"accessActive": false}, "on": "$lp"}]},
+      {"create": "AccessLog", "data": {"note": "$note", "grant": "$row.id", "change": "Revoked"}, "as": "made"}
+    ],
+    "ui": {"confirm": "Revoke this access?"}
+  }
+]}

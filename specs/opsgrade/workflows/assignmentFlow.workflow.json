@@ -1,0 +1,14 @@
+{"kind": "stateMachine", "name": "assignmentFlow", "label": "Assignment lifecycle", "subject": "Assignment", "initial": "OPEN", "states": ["OPEN", "DONE", "CLOSED"], "final": ["CLOSED"], "transitions": [
+  {
+    "action": "markDone",
+    "label": "Mark done",
+    "from": ["OPEN"],
+    "to": "DONE",
+    "roles": "LEARNER",
+    "pre": {"where": [
+      {"test": {"$row.learner.user": "$actor.id"}, "message": "Only the learner on this assignment can do this."}
+    ]},
+    "effects": [{"set": {"doneAt": "$now"}}]
+  },
+  {"action": "close", "label": "Close", "from": ["OPEN", "DONE"], "to": "CLOSED", "roles": "INSTRUCTOR|ADMIN", "effects": [{"set": {"closedAt": "$now"}}]}
+]}

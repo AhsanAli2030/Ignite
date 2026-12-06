@@ -1,0 +1,6 @@
+Two last corrections to the data model.
+
+1. Instructors are not staff of the platform. They are outside people with rows of their own, exactly like the learners (as a walker is in a dog-walking marketplace): set the instructor role's `staff` to false. Their rows are then found through the links alone: a cohort through its instructor, a learner through their cohort, an attempt, a quiz note, an assignment and an access record through their learner. Remove `ownedBy` from learnerProfile (it stays the learner's profile); cohort keeps `ownedBy` "instructor"; attempt, quizNote, assignment, accessGrant, bookmark and payment keep `ownedBy` "learner". Content admins and the platform admin stay staff. Nothing else about what an instructor may do changes: they read their cohorts' learners, attempts, notes and access, assign quizzes, close assignments and grant access to a learner of their own cohort.
+
+2. In the attempt's third check the generator has no "or": write it with `any`:
+`{"test":{"any":[{"not":{"$row.quiz.mode":"DIAGNOSTIC"}},{"$row.learner.diagnosticsIncluded":true}]},"message":"Your plan does not include diagnostic quizzes."}`

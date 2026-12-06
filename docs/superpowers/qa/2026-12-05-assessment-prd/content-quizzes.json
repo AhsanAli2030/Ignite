@@ -1,0 +1,93 @@
+{
+  "note": "Original practice content written for the Opsgrade test (not from any exam). Entered through the app's own authoring screens as the content admin, because Studio's demo generator fills quiz questions with generic survey questions. One quiz per cloud domain; every kind of question today's Studio can score is used.",
+  "quizzes": [
+    {
+      "title": "Subnetting and route tables", "domain": "Networking", "mode": "PRACTICE", "difficulty": "EASY", "skill": "IDENTIFY_EVIDENCE", "timeLimitMinutes": 15, "totalPoints": 10,
+      "explanation": "<p>A /22 block holds 2<sup>10</sup> = 1,024 addresses. A private subnet reaches the internet only through a default route (0.0.0.0/0) to a NAT gateway; the local route covers the network itself. When traffic between subnets is blocked, check the two filters in its path: the stateless network ACLs on both subnets and the stateful security group on the target. Peering needs address ranges that do not overlap, or the routes are ambiguous. A /28 has 16 addresses; with 5 reserved by the provider, 11 are usable.</p>",
+      "questions": [
+        { "id": "q1", "label": "A subnet is 10.0.4.0/22. How many IP addresses does the block contain?", "kind": "choice", "choices": ["256", "512", "1,024", "2,048"], "answer": "1,024", "points": 2, "required": true },
+        { "id": "q2", "label": "An instance in a private subnet cannot download updates. Its route table has only the local route. What is missing?", "kind": "choice", "choices": ["A default route to a NAT gateway", "A larger subnet mask", "A second network interface", "A public DNS record"], "answer": "A default route to a NAT gateway", "points": 2, "required": true },
+        { "id": "q3", "label": "Traffic between two subnets is blocked. Which two checks tell you why?", "kind": "choices", "choices": ["Network ACL rules on both subnets", "Security group rules on the target", "The instance's disk type", "The billing account's spending limit"], "answer": ["Network ACL rules on both subnets", "Security group rules on the target"], "points": 3, "required": true },
+        { "id": "q4", "label": "Two networks with overlapping address ranges can be peered directly.", "kind": "yesNo", "answer": false, "points": 1, "required": true },
+        { "id": "q5", "label": "A provider reserves 5 addresses in every subnet. How many usable host addresses does a /28 subnet have?", "kind": "number", "answer": 11, "points": 2, "required": true }
+      ]
+    },
+    {
+      "title": "Right-sizing compute", "domain": "Compute", "mode": "PRACTICE", "difficulty": "MEDIUM", "skill": "INTERPRET_SIGNALS", "timeLimitMinutes": 15, "totalPoints": 10,
+      "explanation": "<p>Right-sizing starts from measured demand, not from the instance's list size. A server that peaks at 18% CPU with flat memory use is oversized: halve it and watch. Memory pressure shows as swap activity and out-of-memory kills, not as high CPU. Autoscaling fits load that rises and falls; a steady batch job gains nothing from it. Burstable instances suit work that idles most of the time and spikes briefly.</p>",
+      "questions": [
+        { "id": "q1", "label": "Over 30 days a web server's CPU peaks at 18% and memory stays near 35%. What is the best next step?", "kind": "choice", "choices": ["Move to the next smaller size and keep watching", "Add a second server of the same size", "Move to a larger size for headroom", "Do nothing: low use is always safe"], "answer": "Move to the next smaller size and keep watching", "points": 2, "required": true },
+        { "id": "q2", "label": "Which two signals point to memory pressure rather than a CPU shortage?", "kind": "choices", "choices": ["Rising swap activity", "Processes killed for being out of memory", "CPU steal time above 20%", "A full disk"], "answer": ["Rising swap activity", "Processes killed for being out of memory"], "points": 3, "required": true },
+        { "id": "q3", "label": "A burstable instance type suits a service that is idle most of the day with short spikes.", "kind": "yesNo", "answer": true, "points": 1, "required": true },
+        { "id": "q4", "label": "A group runs 6 servers at an average of 20% CPU. The target is 60%. How many servers would carry the same load at the target?", "kind": "number", "answer": 2, "points": 2, "required": true },
+        { "id": "q5", "label": "Which workload gains least from autoscaling?", "kind": "choice", "choices": ["A nightly batch job with a fixed size", "A shop's website during a sale", "An API used mostly in office hours", "A video service on match days"], "answer": "A nightly batch job with a fixed size", "points": 2, "required": true }
+      ]
+    },
+    {
+      "title": "Block versus object storage", "domain": "Storage", "mode": "PRACTICE", "difficulty": "EASY", "skill": "PROPOSE_ACTIONS", "timeLimitMinutes": 12, "totalPoints": 10,
+      "explanation": "<p>Block storage is a disk attached to one machine: low latency, good for databases and boot volumes. Object storage keeps whole files behind an API: cheap, durable, and shared by many readers, good for backups, logs and media. A lifecycle rule moves objects to colder, cheaper classes as they age and deletes them at the end. Versioning protects against overwrites and accidental deletes; it is not a backup of another region.</p>",
+      "questions": [
+        { "id": "q1", "label": "Where should a relational database keep its data files?", "kind": "choice", "choices": ["Block storage attached to the database server", "Object storage, one object per table", "The server's temporary instance disk", "A shared file system on another continent"], "answer": "Block storage attached to the database server", "points": 2, "required": true },
+        { "id": "q2", "label": "Which two are good uses of object storage?", "kind": "choices", "choices": ["Backups and log archives", "Images and video served to many users", "A database's transaction log", "An operating system's boot disk"], "answer": ["Backups and log archives", "Images and video served to many users"], "points": 3, "required": true },
+        { "id": "q3", "label": "Logs must be kept 90 days and are rarely read after 30. What lowers the cost most?", "kind": "choice", "choices": ["A lifecycle rule: colder class after 30 days, delete after 90", "Compressing them once a year", "Copying them to a second bucket", "Turning on versioning"], "answer": "A lifecycle rule: colder class after 30 days, delete after 90", "points": 2, "required": true },
+        { "id": "q4", "label": "Versioning on a bucket protects against losing the whole region.", "kind": "yesNo", "answer": false, "points": 1, "required": true },
+        { "id": "q5", "label": "A 500 GB volume costs 0.08 per GB a month. What is its monthly cost?", "kind": "number", "answer": 40, "points": 2, "required": true }
+      ]
+    },
+    {
+      "title": "Least-privilege IAM policies", "domain": "Identity and access", "mode": "SIMULATION", "difficulty": "MEDIUM", "skill": "PRIORITISE_RISKS", "timeLimitMinutes": 20, "totalPoints": 10,
+      "explanation": "<p>Least privilege means each identity can do only what its job needs, on only the resources it needs. Start from deny, grant narrow actions on named resources, and review what is unused. Services should use short-lived role credentials, never long-lived keys in code. An explicit deny always wins over an allow. The riskiest finding in a review is a wildcard on both action and resource, because any compromise of that identity is a compromise of the account.</p>",
+      "questions": [
+        { "id": "q1", "label": "A review finds four issues. Which one do you fix first?", "kind": "choice", "choices": ["A role that allows every action on every resource", "A user who has not signed in for 20 days", "A policy with a typo in its description", "A group with only one member"], "answer": "A role that allows every action on every resource", "points": 3, "required": true },
+        { "id": "q2", "label": "An application on a server needs to read one bucket. What should it use?", "kind": "choice", "choices": ["A role attached to the server, allowing read on that bucket", "An administrator's access key in its config file", "A shared team password", "A public bucket"], "answer": "A role attached to the server, allowing read on that bucket", "points": 2, "required": true },
+        { "id": "q3", "label": "A policy allows an action and another policy explicitly denies it. The action is allowed.", "kind": "yesNo", "answer": false, "points": 1, "required": true },
+        { "id": "q4", "label": "Which two practices reduce the damage of a leaked credential?", "kind": "choices", "choices": ["Short-lived credentials that expire", "Permissions limited to named resources", "A longer password policy for the root user", "More administrators"], "answer": ["Short-lived credentials that expire", "Permissions limited to named resources"], "points": 3, "required": true },
+        { "id": "q5", "label": "What is the usual name of the sign-in step that asks for a second proof, in three letters?", "kind": "text", "answer": "MFA", "points": 1, "required": true }
+      ]
+    },
+    {
+      "title": "Reading a p99 latency graph", "domain": "Observability", "mode": "PRACTICE", "difficulty": "MEDIUM", "skill": "INTERPRET_SIGNALS", "timeLimitMinutes": 15, "totalPoints": 10,
+      "explanation": "<p>The p99 is the time under which 99% of requests finish, so 1 request in 100 is slower. An average hides that tail: a steady average with a rising p99 means a small group of requests is getting much slower, often one dependency, one shard or one noisy host. Compare the graph with deploys and with saturation signals (CPU, connections, queue depth) before acting. Alert on symptoms users feel, such as error rate and latency, rather than on every cause.</p>",
+      "questions": [
+        { "id": "q1", "label": "A service's p99 latency is 800 ms. What does that mean?", "kind": "choice", "choices": ["99% of requests finish within 800 ms", "The average request takes 800 ms", "99% of requests take longer than 800 ms", "The slowest request took 800 ms"], "answer": "99% of requests finish within 800 ms", "points": 2, "required": true },
+        { "id": "q2", "label": "The average latency is flat but the p99 has doubled since 14:00. What is the most likely picture?", "kind": "choice", "choices": ["A small share of requests became much slower", "Every request became slightly slower", "Traffic has stopped", "The graph is broken"], "answer": "A small share of requests became much slower", "points": 2, "required": true },
+        { "id": "q3", "label": "Which two things do you compare with the 14:00 change first?", "kind": "choices", "choices": ["Deploys and config changes around 14:00", "Saturation of a dependency (connections, queue depth)", "Last month's invoice", "The team's holiday calendar"], "answer": ["Deploys and config changes around 14:00", "Saturation of a dependency (connections, queue depth)"], "points": 3, "required": true },
+        { "id": "q4", "label": "Out of 20,000 requests, how many are slower than the p99?", "kind": "number", "answer": 200, "points": 2, "required": true },
+        { "id": "q5", "label": "Alerts should fire on what users feel (errors, latency) before they fire on every possible cause.", "kind": "yesNo", "answer": true, "points": 1, "required": true }
+      ]
+    },
+    {
+      "title": "Designing for failover", "domain": "Reliability", "mode": "SIMULATION", "difficulty": "HARD", "skill": "PROPOSE_ACTIONS", "timeLimitMinutes": 20, "totalPoints": 10,
+      "explanation": "<p>Availability comes from removing single points of failure and from proving the standby works. Spread instances over at least two zones behind a load balancer with health checks. The recovery time objective (RTO) is how long you may be down; the recovery point objective (RPO) is how much data you may lose, and it sets how often you copy data. A failover that has never been tested is a guess. Three nines (99.9%) allows about 43 minutes of downtime in a 30-day month.</p>",
+      "questions": [
+        { "id": "q1", "label": "All of a service's servers are in one zone. What is the first change for higher availability?", "kind": "choice", "choices": ["Run it in at least two zones behind a load balancer", "Use larger servers in the same zone", "Take backups more often", "Add a second monitoring tool"], "answer": "Run it in at least two zones behind a load balancer", "points": 2, "required": true },
+        { "id": "q2", "label": "The business accepts losing at most 15 minutes of data. Which objective is that?", "kind": "choice", "choices": ["Recovery point objective (RPO)", "Recovery time objective (RTO)", "Service level indicator", "Mean time between failures"], "answer": "Recovery point objective (RPO)", "points": 2, "required": true },
+        { "id": "q3", "label": "A standby database that has never been failed over to can be trusted in an outage.", "kind": "yesNo", "answer": false, "points": 1, "required": true },
+        { "id": "q4", "label": "Which two make a load balancer stop sending traffic to a broken server?", "kind": "choices", "choices": ["A health check on a real endpoint", "A failure threshold that removes the server", "A larger disk on the server", "A longer DNS time to live"], "answer": ["A health check on a real endpoint", "A failure threshold that removes the server"], "points": 3, "required": true },
+        { "id": "q5", "label": "To the nearest minute, how much downtime does 99.9% availability allow in a 30-day month?", "kind": "number", "answer": 43, "points": 2, "required": true }
+      ]
+    },
+    {
+      "title": "Triage a P1 outage", "domain": "Incident response", "mode": "SIMULATION", "difficulty": "HARD", "skill": "EXECUTE_DECISIONS", "timeLimitMinutes": 20, "totalPoints": 10,
+      "explanation": "<p>In a major incident the order is: stop the harm, then find the cause. If a deploy went out just before errors began, rolling it back is the fastest safe mitigation, even before you know why. One person leads and others take clear roles, so nobody makes conflicting changes. Tell users early and at regular intervals. Keep a timeline as you go: it is the raw material of the review afterwards, which looks for causes in the system, not for someone to blame.</p>",
+      "questions": [
+        { "id": "q1", "label": "Checkout errors jumped to 40% five minutes after a deploy. What do you do first?", "kind": "choice", "choices": ["Roll back the deploy", "Read the full diff to find the bug", "Wait to see whether it recovers", "Restart every server in turn"], "answer": "Roll back the deploy", "points": 3, "required": true },
+        { "id": "q2", "label": "Which two belong in the first update to users?", "kind": "choices", "choices": ["What is affected, in plain words", "When the next update will come", "The name of the engineer who deployed", "A guess at the root cause"], "answer": ["What is affected, in plain words", "When the next update will come"], "points": 3, "required": true },
+        { "id": "q3", "label": "During the incident, several engineers should change production at the same time without telling each other, to try more fixes.", "kind": "yesNo", "answer": false, "points": 1, "required": true },
+        { "id": "q4", "label": "Who decides what is tried next during the incident?", "kind": "choice", "choices": ["The incident lead", "Whoever types fastest", "The most senior person in the company", "The customer"], "answer": "The incident lead", "points": 2, "required": true },
+        { "id": "q5", "label": "The review afterwards is written to find who is to blame.", "kind": "yesNo", "answer": false, "points": 1, "required": true }
+      ]
+    },
+    {
+      "title": "Cutting idle cost", "domain": "Cost management", "mode": "PRACTICE", "difficulty": "EASY", "skill": "EVALUATE_RESULTS", "timeLimitMinutes": 12, "totalPoints": 10,
+      "explanation": "<p>The cheapest resource is the one you turn off. Unattached volumes, idle load balancers and forgotten test environments cost money every hour and serve nobody. Tag resources with an owner and an environment so every line of the bill has someone to ask. Commitments (reserved capacity) pay off only for steady use you are sure of. Measure a saving against the bill after the change, not against the estimate before it.</p>",
+      "questions": [
+        { "id": "q1", "label": "Which two are usually pure waste?", "kind": "choices", "choices": ["Disks not attached to any server", "A test environment running all weekend unused", "A database's standby replica", "Backups required by policy"], "answer": ["Disks not attached to any server", "A test environment running all weekend unused"], "points": 3, "required": true },
+        { "id": "q2", "label": "A development server costs 0.20 an hour and is needed 10 hours a day, 5 days a week. Scheduling it off the rest of the time saves how much in a 4-week month, compared with running it all the time?", "kind": "number", "answer": 94.4, "points": 3, "required": true },
+        { "id": "q3", "label": "A one-year capacity commitment suits a workload that may be switched off next month.", "kind": "yesNo", "answer": false, "points": 1, "required": true },
+        { "id": "q4", "label": "What makes it possible to say which team a cost belongs to?", "kind": "choice", "choices": ["Tags for owner and environment on every resource", "A larger support plan", "A second cloud account with the same resources", "Daily emails of the whole bill"], "answer": "Tags for owner and environment on every resource", "points": 2, "required": true },
+        { "id": "q5", "label": "How do you confirm a saving was real?", "kind": "choice", "choices": ["Compare the bill after the change with the bill before", "Trust the estimate made before the change", "Ask the team whether it feels cheaper", "Count the resources"], "answer": "Compare the bill after the change with the bill before", "points": 1, "required": true }
+      ]
+    }
+  ]
+}

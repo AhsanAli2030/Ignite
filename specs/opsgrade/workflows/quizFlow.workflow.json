@@ -1,0 +1,51 @@
+{
+  "kind": "stateMachine",
+  "name": "quizFlow",
+  "label": "Quiz lifecycle",
+  "subject": "Quiz",
+  "initial": "DRAFT",
+  "states": ["DRAFT", "PUBLISHED", "RETIRED"],
+  "final": ["RETIRED"],
+  "transitions": [
+    {"action": "publish", "label": "Publish", "from": ["DRAFT"], "to": "PUBLISHED", "roles": "CONTENT_ADMIN|ADMIN", "pre": {"requireFields": ["questions", "explanation"]}, "effects": [{"set": {"publishedAt": "$now"}}]},
+    {"action": "retire", "label": "Retire", "from": ["PUBLISHED"], "to": "RETIRED", "roles": "CONTENT_ADMIN|ADMIN", "effects": [{"set": {"retiredAt": "$now"}}], "ui": {"confirm": "Retire this quiz? Learners will no longer see it."}}
+  ],
+  "procedures": [
+    {"name": "bookmarkQuiz", "label": "Bookmark", "subject": "Quiz", "roles": "LEARNER", "when": ["PUBLISHED"], "steps": [{"create": "Bookmark", "data": {"quiz": "$row.id", "learner": "$actor.learnerProfile.id"}, "as": "made"}], "returns": {
+      "id": "$made.id"
+    }},
+    {
+      "name": "addNote",
+      "label": "Add a note",
+      "subject": "Quiz",
+      "roles": "LEARNER",
+      "when": ["PUBLISHED"],
+      "input": {"body": {"type": "text", "required": true, "label": "Note"}},
+      "steps": [
+        {
+          "create": "QuizNote",
+          "data": {"body": "$input.body", "quiz": "$row.id", "learner": "$actor.learnerProfile.id"},
+          "as": "made"
+        }
+      ],
+      "returns": {"id": "$made.id"}
+    },
+    {
+      "name": "reportProblem",
+      "label": "Report a problem",
+      "subject": "Quiz",
+      "roles": "LEARNER",
+      "when": ["PUBLISHED"],
+      "input": {"questionRef": {"type": "string", "required": true, "label": "Which question"}, "details": {"type": "text", "required": true, "label": "What is wrong"}},
+      "steps": [
+        {
+          "create": "ProblemReport",
+          "data": {"quiz": "$row.id", "details": "$input.details", "reporter": "$actor.learnerProfile.id", "questionRef": "$input.questionRef"},
+          "as": "made"
+        },
+        {"notify": {"to": {"roles": ["CONTENT_ADMIN"]}, "title": "New problem report on {title}", "kind": "quizes"}}
+      ],
+      "returns": {"id": "$made.id"}
+    }
+  ]
+}

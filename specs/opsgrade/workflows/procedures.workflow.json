@@ -1,0 +1,121 @@
+{"kind": "procedures", "procedures": [
+  {"name": "addLearnerToCohort", "label": "Add a learner", "subject": "Cohort", "roles": "ADMIN", "input": {"learner": {"type": "ref", "entity": "LearnerProfile", "required": true, "label": "Learner"}}, "steps": [
+    {"find": "LearnerProfile", "id": "$input.learner", "as": "l"},
+    {"assert": {"$l.cohort": null}, "message": "This learner is already in a cohort."},
+    {"set": {"cohort": "$row.id"}, "on": "$l"},
+    {"notify": {"to": "$l.user", "title": "You were added to {name}. Your instructor can see your attempts and notes."}}
+  ]},
+  {
+    "name": "buyPlan",
+    "label": "Buy a plan",
+    "roles": "LEARNER",
+    "input": {"plan": {"type": "ref", "entity": "Plan", "required": true, "label": "Plan"}, "cardLast4": {
+      "type": "string",
+      "required": true,
+      "label": "Card number (demo, last 4 digits)"
+    }},
+    "steps": [
+      {"find": "LearnerProfile", "id": "$actor.learnerProfile.id", "as": "lp"},
+      {"find": "Plan", "id": "$input.plan", "as": "p"},
+      {"assert": {"$p.active": true}, "message": "This plan is not on sale."},
+      {
+        "create": "Payment",
+        "data": {"plan": "$p.id", "amount": {"coalesce": ["$p.price", 0]}, "learner": "$lp.id", "cardLast4": "$input.cardLast4"},
+        "as": "pay"
+      },
+      {"if": {"$lp.purchaseCount": {"gt": 0}}, "then": [
+        {
+          "set": {"amount": {
+            "mulDiv": ["$p.price", {"sub": [100, {"coalesce": ["$p.renewalDiscountPercent", 0]}]}, 100],
+            "round": "halfUp"
+          }},
+          "on": "$pay"
+        }
+      ]},
+      {
+        "create": "AccessGrant",
+        "data": {"plan": "$p.id", "source": "PURCHASE", "learner": "$lp.id", "periodDays": "$p.lengthDays", "includesDiagnostics": "$p.includesDiagnostics"},
+        "as": "grant"
+      },
+      {"set": {"accessActive": true, "diagnosticsIncluded": "$p.includesDiagnostics"}, "on": "$lp"},
+      {"create": "AccessLog", "data": {"grant": "$grant.id", "change": "Granted by purchase"}}
+    ],
+    "returns": {"id": "$grant.id"},
+    "idempotent": true,
+    "ui": {"successToast": "Payment recorded (demo). Your access is active."}
+  },
+  {
+    "name": "grantAccess",
+    "label": "Grant access",
+    "roles": "ADMIN|INSTRUCTOR",
+    "input": {"learner": {"type": "ref", "entity": "LearnerProfile", "required": true, "label": "Learner"}, "plan": {"type": "ref", "entity": "Plan", "label": "Plan (optional)"}, "periodDays": {"type": "int", "label": "Length in days (empty for no end date)"}, "reason": {
+      "type": "text",
+      "required": true,
+      "label": "Reason"
+    }},
+    "steps": [
+      {"find": "LearnerProfile", "id": "$input.learner", "as": "l"},
+      {
+        "create": "AccessGrant",
+        "data": {"plan": "$input.plan", "reason": "$input.reason", "learner": "$l.id", "periodDays": "$input.periodDays"},
+        "as": "grant"
+      },
+      {"set": {"accessActive": true}, "on": "$l"},
+      {"if": {"$input.plan": {"isNull": false}}, "then": [
+        {"find": "Plan", "id": "$input.plan", "as": "p"},
+        {"set": {"includesDiagnostics": "$p.includesDiagnostics"}, "on": "$grant"},
+        {"set": {"diagnosticsIncluded": "$p.includesDiagnostics"}, "on": "$l"}
+      ]},
+      {"create": "AccessLog", "data": {"note": "$input.reason", "grant": "$grant.id", "change": "Granted"}},
+      {"notify": {"to": "$l.user", "title": "You were given access"}}
+    ],
+    "returns": {"id": "$grant.id"},
+    "ui": {"successToast": "Access granted"}
+  },
+  {
+    "name": "assignQuiz",
+    "label": "Assign a quiz",
+    "subject": "Cohort",
+    "roles": "INSTRUCTOR|ADMIN",
+    "input": {"quiz": {"type": "ref", "entity": "Quiz", "required": true, "label": "Quiz"}, "dueAt": {"type": "datetime", "required": true, "label": "Due"}, "learner": {"type": "ref", "entity": "LearnerProfile", "label": "One learner (empty for the whole cohort)"}, "note": {
+      "type": "text",
+      "label": "Instruction"
+    }},
+    "pre": {"where": [
+      {
+        "test": {"any": [{"$row.instructor.user": "$actor.id"}, {"$actor.role": {"in": ["ADMIN"]}}]},
+        "message": "Only the instructor on this cohort can do this."
+      }
+    ]},
+    "steps": [
+      {"find": "Quiz", "id": "$input.quiz", "as": "q"},
+      {"assert": {"$q.state": "PUBLISHED"}, "message": "Only published quizzes can be assigned."},
+      {
+        "if": {"$input.learner": {"isNull": true}},
+        "then": [
+          {"each": "$row.members", "as": "m", "do": [
+            {"create": "Assignment", "data": {
+              "note": "$input.note",
+              "quiz": "$q.id",
+              "dueAt": "$input.dueAt",
+              "cohort": "$row.id",
+              "learner": "$m.id"
+            }}
+          ]}
+        ],
+        "else": [
+          {"find": "LearnerProfile", "id": "$input.learner", "as": "one"},
+          {"assert": {"$one.cohort": "$row.id"}, "message": "That learner is not in this cohort."},
+          {"create": "Assignment", "data": {
+            "note": "$input.note",
+            "quiz": "$q.id",
+            "dueAt": "$input.dueAt",
+            "cohort": "$row.id",
+            "learner": "$one.id"
+          }}
+        ]
+      }
+    ],
+    "ui": {"successToast": "Quiz assigned"}
+  }
+]}

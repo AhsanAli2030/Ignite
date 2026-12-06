@@ -1,0 +1,14 @@
+One more correction, the most important one: how a quiz is taken. Use Studio's own quiz player, the "quiz that scores itself" component (record it in `components` as `quiz`, on the screen where the learner takes the quiz, for record `quiz`, field `questions`). With it the learner fills in the quiz's questions one per step, and sending them CREATES the attempt (its json answers and its link to the quiz); the server then works out the score and the learner sees which answers were right. So please change the data model like this.
+
+1. Attempt: no lifecycle at all. Remove the attempt's states and its Submit and Time out moves, and remove the "Start quiz" action. The learner creates the attempt directly (`access.create` is ["learner"]); nobody edits or deletes one. Its fields: learner, quiz, answers (json), score (a number the server works out), maxScore (compute `$row.quiz.totalPoints`), percent (compute `($row.score * 100) / $row.quiz.totalPoints`), takenAt (datetime, default now, system). Remove startedAt, timeLimitMinutes, deadlineAt and submittedAt, and remove the countdown component: the quiz's time limit is shown on the quiz page as a timer counting down on the device (the `stopwatch` component).
+
+2. What used to be checked by "Start quiz" becomes `checks` on the attempt, tested when it is created:
+- `{"test":{"$row.quiz.state":"PUBLISHED"},"message":"This quiz is not available."}`
+- `{"test":{"$row.learner.accessActive":true},"message":"You need active access to take quizzes. Buy or renew a plan."}`
+- a quiz of mode DIAGNOSTIC also needs `$row.learner.diagnosticsIncluded` true ("Your plan does not include diagnostic quizzes.").
+
+3. For those checks the learner keeps two system ticks, "Access active" and "Diagnostics included" (both default false), and the access moves keep them right, each by finding the learner and setting on it (`{"find":"LearnerProfile","id":"$row.learner","as":"lp"}`, `{"set":{"accessActive":true},"on":"$lp"}`): buying a plan and "Grant access" set Access active true and copy Diagnostics included from the plan; Extend and Reactivate set Access active true; Expire and Revoke set it false. Remove "Diagnostic attempts left" everywhere and the plan's number of diagnostic attempts: a plan either includes diagnostics or not.
+
+4. Assignment: Open → Done (the learner marks their own assignment done once they have taken the quiz; `onlyBy` learner) → Closed (the instructor). Remove the automatic "mark submitted".
+
+5. Instructors' rows, again, because it was only half done. `ownedBy` only decides which staff role is limited to its own rows; a learner is always limited to their own rows through the learner link whatever `ownedBy` says. So set `ownedBy` to "instructor" (replacing "learner") on attempt, quizNote, assignment and accessGrant. learnerProfile and cohort have it already. Bookmark and payment stay as they are.

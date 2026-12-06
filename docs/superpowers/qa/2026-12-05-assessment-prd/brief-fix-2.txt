@@ -1,0 +1,20 @@
+More corrections to the data model. The generator's own check refuses the current one, so please fix these exactly.
+
+A. Instructors' rows. Set `ownedBy` to `instructor` on these records: learnerProfile, attempt, quizNote and assignment (cohort has it already). Learners still get only their own rows through their own links, so nothing changes for them; this is what limits an instructor to the learners, attempts, notes and assignments of their own cohorts.
+
+B. Steps in `does` (the check fails on these today):
+- A step cannot read or set `$me.<field>` as a key. Find the caller's own row first, `{"find":"LearnerProfile","id":"$me","as":"lp"}`, then use `$lp.<field>`.
+- To change a found row write `{"set":{"cohort":"$row.id"},"on":"$l"}`, never `{"set":{"$l.cohort":…}}`. The same for `$pay` and every other alias.
+- Write option values as the model has them, in capitals: "DIAGNOSTIC", "PURCHASE", "INSTRUCTOR", "ADMIN".
+- The attempt's Submit takes `answers` as json, not long text.
+
+C. Scores. The quiz has "Total points" typed by the content admin (a required number, at least 1; not a system field). Starting an attempt copies it to the attempt's maximum. The attempt's percent is computed: `($row.score * 100) / $row.maxScore`. The attempt's score stays a number the server works out from the quiz's questions and the answers.
+
+D. Access that cannot go stale. Remove accessActive, accessEndsAt, diagnosticsIncluded, diagnosticAttemptsLeft and hasPurchased from the learner. Instead:
+- the access record carries "Includes diagnostics" and "Diagnostic attempts left" (system fields, copied from the plan when it is bought or granted);
+- "Start quiz" finds the learner's Active access, `{"find":"AccessGrant","where":{"learner":"$lp.id","state":"ACTIVE"},"as":"g","require":true,"message":"You need active access to take quizzes. Buy or renew a plan."}`; for a DIAGNOSTIC quiz it also needs `$g.includesDiagnostics` true and `$g.diagnosticAttemptsLeft` above 0, and takes one off;
+- "has bought before" for the renewal discount is a count of the learner's payments (`count:payments`) above 0. The discounted price is price × (100 − discount) / 100, not price × discount / 100.
+
+E. Granting access is an action, "Grant access" (platform admin for any learner; an instructor for a learner of their own cohort): it takes the learner, an optional plan, an optional length in days (empty = no end date) and a reason, makes the Active access record and its history line, and tells the learner. Nobody creates an access record directly (no role in its `access.create`). Extend, reactivate and revoke stay moves of the platform admin, each with its history line.
+
+F. Demo data: volume large, with 24 names for quizzes (real cloud operations topics, e.g. "Subnetting and route tables", "Reading a p99 latency graph", "Least-privilege IAM policies", "Right-sizing compute"), 8 domains with 3 subtopics each, 4 plans, 3 cohorts.

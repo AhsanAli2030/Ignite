@@ -1,0 +1,2631 @@
+{
+  "version": 2,
+  "app": {"name": "opsgrade", "title": "Opsgrade", "description": "A practice platform where learners take timed cloud operations quizzes, instructors follow their cohorts, and admins manage content, plans and access.", "currency": "USD", "locale": "en-GB", "timezone": "UTC", "dev": {"webPort": 5686, "apiPort": 5687}},
+  "backend": {
+    "roles": [
+      {"name": "LEARNER", "label": "Learner", "staff": false, "description": "Practises with timed quizzes and tracks their progress."},
+      {"name": "INSTRUCTOR", "label": "Instructor", "staff": false, "description": "Signs up, then follows the learners in the cohorts the admin gives them and assigns quizzes."},
+      {"name": "CONTENT_ADMIN", "label": "Content admin", "staff": true, "description": "Builds quizzes and triages problem reports."}
+    ],
+    "scopes": [
+      {"role": "LEARNER", "principal": "LearnerProfile", "userField": "user", "entities": [
+        {"entity": "ProblemReport", "via": "reporter"},
+        {"entity": "Attempt", "via": "learner"},
+        {"entity": "Bookmark", "via": "learner"},
+        {"entity": "QuizNote", "via": "learner"},
+        {"entity": "Assignment", "via": "learner"},
+        {"entity": "Payment", "via": "learner"},
+        {"entity": "AccessGrant", "via": "learner"},
+        {"entity": "AccessLog", "through": "grant"}
+      ]},
+      {"role": "INSTRUCTOR", "principal": "InstructorProfile", "userField": "user", "entities": [
+        {"entity": "Cohort", "via": "instructor"},
+        {"entity": "LearnerProfile", "through": "cohort"},
+        {"entity": "Attempt", "through": "learner"},
+        {"entity": "Bookmark", "through": "learner"},
+        {"entity": "QuizNote", "through": "learner"},
+        {"entity": "Assignment", "through": "cohort"},
+        {"entity": "Payment", "through": "learner"},
+        {"entity": "AccessGrant", "through": "learner"},
+        {"entity": "AccessLog", "through": "grant"},
+        {"entity": "ProblemReport", "through": "reporter"}
+      ]}
+    ],
+    "entities": [
+      {
+        "model": "Pathway",
+        "audit": "log",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "description": "text", "cover": "image?", "active": "boolean=true", "slug": "slug<-name"},
+        "api": {"list": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN", "detail": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN", "create": "ADMIN", "update": "ADMIN"},
+        "ui": {"list": ["name", "description", "active"], "form": ["name", "description", "cover", "active"], "search": ["name"], "public": ["name", "description", "cover", "slug", "active"], "publicKey": "slug"},
+        "publicWhere": {"active": [true]},
+        "detail": {"include": {"domains": ["name", "description"]}}
+      },
+      {
+        "model": "Domain",
+        "import": true,
+        "label": ["name"],
+        "fields": {
+          "name": "string!unique",
+          "pathway": {"relation": "Pathway", "onDelete": "Cascade", "inverse": "domains"},
+          "parentDomain": {"relation": "Domain", "onDelete": "SetNull", "optional": true, "inverse": "subtopics"},
+          "description": "text?",
+          "cover": "image?",
+          "icon": "string?"
+        },
+        "api": {"list": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN", "detail": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN", "create": "CONTENT_ADMIN|ADMIN", "update": "CONTENT_ADMIN|ADMIN", "delete": "CONTENT_ADMIN|ADMIN"},
+        "ui": {"list": ["name", "pathway", "parentDomain"], "form": ["name", "pathway", "parentDomain", "description", "cover", "icon"], "search": ["name"], "public": ["name", "pathway", "description", "cover", "icon"]}
+      },
+      {
+        "model": "Quiz",
+        "audit": "log",
+        "label": ["title"],
+        "fields": {
+          "reference": "string!unique",
+          "title": "string",
+          "pathway": {"relation": "Pathway", "onDelete": "Restrict", "inverse": "quizzes"},
+          "domain": {"relation": "Domain", "onDelete": "Restrict", "inverse": "quizzes"},
+          "subtopic": {"relation": "Domain", "onDelete": "SetNull", "optional": true, "inverse": "subtopicQuizzes"},
+          "mode": {"values": ["PRACTICE", "SIMULATION", "DIAGNOSTIC"], "default": "PRACTICE"},
+          "difficulty": {"values": ["EASY", "MEDIUM", "HARD"], "default": "MEDIUM"},
+          "skill": {"values": [
+            "IDENTIFY_EVIDENCE",
+            "INTERPRET_SIGNALS",
+            "PRIORITISE_RISKS",
+            "PROPOSE_ACTIONS",
+            "EXECUTE_DECISIONS",
+            "EVALUATE_RESULTS"
+          ]},
+          "timeLimitMinutes": "int=30",
+          "diagram": "image?",
+          "logFile": "file?",
+          "audioClip": "audio?",
+          "videoClip": "video?",
+          "explanation": "richtext?",
+          "questions": "form",
+          "totalPoints": "int",
+          "publishedAt": "datetime?",
+          "retiredAt": "datetime?"
+        },
+        "system": ["reference", "publishedAt", "retiredAt"],
+        "numbering": {"field": "reference", "prefix": "QZ-", "pad": 5, "start": 1},
+        "api": {"list": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN", "detail": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN", "create": "CONTENT_ADMIN|ADMIN", "update": "CONTENT_ADMIN|ADMIN"},
+        "attachments": true,
+        "rows": {"LEARNER": {"state": "PUBLISHED"}, "INSTRUCTOR": {"state": "PUBLISHED"}},
+        "invariants": [
+          {"test": {"$row.timeLimitMinutes": {"gte": 1, "lte": 240}}, "message": "A time limit is between 1 and 240 minutes."},
+          {"test": {"$row.totalPoints": {"gte": 1}}, "message": "A quiz is worth at least 1 point."}
+        ],
+        "ui": {
+          "list": ["reference", "title", "domain", "mode", "difficulty", "state"],
+          "form": ["title", "pathway", "domain", "subtopic", "mode", "difficulty", "skill", "timeLimitMinutes", "totalPoints", "diagram", "logFile", "audioClip", "videoClip", "explanation", "questions"],
+          "search": ["title", "reference"],
+          "filters": {"modeFilter": {"field": "mode", "op": "in"}, "difficultyFilter": {"field": "difficulty", "op": "in"}}
+        },
+        "detail": {"include": {"resources": ["title", "url"]}}
+      },
+      {
+        "model": "Resource",
+        "import": true,
+        "label": ["title"],
+        "fields": {"title": "string!unique", "url": "url", "quiz": {"relation": "Quiz", "onDelete": "Cascade", "inverse": "resources"}},
+        "api": {"list": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN", "detail": "LEARNER|INSTRUCTOR|CONTENT_ADMIN|ADMIN", "create": "CONTENT_ADMIN|ADMIN", "update": "CONTENT_ADMIN|ADMIN", "delete": "CONTENT_ADMIN|ADMIN"},
+        "ui": {"list": ["title", "url", "quiz"], "form": ["title", "url", "quiz"], "search": ["title"]}
+      },
+      {
+        "model": "ProblemReport",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "quiz": {"relation": "Quiz", "onDelete": "Restrict", "inverse": "problemReports"},
+          "reporter": {"relation": "LearnerProfile", "onDelete": "Restrict", "inverse": "problemReports"},
+          "questionRef": "string",
+          "details": "text",
+          "reviewerNote": "text?",
+          "inReviewAt": "datetime?",
+          "fixedAt": "datetime?",
+          "rejectedAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "reviewerNote", "inReviewAt", "fixedAt", "rejectedAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "PRB-", "pad": 5, "start": 1},
+        "api": {"list": "CONTENT_ADMIN|ADMIN", "detail": "CONTENT_ADMIN|ADMIN", "update": "CONTENT_ADMIN|ADMIN"},
+        "ui": {"list": ["reference", "quiz", "questionRef", "reporter", "state"], "search": ["reference", "questionRef"]}
+      },
+      {
+        "model": "LearnerProfile",
+        "audit": "log",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "displayName": "string", "email": "email!unique", "pathway": {"relation": "Pathway", "onDelete": "SetNull", "optional": true, "inverse": "learners"}, "averageScore": {"avg": "attempts.percent"}, "attemptCount": {"count": "attempts"}, "purchaseCount": {"count": "payments"}, "accessActive": "boolean=false", "diagnosticsIncluded": "boolean=false", "cohort": {
+          "relation": "Cohort",
+          "onDelete": "SetNull",
+          "optional": true,
+          "inverse": "members",
+          "edit": "ADMIN"
+        }},
+        "system": ["accessActive", "diagnosticsIncluded", "cohort"],
+        "api": {"list": "LEARNER|INSTRUCTOR|ADMIN", "detail": "LEARNER|INSTRUCTOR|ADMIN", "create": "ADMIN", "update": "LEARNER|ADMIN", "delete": "ADMIN"},
+        "ui": {"list": ["displayName", "email", "pathway", "cohort", "accessActive"], "form": ["displayName", "email", "pathway", "user"], "search": ["displayName", "email"]},
+        "detail": {"include": {
+          "attempts": ["reference", "quiz", "score", "takenAt"],
+          "grants": ["reference", "state", "endsAt"]
+        }}
+      },
+      {
+        "model": "Attempt",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "learner": {"relation": "LearnerProfile", "onDelete": "Restrict", "inverse": "attempts"}, "quiz": {"relation": "Quiz", "onDelete": "Restrict", "inverse": "attempts"}, "answers": {"type": "json?", "see": "LEARNER|INSTRUCTOR|ADMIN"}, "score": {"computed": {"score": ["$row.quiz.questions", "$row.answers"]}, "type": "int"}, "maxScore": {"computed": "$row.quiz.totalPoints", "type": "int"}, "percent": {"computed": "($row.score * 100) / $row.quiz.totalPoints", "type": "int"}, "takenAt": "datetime=now"},
+        "system": ["reference", "takenAt"],
+        "numbering": {"field": "reference", "prefix": "ATT-", "pad": 5, "start": 1},
+        "api": {"list": "LEARNER|INSTRUCTOR|ADMIN", "detail": "LEARNER|INSTRUCTOR|ADMIN", "create": "LEARNER"},
+        "invariants": [
+          {"test": {"$row.quiz.state": "PUBLISHED"}, "message": "This quiz is not available."},
+          {"test": {"$row.learner.accessActive": true}, "message": "You need active access to take quizzes. Buy or renew a plan."},
+          {
+            "test": {"any": [{"not": {"$row.quiz.mode": "DIAGNOSTIC"}}, {"$row.learner.diagnosticsIncluded": true}]},
+            "message": "Your plan does not include diagnostic quizzes."
+          },
+          {"test": {"$row.quiz.pathway": "$row.learner.pathway"}, "message": "This quiz belongs to another pathway."}
+        ],
+        "ui": {"list": ["reference", "learner", "quiz", "score", "takenAt"], "search": ["reference"], "dateField": "takenAt"}
+      },
+      {
+        "model": "Bookmark",
+        "fields": {"learner": {"relation": "LearnerProfile", "onDelete": "Cascade", "inverse": "bookmarks"}, "quiz": {"relation": "Quiz", "onDelete": "Restrict", "inverse": "bookmarks"}, "savedAt": "datetime=now"},
+        "system": ["savedAt"],
+        "unique": [["learner", "quiz"]],
+        "api": {"list": "LEARNER", "detail": "LEARNER", "delete": "LEARNER"},
+        "invariants": [
+          {"test": {"$row.quiz.pathway": "$row.learner.pathway"}, "message": "This quiz belongs to another pathway."}
+        ],
+        "ui": {"list": ["quiz", "savedAt"]}
+      },
+      {
+        "model": "QuizNote",
+        "fields": {"learner": {"relation": "LearnerProfile", "onDelete": "Cascade", "inverse": "notes"}, "quiz": {"relation": "Quiz", "onDelete": "Restrict", "inverse": "notes"}, "body": "text"},
+        "api": {"list": "LEARNER|INSTRUCTOR", "detail": "LEARNER|INSTRUCTOR", "update": "LEARNER", "delete": "LEARNER"},
+        "ui": {"list": ["quiz", "body"], "form": ["body"], "search": ["body"]}
+      },
+      {
+        "model": "Cohort",
+        "audit": "log",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "instructor": {"relation": "InstructorProfile", "onDelete": "Restrict", "inverse": "cohorts"}, "pathway": {"relation": "Pathway", "onDelete": "Restrict", "inverse": "cohorts"}, "startsOn": "date?", "memberCount": {"count": "members"}},
+        "api": {"list": "INSTRUCTOR|ADMIN", "detail": "INSTRUCTOR|ADMIN", "create": "ADMIN", "update": "ADMIN"},
+        "ui": {"list": ["name", "instructor", "pathway", "startsOn"], "form": ["name", "instructor", "pathway", "startsOn"], "search": ["name"]},
+        "detail": {"include": {
+          "members": ["displayName", "email", "accessActive"],
+          "assignments": ["reference", "quiz", "learner", "dueAt", "state"]
+        }}
+      },
+      {
+        "model": "Assignment",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "quiz": {"relation": "Quiz", "onDelete": "Restrict", "inverse": "assignments"}, "cohort": {"relation": "Cohort", "onDelete": "Restrict", "inverse": "assignments"}, "learner": {"relation": "LearnerProfile", "onDelete": "Restrict", "inverse": "assignments"}, "dueAt": "datetime", "note": "text?", "doneAt": "datetime?", "closedAt": "datetime?"},
+        "system": ["reference", "doneAt", "closedAt"],
+        "numbering": {"field": "reference", "prefix": "ASG-", "pad": 5, "start": 1},
+        "api": {"list": "INSTRUCTOR|ADMIN|LEARNER", "detail": "INSTRUCTOR|ADMIN|LEARNER"},
+        "ui": {"list": ["reference", "quiz", "cohort", "learner", "dueAt", "state"], "search": ["reference"], "dateField": "dueAt"}
+      },
+      {
+        "model": "InstructorProfile",
+        "label": ["displayName"],
+        "fields": {"user": {"relation": "User", "onDelete": "Cascade", "unique": true}, "displayName": "string", "email": "email!unique", "bio": "text?"},
+        "api": {"list": "ADMIN|INSTRUCTOR", "detail": "ADMIN|INSTRUCTOR", "update": "ADMIN|INSTRUCTOR"},
+        "ui": {"list": ["displayName", "email"], "form": ["displayName", "bio"], "search": ["displayName", "email"]},
+        "detail": {"include": {"cohorts": ["name", "pathway", "startsOn"]}}
+      },
+      {
+        "model": "Plan",
+        "audit": "log",
+        "label": ["name"],
+        "fields": {"name": "string!unique", "price": "money", "lengthDays": "int", "renewalDiscountPercent": "percent?", "includesDiagnostics": "boolean=false", "active": "boolean=true"},
+        "api": {"list": "LEARNER|ADMIN|INSTRUCTOR", "detail": "LEARNER|ADMIN|INSTRUCTOR", "create": "ADMIN", "update": "ADMIN"},
+        "invariants": [{"test": {"$row.lengthDays": {"gte": 1}}, "message": "A plan lasts at least one day."}],
+        "ui": {"list": ["name", "price", "lengthDays", "includesDiagnostics", "active"], "form": ["name", "price", "lengthDays", "renewalDiscountPercent", "includesDiagnostics", "active"], "search": ["name"], "public": [
+          "name",
+          "price",
+          "lengthDays",
+          "renewalDiscountPercent",
+          "includesDiagnostics",
+          "active"
+        ]},
+        "publicWhere": {"active": [true]}
+      },
+      {
+        "model": "Payment",
+        "label": ["reference"],
+        "fields": {"reference": "string!unique", "learner": {"relation": "LearnerProfile", "onDelete": "Restrict", "inverse": "payments"}, "plan": {"relation": "Plan", "onDelete": "Restrict", "inverse": "payments"}, "amount": "money?", "cardLast4": "string?", "paidAt": "datetime=now"},
+        "system": ["reference", "amount", "paidAt"],
+        "numbering": {"field": "reference", "prefix": "PAY-", "pad": 5, "start": 1},
+        "api": {"list": "LEARNER|ADMIN", "detail": "LEARNER|ADMIN"},
+        "ui": {"list": ["reference", "learner", "plan", "amount", "paidAt"], "search": ["reference"], "dateField": "paidAt"}
+      },
+      {
+        "model": "AccessGrant",
+        "audit": "log",
+        "label": ["reference"],
+        "fields": {
+          "reference": "string!unique",
+          "learner": {"relation": "LearnerProfile", "onDelete": "Restrict", "inverse": "grants"},
+          "plan": {"relation": "Plan", "onDelete": "SetNull", "optional": true, "inverse": "grants"},
+          "source": {"values": ["PURCHASE", "INSTRUCTOR", "ADMIN"], "default": "ADMIN"},
+          "startsAt": "datetime=now",
+          "periodDays": "int?",
+          "endsAt": {
+            "computed": {"if": {"$row.periodDays": {"isNull": true}}, "then": null, "else": {"shift": ["$row.startsAt", {"days": "$row.periodDays"}]}},
+            "type": "datetime"
+          },
+          "includesDiagnostics": "boolean=false",
+          "reason": "text?",
+          "expiredAt": "datetime?",
+          "activeAt": "datetime?",
+          "revokedAt": "datetime?",
+          "stateNote": "text?"
+        },
+        "system": ["reference", "includesDiagnostics", "expiredAt", "activeAt", "revokedAt", "stateNote"],
+        "numbering": {"field": "reference", "prefix": "ACC-", "pad": 5, "start": 1},
+        "api": {"list": "LEARNER|ADMIN|INSTRUCTOR", "detail": "LEARNER|ADMIN|INSTRUCTOR", "update": "ADMIN"},
+        "ui": {"list": ["reference", "learner", "plan", "source", "startsAt", "endsAt", "state"], "search": ["reference"]},
+        "detail": {"include": {"history": ["change", "note", "at"]}}
+      },
+      {
+        "model": "AccessLog",
+        "fields": {"grant": {"relation": "AccessGrant", "onDelete": "Cascade", "inverse": "history"}, "change": "string", "note": "text?", "at": "datetime=now"},
+        "system": ["at"],
+        "api": {"list": "ADMIN|INSTRUCTOR", "detail": "ADMIN|INSTRUCTOR"},
+        "ui": {"list": ["grant", "change", "note", "at"], "dateField": "at"}
+      }
+    ],
+    "chat": {"records": [
+      {"entity": "ProblemReport", "members": ["$row.reporter.user"], "staff": "CONTENT_ADMIN|ADMIN"}
+    ]},
+    "auth": {"reset": true, "invite": {"by": "ADMIN", "roles": "CONTENT_ADMIN|ADMIN"}, "twoFactor": false, "magicLink": false, "deleteAccount": true, "admin": "ADMIN"}
+  },
+  "frontend": {
+    "theme": {"font": "inter", "mode": "light", "preset": "default", "radius": "md"},
+    "brand": {"name": "Opsgrade", "tagline": "Timed cloud operations practice", "logoIcon": "Gauge"},
+    "design": {
+      "page": {"wide": "max-w-6xl mx-auto px-5 md:px-10 py-10", "narrow": "max-w-2xl mx-auto px-5 md:px-8 py-10"},
+      "shape": {"buttons": "pill", "corners": "rounded", "shadows": "deep", "radius": "md"},
+      "colors": {
+        "card": "#FFFFFF",
+        "dark": {"card": "#101C33", "muted": "#17253F", "accent": "#F06AA8", "border": "#24344F", "primary": "#A9C1EE", "background": "#0A1426", "foreground": "#E8EEF7", "mutedForeground": "#A3B2C8", "primaryForeground": "#0A1426"},
+        "muted": "#EAEFF5",
+        "accent": "#B4246E",
+        "border": "#D5DDE8",
+        "primary": "#0E2A52",
+        "background": "#F8FAFC",
+        "foreground": "#0B1B33",
+        "mutedForeground": "#4A5A72",
+        "primaryForeground": "#FFFFFF"
+      },
+      "footer": {"tone": "dark"},
+      "header": {"logo": "mark", "layout": "classic"},
+      "styles": {"modeTag": "rounded-full bg-accent/15 px-3 py-0.5 text-xs font-medium text-accent", "gradeLine": "border border-border", "gradeRule": "border-t border-border", "quizPanel": "rounded-3xl border border-border bg-transparent p-8", "attemptRow": "flex items-center justify-between gap-4 border-b border-border py-4", "paperTitle": "text-display tracking-tight leading-none text-foreground", "retakePill": "rounded-full border border-border bg-transparent px-4 py-1.5 text-sm text-foreground hover:bg-foreground/10", "scaleLabel": "text-xs font-medium uppercase tracking-widest text-muted-foreground", "domainTitle": "text-title tracking-tight text-foreground", "scoreFigure": "font-mono text-4xl font-semibold text-foreground tabular-nums", "estimateNote": "text-sm text-muted-foreground", "startQuizPill": "rounded-full bg-foreground text-background px-4 py-1.5 text-sm font-medium", "logExtractPlate": "rounded-2xl border border-border bg-muted/30 p-5 font-mono text-sm text-foreground"},
+      "account": {"nav": "tabs"},
+      "console": {"nav": "sidebar", "sidebar": "dark"},
+      "spacing": "comfortable",
+      "elements": {
+        "card": {
+          "parts": {"meta": "text-muted-foreground", "root": "bg-transparent border border-border rounded-2xl", "title": "text-foreground"},
+          "variant": "poster"
+        },
+        "tabs": {"parts": {"tab": "text-sm font-medium"}, "variant": "pills"},
+        "board": {
+          "parts": {"card": "border-b border-border bg-transparent", "column": "border border-border rounded-xl bg-card"},
+          "variant": "list"
+        },
+        "brand": {"parts": {"wordmark": "text-foreground tracking-tight"}, "variant": "name"},
+        "chart": {
+          "parts": {"root": "border border-border bg-card rounded-xl", "total": "font-mono text-foreground"},
+          "variant": "kpi"
+        },
+        "gantt": {
+          "parts": {"bar": "bg-primary rounded-full", "group": "border-b border-border text-foreground"},
+          "variant": "roadmap"
+        },
+        "status": {"parts": {"root": "border border-border bg-primary/15 text-foreground"}, "variant": "pill"},
+        "tabBar": {"parts": {"tab": "text-muted-foreground", "root": "bg-card border-border"}, "variant": "side"},
+        "figures": {"parts": {"value": "font-mono tabular-nums"}, "variant": "ruled"},
+        "gallery": {
+          "parts": {"tile": "rounded-xl border border-border", "caption": "text-muted-foreground text-sm"},
+          "variant": "grid"
+        },
+        "sideBar": {"parts": {"root": "bg-background border-r border-border text-foreground"}, "variant": "open"},
+        "calendar": {
+          "parts": {"day": "border border-border rounded-lg", "header": "text-foreground font-semibold"},
+          "variant": "grid"
+        },
+        "navLinks": {
+          "parts": {"link": "text-sm font-medium tracking-wide text-muted-foreground hover:text-foreground"},
+          "variant": "plain"
+        },
+        "dataTable": {
+          "parts": {"row": "border-b border-border hover:bg-muted/40", "head": "text-muted-foreground text-xs uppercase tracking-widest"},
+          "variant": "lined"
+        },
+        "headerBar": {"parts": {"root": "bg-background border-b border-border text-foreground"}, "variant": "sticky"},
+        "mobileNav": {"parts": {"link": "text-foreground text-3xl font-bold tracking-tight"}, "variant": "full"},
+        "pageHeader": {
+          "size": "lg",
+          "parts": {"lead": "text-muted-foreground", "title": "text-foreground tracking-tight font-bold", "eyebrow": "text-accent font-mono text-xs"},
+          "variant": "standard"
+        },
+        "accountMenu": {"face": "circle", "panel": "sheet", "variant": "text", "signedOut": "links"},
+        "attachments": {
+          "parts": {"chip": "rounded-full border border-border bg-card", "zone": "border-2 border-dashed border-border rounded-xl bg-muted/30"},
+          "variant": "dropzone"
+        },
+        "formBuilder": {
+          "parts": {"palette": "bg-muted/40 border border-border rounded-xl", "question": "border border-border bg-card rounded-xl"},
+          "variant": "canvas"
+        },
+        "mediaPlayer": {
+          "parts": {"frame": "rounded-xl border border-border", "controls": "bg-primary text-primary-foreground"},
+          "variant": "inline"
+        },
+        "formRenderer": {
+          "parts": {"progress": "bg-accent", "question": "border border-border bg-card rounded-xl p-6"},
+          "variant": "steps"
+        },
+        "notificationCenter": {
+          "parts": {"item": "border border-border bg-card rounded-xl", "time": "text-muted-foreground font-mono text-xs"},
+          "variant": "feed"
+        },
+        "chat": {"variant": "stacked"},
+        "thread": {"variant": "lines"},
+        "schedule": {"variant": "cards"},
+        "timer": {"variant": "digits"}
+      },
+      "sections": {"align": "left"},
+      "typography": {"body": "inter", "scale": "large", "labels": "normal", "heading": "manrope", "headingCase": "normal", "headingWeight": 700, "headingTracking": "tight"},
+      "density": "spacious",
+      "emphasis": "primary",
+      "house": {"tabMore": "scroll", "brandMark": "bare", "formActions": "bar", "back": "crumb", "smallPrint": "standard"}
+    },
+    "auth": {
+      "signInPage": "sign-in",
+      "landing": {"LEARNER": "learner-dashboard", "INSTRUCTOR": "cohort-overview", "CONTENT_ADMIN": "problem-board", "ADMIN": "admin-dashboard"},
+      "registerPage": "join"
+    },
+    "surfaces": {
+      "entry": {"layout": "storefront", "access": "public", "basePath": "/", "home": "public-home", "chrome": {
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3 md:px-10", "children": [
+              {"el": "brand", "variant": "name"},
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "navLinks", "phone": "show", "overflow": "none", "label": "Sign in", "links": [{"label": "Sign in", "to": "sign-in", "icon": "KeyRound", "when": "signedOut"}]},
+                {
+                  "el": "mobileNav",
+                  "variant": "full",
+                  "show": "always",
+                  "side": "top",
+                  "label": "Menu",
+                  "account": true,
+                  "theme": true,
+                  "links": [
+                    {"label": "Pathways", "to": "public-home", "icon": "Route", "exact": true},
+                    {"label": "Pricing", "to": "pricing", "icon": "Ticket"},
+                    {"label": "Join", "to": "join", "icon": "UserPlus", "when": "signedOut"},
+                    {"label": "Sign in", "to": "sign-in", "icon": "KeyRound", "when": "signedOut"}
+                  ],
+                  "notes": [{"label": "Practice only. Not an official certification."}]
+                }
+              ]}
+            ]}
+          ]}
+        ],
+        "footer": [
+          {"el": "footer", "children": [
+            {"el": "band", "tone": "ink", "pad": "lg", "width": "wide", "label": "Join Opsgrade", "children": [
+              {"el": "div", "class": "grid gap-8 md:grid-cols-12 md:items-end", "children": [
+                {"el": "h2", "class": "text-display ds-display md:col-span-8", "text": "Sit the timer. Read the score."},
+                {"el": "div", "class": "md:col-span-4 md:text-right", "children": [
+                  {"el": "a", "to": "join", "class": "inline-block rounded-full bg-accent px-6 py-3 text-sm font-medium text-primary-foreground", "text": "Join Opsgrade"}
+                ]},
+                {"el": "div", "class": "border-t border-border pt-4 md:col-span-12", "children": [
+                  {"el": "smallPrint", "variant": "stacked", "note": "Practice only. Not an official certification."}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]
+      }},
+      "learn": {"layout": "account", "access": "LEARNER", "basePath": "/learn", "home": "learner-dashboard", "menu": "learn", "chrome": {
+        "frame": "dock",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-5 py-3", "children": [
+              {"el": "brand", "home": "learner-dashboard"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [
+                {"el": "themeToggle"},
+                {"el": "accountMenu", "variant": "text", "panel": "sheet", "label": "Account"}
+              ]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "floating", "menu": "learn", "max": 5, "label": "Learner sections"}
+        ],
+        "footer": [
+          {"el": "div", "class": "px-5 py-4 pb-24 text-center text-xs text-muted-foreground", "children": [
+            {"el": "smallPrint", "note": "Practice only: every score is an estimate, not an official result."}
+          ]}
+        ]
+      }},
+      "teach": {"layout": "console", "access": "INSTRUCTOR", "basePath": "/teach", "home": "cohort-overview", "menu": "teach", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-3 px-4 py-2 md:pl-24", "children": [{"el": "brand", "label": "Teaching"}]}
+          ]},
+          {"el": "tabBar", "variant": "side", "menu": "teach", "max": 6, "label": "Teaching sections"}
+        ],
+        "footer": [
+          {"el": "div", "class": "border-t border-border px-4 py-3 text-xs text-muted-foreground md:pl-24", "children": [
+            {"el": "smallPrint", "note": "All scores are practice estimates, not exam predictions."}
+          ]}
+        ]
+      }},
+      "studio": {"layout": "console", "access": "CONTENT_ADMIN|ADMIN", "basePath": "/studio", "home": "problem-board", "menu": "studio", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "headerBar", "variant": "static", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-5 py-3", "children": [
+              {"el": "brand", "variant": "name", "label": "Studio"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "themeToggle"}]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "side", "menu": "studio", "max": 6, "label": "Studio sections"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "px-5 py-3 border-t border-border", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Practice content only, never an official certification."}
+          ]}
+        ]
+      }},
+      "admin": {"layout": "console", "access": "ADMIN", "basePath": "/admin", "home": "admin-dashboard", "menu": "admin", "chrome": {
+        "frame": "tabbar",
+        "header": [
+          {"el": "headerBar", "variant": "sticky", "children": [
+            {"el": "div", "class": "flex items-center justify-between gap-4 px-5 py-3", "children": [
+              {"el": "brand", "variant": "name", "label": "Platform admin", "home": "admin-dashboard"},
+              {"el": "div", "class": "flex items-center gap-2", "children": [{"el": "themeToggle"}]}
+            ]}
+          ]},
+          {"el": "tabBar", "variant": "side", "menu": "admin", "max": 6, "label": "Admin sections"}
+        ],
+        "footer": [
+          {"el": "footer", "class": "border-t border-border px-5 py-3 text-xs text-muted-foreground", "children": [
+            {"el": "smallPrint", "variant": "inline", "note": "Practice estimates only. Not an official certification."}
+          ]}
+        ]
+      }}
+    },
+    "navbar": {"account": {
+      "signedOut": [{"label": "Sign in", "page": "sign-in", "icon": "KeyRound"}],
+      "byRole": {"LEARNER": [{"label": "Account", "page": "learner-settings", "icon": "Settings"}], "INSTRUCTOR": [{"label": "Account", "page": "teach-settings", "icon": "Settings"}], "CONTENT_ADMIN": [], "ADMIN": []}
+    }},
+    "footer": {"about": "Opsgrade is practice only. It is not an official certification and never predicts an exam result.", "columns": [
+      {"title": "Opsgrade", "links": [
+        {"label": "Pricing", "page": "pricing"},
+        {"label": "Sign in", "page": "sign-in"},
+        {"label": "Join", "page": "join"}
+      ]}
+    ]},
+    "menus": {
+      "learn": [
+        {"label": "Practise", "items": [
+          {"label": "My progress", "page": "learner-dashboard", "icon": "Gauge"},
+          {"label": "Quizzes", "page": "quiz-catalog", "icon": "ListChecks"},
+          {"label": "Assigned to me", "page": "learner-assignments", "icon": "ClipboardList", "badge": {"entity": "Assignment", "states": ["OPEN"]}},
+          {"label": "Attempt history", "page": "attempts", "icon": "History"},
+          {"label": "Bookmarks", "page": "bookmarks", "icon": "Bookmark"},
+          {"label": "My notes", "page": "notes", "icon": "StickyNote"}
+        ]},
+        {"label": "Library", "items": [{"label": "Pathways", "page": "learner-pathways", "icon": "Route"}]},
+        {"label": "Plan", "items": [
+          {"label": "Plans", "page": "plans-buy", "icon": "Ticket"},
+          {"label": "My access", "page": "my-access", "icon": "CalendarClock"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Inbox", "page": "learner-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Messages", "page": "learner-messages", "icon": "MessagesSquare"},
+          {"label": "Your details", "page": "learner-profile", "icon": "IdCard"}
+        ]}
+      ],
+      "teach": [
+        {"label": "Cohorts", "items": [
+          {"label": "My cohorts", "page": "cohort-overview", "icon": "Gauge"},
+          {"label": "Cohorts", "page": "cohorts", "icon": "Users"},
+          {"label": "Learners", "page": "teach-learners", "icon": "GraduationCap"},
+          {"label": "Attempts", "page": "teach-attempts", "icon": "History"},
+          {"label": "Learner notes", "page": "teach-notes", "icon": "StickyNote"}
+        ]},
+        {"label": "Set work", "items": [
+          {"label": "Assignments", "page": "teach-assignments", "icon": "ClipboardList"},
+          {"label": "Quizzes", "page": "teach-quizzes", "icon": "ListChecks"}
+        ]},
+        {"label": "Access", "items": [{"label": "Access", "page": "teach-access", "icon": "KeyRound"}]},
+        {"label": "You", "items": [
+          {"label": "Inbox", "page": "teach-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Messages", "page": "teach-messages", "icon": "MessagesSquare"},
+          {"label": "Your details", "page": "teach-profile", "icon": "IdCard"}
+        ]}
+      ],
+      "studio": [
+        {"label": "Triage", "items": [
+          {"label": "Problem reports", "page": "problem-board", "icon": "Bug", "badge": {"entity": "ProblemReport", "states": ["NEW"]}}
+        ]},
+        {"label": "Content", "items": [
+          {"label": "Quizzes", "page": "content-quizzes", "icon": "ListChecks"},
+          {"label": "Domains", "page": "content-domains", "icon": "Layers"},
+          {"label": "Learning resources", "page": "content-resources", "icon": "Link"},
+          {"label": "Pathways", "page": "content-pathways", "icon": "Route"}
+        ]},
+        {"label": "You", "items": [
+          {"label": "Inbox", "page": "studio-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Messages", "page": "studio-messages", "icon": "MessagesSquare"},
+          {"label": "Account", "page": "studio-settings", "icon": "Settings"}
+        ]}
+      ],
+      "admin": [
+        {"label": "Overview", "items": [{"label": "Platform overview", "page": "admin-dashboard", "icon": "Gauge"}]},
+        {"label": "People", "items": [
+          {"label": "Learners", "page": "admin-learners", "icon": "GraduationCap"},
+          {"label": "Instructors", "page": "admin-instructors", "icon": "Presentation"},
+          {"label": "Cohorts", "page": "admin-cohorts", "icon": "Users"},
+          {"label": "People", "page": "admin-people", "icon": "UserCog"}
+        ]},
+        {"label": "Plans and access", "items": [
+          {"label": "Plans", "page": "admin-plans", "icon": "Ticket"},
+          {"label": "Access", "page": "admin-access", "icon": "KeyRound"}
+        ]},
+        {"label": "Learning", "items": [{"label": "Pathways", "page": "admin-pathways", "icon": "Route"}]},
+        {"label": "Records", "items": [{"label": "Audit log", "page": "admin-audit-log", "icon": "ScrollText"}]},
+        {"label": "You", "items": [
+          {"label": "Inbox", "page": "admin-inbox", "icon": "Bell", "badge": "unread"},
+          {"label": "Messages", "page": "admin-messages", "icon": "MessagesSquare"},
+          {"label": "Account", "page": "admin-settings", "icon": "Settings"}
+        ]}
+      ]
+    },
+    "labels": {
+      "entities": {"Pathway": {"name": "Pathway", "plural": "Pathways", "icon": "Route"}, "Domain": {"name": "Domain", "plural": "Domains", "icon": "Layers"}, "Quiz": {"name": "Quiz", "plural": "Quizzes", "icon": "ListChecks"}, "Resource": {"name": "Learning resource", "plural": "Learning resources", "icon": "Link"}, "ProblemReport": {"name": "Problem report", "plural": "Problem reports", "icon": "Bug"}, "LearnerProfile": {"name": "Learner", "plural": "Learners", "icon": "GraduationCap"}, "Attempt": {"name": "Attempt", "plural": "Attempts", "icon": "History"}, "Bookmark": {"name": "Bookmark", "plural": "Bookmarks", "icon": "Bookmark"}, "QuizNote": {"name": "Note", "plural": "Notes", "icon": "StickyNote"}, "Cohort": {"name": "Cohort", "plural": "Cohorts", "icon": "Users"}, "Assignment": {"name": "Assignment", "plural": "Assignments", "icon": "ClipboardList"}, "InstructorProfile": {"name": "Instructor", "plural": "Instructors", "icon": "Presentation"}, "Plan": {"name": "Plan", "plural": "Plans", "icon": "Ticket"}, "Payment": {"name": "Payment", "plural": "Payments", "icon": "CreditCard"}, "AccessGrant": {"name": "Access", "plural": "Access periods", "icon": "KeyRound"}, "AccessLog": {"name": "Access change", "plural": "Access history", "icon": "ScrollText"}},
+      "states": {
+        "quizFlow": {"DRAFT": {"text": "Draft", "tone": "muted", "icon": "Pencil"}, "PUBLISHED": {"text": "Published", "tone": "success", "icon": "BadgeCheck"}, "RETIRED": {"text": "Retired", "tone": "neutral", "icon": "Archive"}},
+        "problemReportFlow": {"NEW": {"text": "New", "tone": "info", "icon": "CircleDot"}, "IN_REVIEW": {"text": "In review", "tone": "warning", "icon": "Search"}, "FIXED": {"text": "Fixed", "tone": "success", "icon": "CheckCircle2"}, "REJECTED": {"text": "Rejected", "tone": "neutral", "icon": "XCircle"}},
+        "assignmentFlow": {"OPEN": {"text": "Open", "tone": "info", "icon": "Circle"}, "DONE": {"text": "Done", "tone": "success", "icon": "CheckCircle2"}, "CLOSED": {"text": "Closed", "tone": "neutral", "icon": "Lock"}},
+        "accessGrantFlow": {"ACTIVE": {"text": "Active", "tone": "success", "icon": "BadgeCheck"}, "EXPIRED": {"text": "Expired", "tone": "warning", "icon": "Hourglass"}, "REVOKED": {"text": "Revoked", "tone": "danger", "icon": "Ban"}}
+      },
+      "enums": {"Quiz.mode": {"PRACTICE": {"text": "Practice"}, "SIMULATION": {"text": "Simulation"}, "DIAGNOSTIC": {"text": "Diagnostic"}}, "Quiz.difficulty": {"EASY": {"text": "Easy"}, "MEDIUM": {"text": "Medium"}, "HARD": {"text": "Hard"}}, "AccessGrant.source": {
+        "PURCHASE": {"text": "Purchase"},
+        "INSTRUCTOR": {"text": "Instructor"},
+        "ADMIN": {"text": "Admin"}
+      }},
+      "fields": {"Attempt.percent": "Score % (practice estimate)", "LearnerProfile.averageScore": "Average score (practice estimate)"}
+    },
+    "pages": [
+      {"id": "public-home", "surface": "entry", "path": "/", "title": "Opsgrade", "layout": "full", "view": [
+        {"el": "section", "class": "mx-auto grid max-w-6xl gap-6 px-5 py-16 md:grid-cols-12 md:px-10 md:py-24", "children": [
+          {"el": "div", "class": "md:col-span-7 md:pt-8", "children": [
+            {"el": "p", "class": "@scaleLabel", "text": "Cloud operations"},
+            {"el": "h1", "class": "@paperTitle mt-4", "text": "Timed cloud operations practice"},
+            {"el": "p", "class": "mt-6 max-w-xl text-lede text-muted-foreground", "text": "Take quizzes against the clock, read your result like a runbook, and see where your reasoning is thin."},
+            {"el": "div", "class": "mt-8 flex flex-wrap items-center gap-4", "children": [
+              {"el": "a", "to": "join", "class": "@startQuizPill", "text": "Join Opsgrade"},
+              {"el": "a", "to": "sign-in", "class": "@retakePill", "text": "Sign in"}
+            ]}
+          ]},
+          {"el": "div", "class": "relative md:col-span-5", "children": [
+            {"el": "img", "src": "unsplash:1558494949-ef010cbdcc31", "alt": "Rows of servers in a data centre", "width": 640, "class": "aspect-[4/5] w-4/5 rounded-3xl object-cover md:ml-auto"},
+            {"el": "div", "class": "absolute -bottom-6 left-0 rounded-2xl border border-border bg-background p-4", "children": [{"el": "use", "view": "timerDial"}]},
+            {"el": "div", "class": "@logExtractPlate absolute right-0 top-6 max-w-[11rem]", "text": "p99 latency 840 ms. What do you check first?"}
+          ]}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "label": "Practice only", "children": [
+          {"el": "div", "class": "grid gap-4 md:grid-cols-12", "children": [
+            {"el": "h2", "class": "@domainTitle md:col-span-5", "text": "Practice only, not an official certification"},
+            {"el": "p", "class": "text-lg md:col-span-7", "text": "Opsgrade does not award a certification and never predicts an exam result. Every figure you see is a practice estimate."}
+          ]}
+        ]},
+        {"el": "section", "class": "mx-auto max-w-6xl px-5 py-16 md:px-10", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Pathways on offer"},
+          {"el": "p", "class": "@estimateNote mt-2", "text": "Each pathway keeps its own quizzes and domains."},
+          {"el": "each", "tag": "div", "class": "mt-8 grid gap-6 md:grid-cols-3", "source": {"entity": "Pathway", "public": true, "sort": "name:asc", "limit": 12}, "as": "p", "empty": [{"el": "p", "class": "text-muted-foreground", "text": "No pathways are open yet. Check back soon."}], "children": [
+            {"el": "card", "variant": "poster", "image": "$p.cover.url", "title": "{$p.name}", "subtitle": "{$p.description}", "to": {"page": "pathway-public", "params": {"slug": "$p.slug"}}}
+          ]}
+        ]},
+        {"el": "band", "tone": "accent", "pad": "lg", "label": "Start practising", "children": [
+          {"el": "div", "class": "flex flex-col gap-6 md:flex-row md:items-end md:justify-between", "children": [
+            {"el": "h2", "class": "text-title ds-display", "text": "Start practising"},
+            {"el": "div", "class": "flex items-center gap-5", "children": [
+              {"el": "a", "to": "join", "class": "rounded-full bg-background px-6 py-3 text-sm font-medium text-foreground", "text": "Join Opsgrade"},
+              {"el": "a", "to": "pricing", "class": "underline", "text": "See the plans"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "pathway-public", "surface": "entry", "path": "/pathways/[slug]", "title": "{$page.p.name}", "layout": "wide", "load": {"p": {"entity": "Pathway", "by": {"slug": "$params.slug"}, "source": "public"}}, "view": [
+        {"el": "section", "class": "grid gap-8 md:grid-cols-12", "children": [
+          {"el": "div", "class": "md:col-span-7", "children": [
+            {"el": "p", "class": "@scaleLabel", "text": "Pathway"},
+            {"el": "h1", "class": "@paperTitle mt-3", "text": "{$page.p.name}"},
+            {"el": "p", "class": "mt-5 text-lede text-muted-foreground", "text": "{$page.p.description}"},
+            {"el": "p", "class": "@estimateNote mt-4", "text": "Practice only. Not an official certification; scores are practice estimates."},
+            {"el": "a", "to": "join", "class": "@startQuizPill mt-6 inline-block", "text": "Join to practise"}
+          ]},
+          {"el": "img", "src": "{$page.p.cover}", "alt": "{$page.p.name}", "width": 640, "class": "aspect-[4/3] w-full rounded-3xl border border-border object-cover md:col-span-5"}
+        ]},
+        {"el": "section", "class": "mt-16 border-t border-border pt-10", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Domains you will practise"},
+          {
+            "el": "each",
+            "tag": "div",
+            "class": "mt-6 grid gap-5 md:grid-cols-3",
+            "source": {"entity": "Domain", "public": true, "filter": {"where": {"pathway": "$page.p"}}, "sort": "name:asc", "limit": 50},
+            "as": "d",
+            "empty": [
+              {"el": "p", "class": "text-muted-foreground", "text": "Domains for this pathway are being written."}
+            ],
+            "children": [
+              {"el": "div", "class": "overflow-hidden rounded-3xl border border-border", "children": [
+                {"el": "img", "src": "{$d.cover}", "alt": "{$d.name}", "width": 400, "class": "aspect-[4/3] w-full object-cover"},
+                {"el": "div", "class": "p-4", "children": [
+                  {"el": "h3", "class": "font-semibold text-foreground", "text": "{$d.name}"},
+                  {"el": "p", "class": "@estimateNote mt-1", "text": "{$d.description}"}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "a", "to": "join", "class": "@retakePill mt-6 inline-block", "text": "Join to take these quizzes"}
+        ]},
+        {"el": "band", "tone": "surface", "pad": "md", "class": "mt-16", "label": "Start practising", "children": [
+          {"el": "div", "class": "flex flex-col gap-4 md:flex-row md:items-center md:justify-between", "children": [
+            {"el": "div", "children": [
+              {"el": "h2", "class": "@domainTitle", "text": "Start practising"},
+              {"el": "p", "class": "@estimateNote mt-1", "text": "Opsgrade is practice only, not an official certification."}
+            ]},
+            {"el": "div", "class": "flex items-center gap-4", "children": [
+              {"el": "a", "to": "join", "class": "@startQuizPill", "text": "Join Opsgrade"},
+              {"el": "a", "to": "pricing", "class": "underline", "text": "See the plans"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "pricing", "surface": "entry", "path": "/pricing", "title": "Pricing", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Plans", "title": "Pricing", "lead": "Pick the length of access that fits your preparation."},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Plans"},
+          {"el": "each", "as": "p", "source": {"entity": "Plan", "public": true, "sort": "price:asc", "limit": 12}, "class": "mt-4", "children": [
+            {"el": "div", "class": "@attemptRow", "children": [
+              {"el": "div", "children": [
+                {"el": "h3", "class": "text-lg font-semibold text-foreground", "text": "{$p.name}"},
+                {"el": "p", "class": "@estimateNote", "text": "{plural:$p.lengthDays|# day|# days} of access. Renewal discount: {$p.renewalDiscountPercent}. Diagnostics included: {$p.includesDiagnostics}."}
+              ]},
+              {"el": "div", "class": "flex items-center gap-4", "children": [
+                {"el": "span", "class": "@scoreFigure", "text": "{money:$p.price}"},
+                {"el": "a", "to": "join", "class": "@startQuizPill", "text": "Join"}
+              ]}
+            ]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-14 grid gap-4 border-t border-border pt-8 md:grid-cols-12", "children": [
+          {"el": "h2", "class": "@domainTitle md:col-span-4", "text": "Good to know"},
+          {"el": "div", "class": "space-y-3 text-lg md:col-span-8", "children": [
+            {"el": "p", "text": "Practice and simulation quizzes are unlimited on every plan."},
+            {"el": "p", "text": "Renewing is cheaper: a returning buyer gets the plan's renewal discount."},
+            {"el": "p", "class": "@estimateNote", "text": "Opsgrade is practice only, not an official certification. Payments here are a demo; no real card is charged."},
+            {"el": "a", "to": "join", "class": "@startQuizPill inline-block", "text": "Join Opsgrade"}
+          ]}
+        ]}
+      ]},
+      {"id": "sign-in", "surface": "entry", "path": "/sign-in", "title": "Sign in", "layout": "auth", "view": [
+        {"el": "main", "class": "grid min-h-screen md:grid-cols-2", "children": [
+          {"el": "div", "class": "relative hidden items-center justify-center overflow-hidden bg-muted/50 p-10 md:flex", "children": [
+            {"el": "div", "class": "grid grid-cols-2 gap-6", "children": [
+              {"el": "use", "view": "timerDial"},
+              {"el": "use", "view": "gradeScale"},
+              {"el": "drawing", "viewBox": "0 0 96 96", "height": 96, "shapes": [
+                {"kind": "circle", "cx": 48, "cy": 48, "r": 40, "fill": "none", "stroke": "border", "strokeWidth": 2},
+                {"kind": "line", "x1": 48, "y1": 12, "x2": 48, "y2": 22, "stroke": "primary", "strokeWidth": 3, "round": true},
+                {"kind": "line", "x1": 84, "y1": 48, "x2": 74, "y2": 48, "stroke": "primary", "strokeWidth": 3, "round": true},
+                {"kind": "line", "x1": 48, "y1": 84, "x2": 48, "y2": 74, "stroke": "primary", "strokeWidth": 3, "round": true},
+                {"kind": "line", "x1": 12, "y1": 48, "x2": 22, "y2": 48, "stroke": "primary", "strokeWidth": 3, "round": true},
+                {"kind": "path", "d": "M48 48 L64 36", "fill": "none", "stroke": "mark", "strokeWidth": 3, "round": true}
+              ]},
+              {"el": "drawing", "viewBox": "0 0 96 96", "height": 96, "shapes": [
+                {"kind": "rect", "x": 8, "y": 40, "width": 80, "height": 16, "rx": 8, "fill": "none", "stroke": "border", "strokeWidth": 2},
+                {"kind": "rect", "x": 8, "y": 40, "width": 52, "height": 16, "rx": 8, "fill": "primary", "stroke": "none"},
+                {"kind": "line", "x1": 74, "y1": 28, "x2": 74, "y2": 68, "stroke": "mark", "strokeWidth": 3, "round": true}
+              ]}
+            ]}
+          ]},
+          {"el": "div", "class": "flex flex-col justify-center px-6 py-16 md:px-16", "children": [
+            {"el": "div", "class": "mx-auto w-full max-w-md", "children": [
+              {"el": "p", "class": "@scaleLabel", "text": "Opsgrade"},
+              {"el": "h1", "class": "@paperTitle mt-3", "text": "Sign in"},
+              {"el": "p", "class": "mt-3 text-muted-foreground", "text": "Pick up your quizzes and your practice estimates."},
+              {"el": "form", "class": "mt-8 space-y-4", "action": {"auth": "signIn"}, "children": [
+                {"el": "field", "name": "email", "label": "Email"},
+                {"el": "field", "name": "password", "label": "Password"},
+                {"el": "error"},
+                {"el": "button", "action": "submit", "class": "@startQuizPill", "text": "Sign in", "pendingText": "Signing in…"}
+              ]},
+              {"el": "p", "class": "@estimateNote mt-6", "children": [
+                "Joining for the first time? ",
+                {"el": "a", "to": "join", "class": "underline text-foreground", "text": "Create your practice account"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "join", "surface": "entry", "path": "/join", "title": "Join Opsgrade", "layout": "auth", "view": [
+        {"el": "main", "class": "mx-auto max-w-xl px-6 py-16", "children": [
+          {"el": "p", "class": "@scaleLabel", "text": "Opsgrade"},
+          {"el": "h1", "class": "@paperTitle mt-3", "text": "Join Opsgrade"},
+          {"el": "p", "class": "mt-3 text-muted-foreground", "text": "Choose whether you are here to practise or to teach, then enter your details."},
+          {"el": "tabs", "variant": "pills", "class": "mt-8", "param": "as", "tabs": [
+            {"id": "learner", "label": "I am a learner", "icon": "GraduationCap", "children": [
+              {"el": "form", "class": "mt-6 space-y-4", "action": {"auth": "register", "registration": "learnerSignup"}, "onDone": {"to": "learner-dashboard", "toast": "Welcome to Opsgrade."}}
+            ]},
+            {"id": "instructor", "label": "I am an instructor", "icon": "Presentation", "children": [
+              {"el": "form", "class": "mt-6 space-y-4", "action": {"auth": "register", "registration": "instructorSignup"}, "onDone": {"to": "cohort-overview", "toast": "Welcome to Opsgrade."}}
+            ]}
+          ]},
+          {"el": "p", "class": "@estimateNote mt-6", "children": [
+            "Already have an account? ",
+            {"el": "a", "to": "sign-in", "class": "underline text-foreground", "text": "Sign in"}
+          ]},
+          {"el": "section", "class": "mt-10 border-t border-border pt-6", "children": [
+            {"el": "h2", "class": "@scaleLabel", "text": "Practice only"},
+            {"el": "p", "class": "@estimateNote mt-2", "text": "Opsgrade is practice only, not an official certification. Every figure is a practice estimate."},
+            {"el": "div", "class": "mt-3 flex gap-4 text-sm", "children": [
+              {"el": "a", "to": "pricing", "class": "underline", "text": "See the plans"},
+              {"el": "a", "to": "public-home", "class": "underline", "text": "Back to Opsgrade"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "learner-dashboard", "surface": "learn", "path": "/learn", "title": "My progress", "roles": "LEARNER", "layout": "wide", "load": {"me": {"principal": "LearnerProfile"}}, "view": [
+        {"el": "div", "class": "flex items-start justify-between gap-6", "children": [
+          {"el": "pageHeader", "title": "What to sit next", "lead": "Your open papers, soonest due first. Every figure here is a practice estimate."},
+          {"el": "div", "class": "hidden md:block", "children": [{"el": "use", "view": "timerDial"}]}
+        ]},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "p", "class": "@scaleLabel", "children": [
+            {"el": "stat", "source": {"entity": "Assignment", "filter": {"state": ["OPEN"]}}},
+            " open assignments"
+          ]},
+          {
+            "el": "each",
+            "as": "a",
+            "source": {"entity": "Assignment", "filter": {"state": ["OPEN"]}, "sort": "dueAt:asc", "limit": 5},
+            "tag": "div",
+            "class": "mt-3",
+            "empty": [
+              {"el": "div", "class": "py-6", "children": [
+                {"el": "use", "view": "gradeScale"},
+                {"el": "p", "class": "@estimateNote", "text": "Nothing assigned. Pick a quiz and practise on your own."}
+              ]}
+            ],
+            "children": [
+              {"el": "div", "class": "@attemptRow flex-wrap", "children": [
+                {"el": "div", "children": [
+                  {"el": "strong", "text": "{$a.quiz.title}"},
+                  {"el": "p", "class": "@estimateNote", "text": "{$a.cohort.name} · due {datetime:$a.dueAt}"},
+                  {"el": "p", "class": "@estimateNote", "when": {"$a.note": {"isNull": false}}, "text": "{$a.note}"}
+                ]},
+                {"el": "div", "class": "flex gap-2", "children": [
+                  {"el": "a", "class": "@startQuizPill", "to": {"page": "quiz-take", "params": {"id": "$a.quiz.id"}}, "text": "Start quiz"},
+                  {"el": "button", "class": "@retakePill", "action": {"transition": "assignmentFlow.markDone", "record": "$a"}, "text": "Mark done", "pendingText": "Saving…"}
+                ]}
+              ]}
+            ]
+          },
+          {"el": "div", "class": "mt-4 flex gap-4 text-sm", "children": [
+            {"el": "a", "to": "learner-assignments", "text": "All assignments"},
+            {"el": "a", "to": "quiz-catalog", "text": "Browse quizzes"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 @gradeRule pt-6", "children": [
+          {"el": "figures", "items": [
+            {"label": "Attempts", "entity": "Attempt", "hint": "practice estimate"},
+            {"label": "Average score %", "entity": "Attempt", "metric": "avg.percent", "hint": "practice estimate"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Score trend (practice estimate)"},
+          {"el": "chart", "source": {"entity": "Attempt", "limit": 100}, "date": "takenAt", "field": "percent", "by": "week", "periods": 16, "mark": "line", "title": "Score trend, practice estimate"}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-8 md:grid-cols-2", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "By quiz"},
+            {"el": "chart", "type": "donut", "source": {"entity": "Attempt", "limit": 100}, "group": "quiz", "field": "percent", "title": "Score by quiz, practice estimate"}
+          ]},
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "By quiz, latest"},
+            {"el": "chart", "type": "bars", "source": {"entity": "Attempt", "limit": 100}, "group": "quiz", "field": "percent", "title": "Score by quiz, practice estimate"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 @gradeRule pt-6", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Pathway progress"},
+          {"el": "meter", "variant": "ring", "value": "$page.me.attemptCount", "max": 24, "label": "{$page.me.pathway.name}", "hint": "Attempts so far against 24 practice quizzes (practice estimate)", "format": "number", "size": "lg"},
+          {"el": "a", "to": "learner-pathways", "text": "See pathways"}
+        ]},
+        {"el": "section", "class": "mt-10 @gradeRule pt-6", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Recent attempts"},
+          {"el": "each", "as": "t", "source": {"entity": "Attempt", "sort": "takenAt:desc", "limit": 6}, "tag": "div", "empty": [{"el": "p", "class": "@estimateNote", "text": "No attempts yet. Start a quiz to see your first result."}], "children": [
+            {"el": "a", "class": "@attemptRow", "to": {"page": "attempt-result", "params": {"id": "$t.id"}}, "children": [
+              {"el": "span", "text": "{$t.quiz.title} · {date:$t.takenAt}"},
+              {"el": "span", "class": "font-mono", "text": "{$t.score}/{$t.maxScore} · {$t.percent}%"}
+            ]}
+          ]},
+          {"el": "a", "to": "attempts", "text": "Full attempt history"}
+        ]}
+      ]},
+      {"id": "quiz-catalog", "surface": "learn", "path": "/learn/quizzes", "title": "Quizzes", "roles": "LEARNER", "layout": "wide", "query": {"q": "string", "mode": {"of": "Quiz.mode"}, "difficulty": {"of": "Quiz.difficulty"}}, "view": [
+        {"el": "pageHeader", "title": "Pick a paper", "lead": "Published quizzes in your pathway."},
+        {"el": "div", "class": "mt-4 flex flex-wrap items-center gap-3", "children": [
+          {"el": "form", "action": {"query": "quiz-catalog"}, "class": "flex flex-wrap gap-2", "children": [
+            {"el": "searchBar", "page": "quiz-catalog", "where": {"param": "q", "placeholder": "Search quizzes"}, "button": "Search"}
+          ]},
+          {"el": "filters", "page": "quiz-catalog", "variant": "bar", "sections": [
+            {"kind": "choice", "title": "Mode", "param": "mode", "of": "Quiz.mode"},
+            {"kind": "choice", "title": "Difficulty", "param": "difficulty", "of": "Quiz.difficulty"}
+          ]},
+          {"el": "commandPalette", "placeholder": "Search quizzes, learners, cohorts (Ctrl+K)"}
+        ]},
+        {"el": "section", "class": "mt-8", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Quizzes by domain"},
+          {
+            "el": "each",
+            "as": "z",
+            "source": {"entity": "Quiz", "filter": {"state": ["PUBLISHED"]}, "sort": "title:asc", "limit": 100, "query": {
+              "q": "$query.q",
+              "modeFilter": "$query.mode",
+              "difficultyFilter": "$query.difficulty"
+            }},
+            "tag": "div",
+            "empty": [
+              {"el": "emptyState", "icon": "SearchX", "title": "Nothing matches", "text": "Clear the filters, or choose a pathway to see its quizzes.", "action": {"label": "Choose a pathway", "to": "learner-pathways"}},
+              {"el": "a", "class": "text-sm", "to": "learner-profile", "text": "Update your details"}
+            ],
+            "children": [
+              {"el": "div", "class": "@attemptRow", "children": [
+                {"el": "a", "to": {"page": "quiz-take", "params": {"id": "$z.id"}}, "children": [
+                  {"el": "strong", "text": "{$z.title}"},
+                  {"el": "span", "class": "block @estimateNote", "text": "{$z.domain.name} · {$z.mode} · {$z.difficulty} · {$z.timeLimitMinutes} min"}
+                ]},
+                {"el": "button", "class": "@retakePill", "action": {"procedure": "bookmarkQuiz", "record": "$z"}, "text": "Bookmark", "pendingText": "Saving…"}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "quiz-take", "surface": "learn", "path": "/learn/quizzes/[id]", "title": "{$page.quiz.title}", "roles": "LEARNER", "layout": "wide", "load": {"quiz": {"entity": "Quiz", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "quiz-catalog", "label": "Quizzes"}, "eyebrow": "{$page.quiz.domain.name} · {$page.quiz.mode} · {$page.quiz.difficulty}", "title": "{$page.quiz.title}", "lead": "{$page.quiz.timeLimitMinutes} minutes · {$page.quiz.totalPoints} points · skill: {$page.quiz.skill}"},
+        {"el": "div", "class": "flex flex-wrap gap-3 mt-2", "children": [
+          {"el": "button", "class": "@retakePill", "action": {"procedure": "bookmarkQuiz", "record": "$page.quiz"}, "text": "Bookmark", "pendingText": "Saving…"},
+          {"el": "dialog", "title": "Add a note", "description": "Private to you; your instructor can read it.", "trigger": ["Add a note"], "children": [{"el": "form", "action": {"procedure": "addNote", "record": "$page.quiz"}}]},
+          {"el": "dialog", "title": "Report a problem", "description": "Content admins review every report.", "trigger": ["Report a problem"], "children": [
+            {"el": "form", "action": {"procedure": "reportProblem", "record": "$page.quiz"}}
+          ]},
+          {"el": "a", "class": "text-sm self-center text-muted-foreground", "to": "my-access", "text": "Check my access"}
+        ]},
+        {"el": "section", "class": "mt-10 @gradeRule pt-6", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Clips and materials"},
+          {"el": "div", "class": "mt-4 grid gap-6 md:grid-cols-2", "children": [
+            {"el": "mediaPlayer", "record": "$page.quiz", "field": "videoClip"},
+            {"el": "mediaPlayer", "record": "$page.quiz", "field": "audioClip", "variant": "mini"}
+          ]},
+          {"el": "div", "class": "mt-4", "children": [
+            {"el": "attachments", "record": "$page.quiz", "title": "Diagram and log file", "readOnly": true}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 @gradeRule pt-6", "children": [
+          {"el": "div", "class": "flex items-center gap-4", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Questions"},
+            {"el": "use", "view": "timerDial"}
+          ]},
+          {"el": "div", "class": "mt-4", "let": {"secs": {"mul": ["$page.quiz.timeLimitMinutes", 60]}}, "children": [
+            {"el": "timer", "mode": "countdown", "seconds": "$secs", "label": "Time limit, on this device"}
+          ]},
+          {"el": "div", "class": "@quizPanel mt-6", "children": [
+            {"el": "formRenderer", "mode": "quiz", "form": "$page.quiz.questions", "record": "$page.quiz", "create": "Attempt", "answers": "answers", "link": "quiz", "score": "score", "submit": "Send answers", "thanks": "Answers sent. Open your attempt history for the result."},
+            {"el": "a", "class": "text-sm", "to": "attempts", "text": "Go to attempt history"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 @gradeRule pt-6", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Learning resources"},
+          {"el": "each", "as": "r", "source": {"entity": "Resource", "filter": {"where": {"quiz": "$page.quiz"}}, "limit": 20}, "tag": "div", "empty": [{"el": "p", "class": "@estimateNote", "text": "No reading attached to this quiz."}], "children": [
+            {"el": "div", "class": "@attemptRow", "children": [
+              {"el": "span", "text": "{$r.title}"},
+              {"el": "span", "class": "@estimateNote", "text": "{$r.url}"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "attempts", "surface": "learn", "path": "/learn/attempts", "title": "Attempt history", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Every go, newest first", "lead": "Open an attempt to see what you got right, what you missed and why. Scores are practice estimates."},
+        {
+          "el": "each",
+          "source": {"entity": "Attempt", "sort": "takenAt:desc", "limit": 100},
+          "as": "a",
+          "tag": "div",
+          "empty": [
+            {"el": "emptyState", "variant": "dashed", "icon": "History", "title": "No attempts yet", "text": "Your first timed quiz will show up here with its score and the time you took.", "action": {"label": "Pick a quiz", "to": "quiz-catalog"}},
+            {"el": "use", "view": "gradeScale"}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "attempt-result", "params": {"id": "$a.id"}}, "class": "@attemptRow hover:bg-muted/40", "children": [
+              {"el": "span", "class": "block min-w-0", "children": [
+                {"el": "span", "class": "block font-semibold text-foreground", "text": "{$a.quiz.title}"},
+                {"el": "span", "class": "block @estimateNote", "text": "Taken {datetime:$a.takenAt}"}
+              ]},
+              {"el": "span", "class": "block text-right", "children": [
+                {"el": "span", "class": "block font-mono text-2xl font-semibold tabular-nums text-foreground", "text": "{$a.percent}%"},
+                {"el": "span", "class": "block @estimateNote", "text": "{$a.score} of {$a.maxScore} points · practice estimate"}
+              ]}
+            ]}
+          ]
+        }
+      ]},
+      {
+        "id": "attempt-result",
+        "surface": "learn",
+        "path": "/learn/attempts/[id]",
+        "title": "Attempt {$page.att.reference}",
+        "roles": "LEARNER",
+        "layout": "wide",
+        "load": {"att": {"entity": "Attempt", "by": {"id": "$param.id"}}, "quiz": {"entity": "Quiz", "by": {"id": "$page.att.quiz.id"}}},
+        "view": [
+          {"el": "pageHeader", "back": {"to": "attempts", "label": "Attempt history"}, "title": "{$page.att.quiz.title}", "lead": "Taken {datetime:$page.att.takenAt}. A practice estimate, not an official result."},
+          {"el": "section", "class": "mt-6 grid gap-8 md:grid-cols-[auto_1fr] items-center", "children": [
+            {"el": "meter", "variant": "ring", "value": "$page.att.percent", "max": 100, "format": "percent", "size": "lg", "label": "Score (practice estimate)"},
+            {"el": "figures", "items": [
+              {"label": "Points", "value": "{$page.att.score} of {$page.att.maxScore}", "hint": "practice estimate"},
+              {"label": "Score %", "value": "{$page.att.percent}%", "hint": "practice estimate"}
+            ]}
+          ]},
+          {"el": "div", "class": "mt-4 flex gap-4", "children": [
+            {"el": "a", "class": "@startQuizPill", "to": {"page": "quiz-take", "params": {"id": "$page.att.quiz.id"}}, "text": "Take it again"},
+            {"el": "a", "class": "@retakePill", "to": "attempts", "text": "All attempts"}
+          ]},
+          {"el": "section", "class": "mt-10 @gradeRule pt-6", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Right and wrong answers"},
+            {"el": "div", "class": "@logExtractPlate mt-4", "children": [{"el": "keyValue", "record": "$page.att", "field": "answers"}]},
+            {"el": "p", "class": "@estimateNote mt-2", "text": "{$page.att.score} of {$page.att.maxScore} points."}
+          ]},
+          {"el": "section", "class": "mt-10 @gradeRule pt-6", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Explanation"},
+            {"el": "prose", "record": "$page.quiz", "field": "explanation", "when": {"$page.quiz.explanation": {"isNull": false}}},
+            {"el": "p", "class": "@estimateNote", "text": "No explanation has been written for this quiz yet.", "when": {"$page.quiz.explanation": {"isNull": true}}}
+          ]},
+          {"el": "section", "class": "mt-10 @gradeRule pt-6", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Resources to study"},
+            {"el": "each", "as": "r", "source": {"entity": "Resource", "filter": {"where": {"quiz": "$page.att.quiz"}}, "limit": 20}, "tag": "div", "empty": [{"el": "p", "class": "@estimateNote", "text": "No resources attached."}], "children": [
+              {"el": "div", "class": "@attemptRow", "children": [
+                {"el": "span", "text": "{$r.title}"},
+                {"el": "span", "class": "@estimateNote", "text": "{$r.url}"}
+              ]}
+            ]}
+          ]}
+        ]
+      },
+      {"id": "bookmarks", "surface": "learn", "path": "/learn/bookmarks", "title": "Bookmarks", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Saved for later", "lead": "Quizzes you set aside, newest first.", "actions": [{"label": "Find more quizzes", "to": "quiz-catalog", "icon": "ListChecks"}]},
+        {
+          "el": "each",
+          "tag": "div",
+          "source": {"entity": "Bookmark", "sort": "savedAt:desc", "limit": 100},
+          "as": "b",
+          "empty": [
+            {"el": "emptyState", "icon": "Bookmark", "title": "Nothing saved yet", "text": "Bookmark a quiz from the catalog and it will wait for you here.", "action": {"label": "Browse quizzes", "to": "quiz-catalog"}, "variant": "dashed"},
+            {"el": "use", "view": "gradeScale"}
+          ],
+          "children": [
+            {"el": "div", "class": "@attemptRow", "children": [
+              {"el": "a", "to": {"page": "bookmark-detail", "params": {"id": "$b.id"}}, "class": "min-w-0 flex-1", "children": [
+                {"el": "strong", "class": "block text-lg", "text": "{$b.quiz.title}"},
+                {"el": "span", "class": "@estimateNote", "text": "Saved {date:$b.savedAt}"}
+              ]},
+              {"el": "a", "to": {"page": "quiz-take", "params": {"id": "$b.quiz.id"}}, "class": "@startQuizPill", "text": "Take quiz"},
+              {"el": "rowActions", "record": "$b", "delete": true}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "bookmark-detail", "surface": "learn", "path": "/learn/bookmarks/[id]", "title": "Saved quiz", "roles": "LEARNER", "layout": "narrow", "load": {"bm": {"entity": "Bookmark", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "bookmarks", "label": "Bookmarks"}, "title": "{$page.bm.quiz.title}", "lead": "Saved {date:$page.bm.savedAt}"},
+        {"el": "facts", "record": "$page.bm", "fields": ["quiz", "savedAt"]},
+        {"el": "div", "class": "mt-8 flex flex-wrap gap-3", "children": [
+          {"el": "a", "class": "@startQuizPill", "to": {"page": "quiz-take", "params": {"id": "$page.bm.quiz.id"}}, "text": "Take this quiz"},
+          {"el": "a", "class": "@retakePill", "to": "bookmarks", "text": "Remove from bookmarks"}
+        ]}
+      ]},
+      {"id": "notes", "surface": "learn", "path": "/learn/notes", "title": "My notes", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Private to you and your instructor", "lead": "Your instructor can read these notes. Add new ones from any quiz."},
+        {
+          "el": "each",
+          "source": {"entity": "QuizNote", "sort": "createdAt:desc", "limit": 100},
+          "as": "n",
+          "tag": "div",
+          "empty": [
+            {"el": "emptyState", "variant": "dashed", "icon": "StickyNote", "title": "No notes yet", "text": "Notes are added from a quiz page. Open a quiz to jot down what tripped you up.", "action": {"label": "Browse quizzes", "to": "quiz-catalog"}},
+            {"el": "use", "view": "gradeScale"}
+          ],
+          "children": [
+            {"el": "div", "class": "@attemptRow", "children": [
+              {"el": "a", "to": {"page": "note-edit", "params": {"id": "$n.id"}}, "class": "min-w-0 flex-1 hover:opacity-80", "children": [
+                {"el": "span", "class": "block @scaleLabel", "text": "{$n.quiz.title}"},
+                {"el": "span", "class": "mt-1 block text-foreground", "text": "{$n.body}"}
+              ]},
+              {"el": "a", "to": {"page": "quiz-take", "params": {"id": "$n.quiz.id"}}, "class": "@retakePill", "children": [{"el": "icon", "icon": "ListChecks"}, " Open quiz"]}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "note-edit", "surface": "learn", "path": "/learn/notes/[id]", "title": "Edit note", "layout": "narrow", "load": {"note": {"entity": "QuizNote", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "notes", "label": "My notes"}, "eyebrow": "Note on a quiz", "title": "{$page.note.quiz.title}", "lead": "Your instructor can read this note."},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[12rem_1fr] py-6 @gradeRule", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-semibold", "text": "Edit note"},
+            {"el": "p", "class": "@estimateNote", "text": "Change the words and save."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "form", "edit": "$page.note", "fields": ["body"], "submit": "Save note", "onDone": {"to": "notes", "toast": "Note saved"}},
+            {"el": "a", "to": {"page": "quiz-take", "params": {"id": "$page.note.quiz.id"}}, "class": "@retakePill inline-block mt-4", "text": "Open the quiz"}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-4 md:grid-cols-[12rem_1fr] py-6 @gradeRule", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "font-semibold", "text": "Delete this note"},
+            {"el": "p", "class": "@estimateNote", "text": "You will be asked to confirm first."}
+          ]},
+          {"el": "div", "children": [{"el": "rowActions", "record": "$page.note", "delete": true, "variant": "inline"}]}
+        ]}
+      ]},
+      {"id": "learner-pathways", "surface": "learn", "path": "/learn/pathways", "title": "Pathways", "layout": "wide", "load": {"me": {"principal": "LearnerProfile"}}, "view": [
+        {"el": "pageHeader", "eyebrow": "Library", "lead": "What you can practise, and which pathway is yours.", "actions": [{"label": "Choose yours", "to": "learner-profile", "icon": "IdCard"}]},
+        {
+          "el": "each",
+          "tag": "div",
+          "class": "grid gap-6 md:grid-cols-2 lg:grid-cols-3",
+          "source": {"entity": "Pathway", "filter": {"where": {"active": true}}, "sort": "name:asc", "limit": 50},
+          "as": "p",
+          "empty": [
+            {"el": "emptyState", "icon": "Route", "title": "No pathways open", "text": "Check back soon.", "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "card", "let": {"mine": {"if": {"$p.id": "$page.me.pathway"}, "then": true, "else": false}}, "image": "$p.cover.url", "title": "{$p.name}", "subtitle": "{$p.description}", "badge": "Your pathway", "badgeWhen": "$mine", "to": {"page": "learner-domains"}, "children": [
+              {"el": "a", "to": "quiz-catalog", "class": "@retakePill inline-block mt-2", "text": "See quizzes"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "learner-domains", "surface": "learn", "path": "/learn/domains", "title": "Domains", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "What you can practise", "lead": "Each pathway is split into domains, and domains into subtopics. Open one to find its quizzes."},
+        {
+          "el": "each",
+          "source": {"entity": "Pathway", "sort": "name:asc", "limit": 20},
+          "as": "p",
+          "tag": "div",
+          "class": "space-y-12",
+          "empty": [
+            {"el": "emptyState", "icon": "Layers", "title": "No pathways open yet", "text": "Domains appear here once a pathway is open for learners."}
+          ],
+          "children": [
+            {"el": "section", "class": "@gradeRule pt-6", "children": [
+              {"el": "div", "class": "mb-4 flex items-baseline justify-between gap-4", "children": [
+                {"el": "h2", "class": "@domainTitle", "text": "{$p.name}"},
+                {"el": "a", "to": "learner-pathways", "class": "@estimateNote underline", "text": "All pathways"}
+              ]},
+              {
+                "el": "tree",
+                "source": {"entity": "Domain", "sort": "name:asc", "limit": 100, "filter": {"where": {"pathway": "$p.id"}}},
+                "as": "d",
+                "parent": "parentDomain",
+                "title": "{$d.name}",
+                "text": "{$d.description}",
+                "avatar": "$d.cover",
+                "to": "quiz-catalog",
+                "expanded": 2,
+                "search": false
+              }
+            ]}
+          ]
+        }
+      ]},
+      {"id": "learner-assignments", "surface": "learn", "path": "/learn/assignments", "title": "Assigned to me", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "From your instructor", "lead": "Soonest due first. Mark one done after you have taken the quiz."},
+        {"el": "tabs", "param": "state", "variant": "pills", "tabs": [
+          {"id": "open", "label": "Open", "icon": "Circle", "count": {"entity": "Assignment", "filter": {"state": ["OPEN"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Assignment", "filter": {"state": ["OPEN"]}, "sort": "dueAt:asc", "limit": 100},
+              "as": "a",
+              "empty": [
+                {"el": "emptyState", "icon": "ClipboardList", "title": "Nothing assigned", "text": "Your instructor has not set any quizzes. Practise on your own meanwhile.", "action": {"label": "Open the catalog", "to": "quiz-catalog"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "div", "class": "@attemptRow", "children": [
+                  {"el": "div", "class": "min-w-0 flex-1", "children": [
+                    {"el": "strong", "class": "block text-lg", "text": "{$a.quiz.title}"},
+                    {"el": "span", "class": "@estimateNote", "text": "{$a.cohort.name} · due {datetime:$a.dueAt}"},
+                    {"el": "p", "class": "@estimateNote", "text": "{$a.note}"}
+                  ]},
+                  {"el": "a", "to": {"page": "quiz-take", "params": {"id": "$a.quiz.id"}}, "class": "@startQuizPill", "text": "Take quiz"},
+                  {"el": "button", "action": {"transition": "assignmentFlow.markDone", "record": "$a"}, "class": "@retakePill", "text": "Mark done", "pendingText": "Saving…"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "done", "label": "Done", "icon": "CheckCircle2", "count": {"entity": "Assignment", "filter": {"state": ["DONE"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Assignment", "filter": {"state": ["DONE"]}, "sort": "dueAt:asc", "limit": 100},
+              "as": "a",
+              "empty": [
+                {"el": "emptyState", "icon": "ClipboardList", "title": "Nothing done yet", "text": "Finished assignments will show here.", "action": {"label": "Open the catalog", "to": "quiz-catalog"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "div", "class": "@attemptRow", "children": [
+                  {"el": "div", "class": "min-w-0 flex-1", "children": [
+                    {"el": "strong", "class": "block text-lg", "text": "{$a.quiz.title}"},
+                    {"el": "span", "class": "@estimateNote", "text": "{$a.cohort.name} · done {datetime:$a.doneAt}"}
+                  ]},
+                  {"el": "a", "to": {"page": "quiz-take", "params": {"id": "$a.quiz.id"}}, "class": "@retakePill", "text": "Retake"}
+                ]}
+              ]
+            }
+          ]},
+          {"id": "closed", "label": "Closed", "icon": "Lock", "count": {"entity": "Assignment", "filter": {"state": ["CLOSED"]}}, "children": [
+            {
+              "el": "each",
+              "tag": "div",
+              "source": {"entity": "Assignment", "filter": {"state": ["CLOSED"]}, "sort": "dueAt:asc", "limit": 100},
+              "as": "a",
+              "empty": [
+                {"el": "emptyState", "icon": "Lock", "title": "Nothing closed", "text": "Assignments your instructor closes will show here.", "action": {"label": "Open the catalog", "to": "quiz-catalog"}, "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "div", "class": "@attemptRow", "children": [
+                  {"el": "div", "class": "min-w-0 flex-1", "children": [
+                    {"el": "strong", "class": "block text-lg", "text": "{$a.quiz.title}"},
+                    {"el": "span", "class": "@estimateNote", "text": "{$a.cohort.name} · closed {datetime:$a.closedAt}"}
+                  ]}
+                ]}
+              ]
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "plans-buy", "surface": "learn", "path": "/learn/plans", "title": "Plans", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Access to timed quizzes", "lead": "Pick a plan to unlock practice and simulation quizzes for its length. Plans with diagnostics also open the diagnostic quizzes."},
+        {
+          "el": "each",
+          "source": {"entity": "Plan", "filter": {"where": {"active": true}}, "sort": "price:asc", "limit": 20},
+          "as": "p",
+          "tag": "div",
+          "empty": [
+            {"el": "emptyState", "variant": "dashed", "icon": "Ticket", "title": "No plans on sale right now", "text": "Check your current periods of access while you wait.", "action": {"label": "My access", "to": "my-access"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@attemptRow flex-wrap", "children": [
+              {"el": "div", "class": "min-w-0", "children": [
+                {"el": "h2", "class": "text-xl font-bold tracking-tight text-foreground", "text": "{$p.name}"},
+                {"el": "p", "class": "@estimateNote", "text": "{plural:$p.lengthDays|# day|# days} of access"},
+                {"el": "p", "class": "@estimateNote", "when": {"$p.includesDiagnostics": true}, "text": "Includes diagnostic quizzes"},
+                {"el": "p", "class": "@estimateNote", "when": {"$p.renewalDiscountPercent": {"gt": 0}}, "text": "{$p.renewalDiscountPercent}% off when you renew"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-5", "children": [
+                {"el": "span", "class": "@scoreFigure", "text": "{money:$p.price}"},
+                {"el": "a", "to": {"page": "checkout", "params": {"id": "$p.id"}}, "class": "@startQuizPill", "text": "Buy this plan"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "section", "class": "mt-12 @quizPanel", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Practice only"},
+          {"el": "p", "class": "mt-3 @estimateNote", "text": "Opsgrade is practice. It is not an official certification and does not predict an exam result. Checkout is a demo: no card is charged."},
+          {"el": "div", "class": "mt-5 flex flex-wrap gap-3", "children": [
+            {"el": "a", "to": "my-access", "class": "@retakePill", "text": "My access"},
+            {"el": "a", "to": "payments", "class": "@retakePill", "text": "My payments"}
+          ]}
+        ]}
+      ]},
+      {"id": "checkout", "surface": "learn", "path": "/learn/plans/[id]/buy", "title": "Checkout", "layout": "wide", "load": {"plan": {"entity": "Plan", "by": {"id": "$params.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "plans-buy", "label": "Plans"}, "eyebrow": "Demo checkout", "title": "{$page.plan.name}", "lead": "No real card is charged. This is practice only, not an official certification."},
+        {"el": "section", "class": "grid gap-6 border-t border-border py-8 md:grid-cols-[1fr_2fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Your plan"},
+            {"el": "p", "class": "mt-2 @estimateNote", "text": "What you are buying."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "facts", "record": "$page.plan", "fields": ["name", "lengthDays", "includesDiagnostics", "renewalDiscountPercent"]},
+            {"el": "a", "to": "plans-buy", "class": "mt-3 inline-block @estimateNote underline", "text": "Choose a different plan"}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-6 border-t border-border py-8 md:grid-cols-[1fr_2fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Price"},
+            {"el": "p", "class": "mt-2 @estimateNote", "text": "A renewal discount is taken off if you have bought before."}
+          ]},
+          {"el": "priceSummary", "record": "$page.plan"}
+        ]},
+        {"el": "section", "class": "grid gap-6 border-t border-border py-8 md:grid-cols-[1fr_2fr]", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Demo card"},
+            {"el": "p", "class": "mt-2 @estimateNote", "text": "Enter any last 4 digits. Your access starts as soon as the demo payment is recorded."}
+          ]},
+          {"el": "form", "action": {"procedure": "buyPlan"}, "initial": {"plan": "$page.plan.id"}, "fields": ["cardLast4"], "submit": "Buy {$page.plan.name}", "onDone": {"to": "my-access"}}
+        ]}
+      ]},
+      {"id": "payments", "surface": "learn", "path": "/learn/payments", "title": "Payments", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Demo payments", "lead": "No real card was charged. Newest first."},
+        {
+          "el": "each",
+          "tag": "div",
+          "source": {"entity": "Payment", "sort": "paidAt:desc", "limit": 100},
+          "as": "p",
+          "empty": [
+            {"el": "emptyState", "icon": "CreditCard", "title": "No payments yet", "text": "Pick a plan to start your access.", "action": {"label": "See plans", "to": "plans-buy"}, "variant": "dashed"}
+          ],
+          "children": [
+            {"el": "a", "to": {"page": "payment-detail", "params": {"id": "$p.id"}}, "class": "@attemptRow", "children": [
+              {"el": "span", "class": "min-w-0 flex-1", "children": [
+                {"el": "strong", "class": "block text-lg", "text": "{$p.plan.name}"},
+                {"el": "span", "class": "@estimateNote", "text": "{$p.reference} · card ending {$p.cardLast4} · {date:$p.paidAt}"}
+              ]},
+              {"el": "span", "class": "font-mono tabular-nums text-lg", "text": "{money:$p.amount}"}
+            ]}
+          ]
+        }
+      ]},
+      {"id": "payment-detail", "surface": "learn", "path": "/learn/payments/[id]", "title": "Payment {$page.pay.reference}", "roles": "LEARNER", "layout": "narrow", "load": {"pay": {"entity": "Payment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "payments", "label": "Payments"}, "title": "Payment receipt", "lead": "A demo payment. No real card was charged."},
+        {"el": "document", "variant": "receipt", "title": "{$page.pay.reference}", "children": [
+          {"el": "dl", "class": "space-y-2", "children": [
+            {"el": "div", "children": [{"el": "dt", "text": "Plan"}, {"el": "dd", "text": "{$page.pay.plan.name}"}]},
+            {"el": "div", "children": [
+              {"el": "dt", "text": "Amount"},
+              {"el": "dd", "class": "font-mono", "text": "{money:$page.pay.amount}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "dt", "text": "Card ending"},
+              {"el": "dd", "class": "font-mono", "text": "{$page.pay.cardLast4}"}
+            ]},
+            {"el": "div", "children": [
+              {"el": "dt", "text": "Paid"},
+              {"el": "dd", "text": "{datetime:$page.pay.paidAt}"}
+            ]}
+          ]},
+          {"el": "p", "class": "@estimateNote", "text": "Demo payment only; no real card was charged."}
+        ]},
+        {"el": "div", "class": "mt-6 flex gap-4 text-sm", "children": [
+          {"el": "a", "to": "payments", "text": "All payments"},
+          {"el": "a", "to": "my-access", "text": "My access"}
+        ]}
+      ]},
+      {"id": "my-access", "surface": "learn", "path": "/learn/access", "title": "My access", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Where you stand", "lead": "Past attempts and notes stay readable after access ends. You need an active period to start a quiz.", "actions": [{"label": "Buy a plan", "to": "plans-buy", "icon": "Ticket"}]},
+        {"el": "section", "children": [
+          {"el": "h2", "class": "@scaleLabel mb-2", "text": "Active"},
+          {
+            "el": "each",
+            "source": {"entity": "AccessGrant", "filter": {"state": ["ACTIVE"]}, "sort": "startsAt:desc", "limit": 50},
+            "as": "g",
+            "tag": "div",
+            "empty": [
+              {"el": "emptyState", "variant": "dashed", "icon": "KeyRound", "title": "No active access", "text": "Buy a plan to start taking timed quizzes again.", "action": {"label": "See plans", "to": "plans-buy"}},
+              {"el": "use", "view": "gradeScale"}
+            ],
+            "children": [{"el": "use", "view": "learnAccessRow", "with": {"g": "$g"}}]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@scaleLabel mb-2", "text": "Expired"},
+          {"el": "each", "source": {"entity": "AccessGrant", "filter": {"state": ["EXPIRED"]}, "sort": "startsAt:desc", "limit": 50}, "as": "g", "tag": "div", "children": [
+            {"el": "use", "view": "learnAccessRow", "with": {"g": "$g"}}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@scaleLabel mb-2", "text": "Revoked"},
+          {"el": "each", "source": {"entity": "AccessGrant", "filter": {"state": ["REVOKED"]}, "sort": "startsAt:desc", "limit": 50}, "as": "g", "tag": "div", "children": [
+            {"el": "use", "view": "learnAccessRow", "with": {"g": "$g"}}
+          ]}
+        ]}
+      ]},
+      {"id": "learner-inbox", "surface": "learn", "path": "/learn/notifications", "title": "Inbox", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "learner-profile", "surface": "learn", "path": "/learn/profile", "title": "Your details", "layout": "narrow", "load": {"me": {"principal": "LearnerProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "Your name and pathway"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "LearnerProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["displayName", "email"]
+        }}
+      ]},
+      {"id": "learner-settings", "surface": "learn", "path": "/learn/settings", "title": "Account", "layout": "narrow", "view": [
+        {"el": "pageHeader", "eyebrow": "You", "lead": "Password, email and your signed-in devices."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]},
+        {"el": "h2", "class": "@domainTitle mt-10 mb-4", "text": "Signed-in devices"},
+        {"el": "sessions"}
+      ]},
+      {"id": "cohort-overview", "surface": "teach", "path": "/teach", "title": "My cohorts", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Who needs a nudge this week", "lead": "Open work in your cohorts, oldest first. Every score here is a practice estimate."},
+        {"el": "div", "class": "flex items-center justify-between gap-4 border-b border-border pb-3", "children": [
+          {"el": "p", "class": "text-lg font-semibold", "children": [
+            {"el": "stat", "source": {"entity": "Assignment", "filter": {"state": ["OPEN"]}}},
+            " open assignments waiting on learners"
+          ]},
+          {"el": "a", "to": "teach-assignments", "class": "@retakePill", "text": "All assignments"}
+        ]},
+        {
+          "el": "each",
+          "source": {"entity": "Assignment", "filter": {"state": ["OPEN"]}, "sort": "dueAt:asc", "limit": 8},
+          "as": "a",
+          "class": "mt-2",
+          "empty": [
+            {"el": "emptyState", "icon": "CheckCircle2", "title": "Nothing is waiting", "text": "Every assigned quiz is in. Set the next one from a cohort.", "action": {"label": "Open cohorts", "to": "cohorts"}}
+          ],
+          "children": [
+            {"el": "div", "class": "@attemptRow", "children": [
+              {"el": "a", "to": {"page": "teach-assignment", "params": {"id": "$a.id"}}, "class": "min-w-0", "children": [
+                {"el": "strong", "text": "{$a.learner.displayName}"},
+                {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$a.quiz.title} · {$a.cohort.name} · due {date:$a.dueAt}"}
+              ]},
+              {"el": "div", "class": "flex items-center gap-3", "children": [
+                {"el": "span", "class": "@modeTag", "when": {"$a.dueAt": {"lt": "$now"}}, "text": "Late"},
+                {"el": "button", "action": {"transition": "assignmentFlow.close", "record": "$a"}, "text": "Close", "pendingText": "Closing…", "class": "@retakePill"}
+              ]}
+            ]}
+          ]
+        },
+        {"el": "figures", "class": "mt-10", "items": [
+          {"label": "Learners (practice estimate)", "entity": "LearnerProfile"},
+          {"label": "Attempts logged", "entity": "Attempt"},
+          {"label": "Average score % (practice estimate)", "entity": "Attempt", "metric": "avg.percent"},
+          {"label": "Open assignments", "entity": "Assignment", "state": ["OPEN"]}
+        ]},
+        {"el": "div", "class": "mt-10 grid gap-8 md:grid-cols-5", "children": [
+          {"el": "section", "class": "md:col-span-3", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Learners compared"},
+            {"el": "p", "class": "@estimateNote", "text": "Attempts per cohort, and each learner's average score (practice estimate)."},
+            {"el": "chart", "source": {"entity": "LearnerProfile", "limit": 100}, "field": "attemptCount", "type": "bars", "group": "cohort", "title": "Attempts per cohort"},
+            {"el": "each", "source": {"entity": "LearnerProfile", "sort": "averageScore:desc", "limit": 8}, "as": "l", "class": "mt-4", "children": [
+              {"el": "a", "to": {"page": "teach-learner", "params": {"id": "$l.id"}}, "class": "@attemptRow", "children": [
+                {"el": "span", "text": "{$l.displayName} · {$l.cohort.name}"},
+                {"el": "span", "class": "font-mono tabular-nums", "text": "{decimal:$l.averageScore}%"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "md:col-span-2", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Weak spots"},
+            {"el": "p", "class": "@estimateNote", "text": "Lowest scoring quizzes first by total, practice estimates."},
+            {"el": "chart", "source": {"entity": "Attempt", "limit": 100}, "field": "percent", "type": "bars", "group": "quiz", "title": "Score % by quiz"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Who has submitted"},
+          {"el": "each", "source": {"entity": "Assignment", "sort": "dueAt:desc", "limit": 10}, "as": "a", "children": [
+            {"el": "div", "class": "@attemptRow", "let": {"done": {"if": {"$a.state": ["DONE", "CLOSED"]}, "then": 1, "else": 0}}, "children": [
+              {"el": "span", "text": "{$a.learner.displayName} · {$a.quiz.title}"},
+              {"el": "div", "class": "w-40", "children": [
+                {"el": "meter", "value": "$done", "max": 1, "format": "hidden", "label": "{$a.state}"}
+              ]}
+            ]}
+          ]},
+          {"el": "a", "to": "teach-assignments", "class": "@retakePill mt-4 inline-block", "text": "See every assignment"}
+        ]}
+      ]},
+      {"id": "cohorts", "surface": "teach", "path": "/teach/cohorts", "title": "Cohorts", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The groups you follow"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Cohort",
+          "search": true,
+          "rowLink": {"page": "cohort-detail"},
+          "empty": "The admin has not given you a cohort yet, so you see no learners."
+        }}
+      ]},
+      {"id": "cohort-detail", "surface": "teach", "path": "/teach/cohorts/[id]", "title": "{$page.cohort.name}", "layout": "wide", "load": {"cohort": {"entity": "Cohort", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "cohorts", "label": "Cohorts"}, "title": "{$page.cohort.name}", "lead": "{$page.cohort.pathway.name} · starts {date:$page.cohort.startsOn}", "actions": [
+          {"label": "Pick a quiz", "to": "teach-quizzes", "icon": "ListChecks", "variant": "outline"}
+        ]},
+        {"el": "div", "class": "grid gap-8 md:grid-cols-3", "children": [
+          {"el": "facts", "record": "$page.cohort", "fields": ["instructor", "pathway", "startsOn", "memberCount"], "class": "md:col-span-2"},
+          {"el": "dialog", "title": "Assign a quiz", "description": "Leave the learner empty to assign it to the whole cohort.", "trigger": [{"el": "span", "class": "@startQuizPill", "text": "Assign a quiz"}], "children": [
+            {"el": "form", "action": {"procedure": "assignQuiz", "record": "$page.cohort"}, "onDone": {"toast": "Quiz assigned"}}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Learner comparison"},
+          {"el": "p", "class": "@estimateNote", "text": "Attempts per member. Scores are practice estimates."},
+          {
+            "el": "chart",
+            "source": {"entity": "LearnerProfile", "filter": {"where": {"cohort": "$page.cohort"}}, "limit": 100},
+            "field": "attemptCount",
+            "type": "bars",
+            "group": "displayName",
+            "title": "Attempts by member"
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Where the cohort stands"},
+          {
+            "el": "chart",
+            "source": {"entity": "Assignment", "filter": {"where": {"cohort": "$page.cohort"}}, "limit": 100},
+            "field": "count",
+            "type": "donut",
+            "group": "state",
+            "title": "Assignments by state"
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Members"},
+          {
+            "el": "avatars",
+            "source": {"entity": "LearnerProfile", "filter": {"where": {"cohort": "$page.cohort"}}, "limit": 12},
+            "name": "{$p.displayName}",
+            "size": "md",
+            "max": 8
+          },
+          {
+            "el": "each",
+            "source": {"entity": "LearnerProfile", "filter": {"where": {"cohort": "$page.cohort"}}, "sort": "displayName:asc", "limit": 50},
+            "as": "l",
+            "class": "mt-3",
+            "empty": [
+              {"el": "emptyState", "icon": "Users", "title": "No learners yet", "text": "The admin adds learners to a cohort."}
+            ],
+            "children": [
+              {"el": "a", "to": {"page": "teach-learner", "params": {"id": "$l.id"}}, "class": "@attemptRow", "children": [
+                {"el": "span", "children": [
+                  {"el": "strong", "text": "{$l.displayName}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$l.email} · {plural:$l.attemptCount|# attempt|# attempts}"}
+                ]},
+                {"el": "span", "class": "font-mono tabular-nums", "text": "{decimal:$l.averageScore}% est."}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Assignments"},
+          {
+            "el": "each",
+            "source": {"entity": "Assignment", "filter": {"where": {"cohort": "$page.cohort"}}, "sort": "dueAt:asc", "limit": 50},
+            "as": "a",
+            "empty": [
+              {"el": "emptyState", "icon": "ClipboardList", "title": "Nothing assigned yet", "text": "Use Assign a quiz above."}
+            ],
+            "children": [
+              {"el": "div", "class": "@attemptRow", "children": [
+                {"el": "a", "to": {"page": "teach-assignment", "params": {"id": "$a.id"}}, "children": [
+                  {"el": "strong", "text": "{$a.reference} · {$a.quiz.title}"},
+                  {"el": "span", "class": "block text-sm text-muted-foreground", "text": "{$a.learner.displayName} · due {date:$a.dueAt}"}
+                ]},
+                {"el": "div", "class": "flex items-center gap-3", "children": [
+                  {"el": "status", "value": "$a.state"},
+                  {"el": "button", "action": {"transition": "assignmentFlow.close", "record": "$a"}, "text": "Close", "class": "@retakePill"}
+                ]}
+              ]}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "teach-learners", "surface": "teach", "path": "/teach/learners", "title": "Learners", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Your learners", "lead": "Everyone in your cohorts. Tick rows to export them as CSV."},
+        {
+          "el": "dataTable",
+          "source": {"entity": "LearnerProfile", "sort": "displayName:asc"},
+          "as": "l",
+          "columns": [
+            {"label": "Name", "value": "{$l.displayName}", "sort": "displayName"},
+            {"label": "Email", "value": "{$l.email}", "hide": "md"},
+            {"label": "Cohort", "value": "{$l.cohort.name}", "hide": "sm"},
+            {"label": "Pathway", "value": "{$l.pathway.name}", "hide": "lg"},
+            {"label": "Attempts", "value": "{$l.attemptCount}", "align": "end"},
+            {"label": "Avg % (estimate)", "value": "{decimal:$l.averageScore}", "align": "end"}
+          ],
+          "to": {"page": "teach-learner", "params": {"id": "$l.id"}},
+          "search": true,
+          "filters": ["accessActive"],
+          "select": true,
+          "export": true,
+          "pageSize": 25,
+          "caption": "Learners in my cohorts",
+          "empty": "No learners yet."
+        },
+        {
+          "el": "each",
+          "source": {"entity": "LearnerProfile", "limit": 1},
+          "as": "x",
+          "empty": [
+            {"el": "emptyState", "variant": "dashed", "icon": "Users", "title": "No learners yet", "text": "Learners show here once the admin gives you a cohort with members.", "action": {"label": "See cohorts", "to": "cohorts"}}
+          ],
+          "children": []
+        }
+      ]},
+      {"id": "teach-learner", "surface": "teach", "path": "/teach/learners/[id]", "title": "Learner", "layout": "wide", "load": {"r": {"entity": "LearnerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teach-learners", "label": "Learners"}, "title": "{$page.r.displayName}", "lead": "Everything this learner has done"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "attempts",
+            "columns": ["reference", "quiz", "score", "takenAt"],
+            "title": "Attempts"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "grants",
+            "columns": ["reference", "state", "endsAt"],
+            "title": "Grants"
+          }}
+        ]}
+      ]},
+      {"id": "teach-attempts", "surface": "teach", "path": "/teach/attempts", "title": "Attempts", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every attempt in your cohorts"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Attempt",
+          "search": true,
+          "sort": "takenAt:desc",
+          "rowLink": {"page": "teach-attempt"},
+          "empty": "No attempts yet."
+        }}
+      ]},
+      {"id": "teach-attempt", "surface": "teach", "path": "/teach/attempts/[id]", "title": "Attempt", "layout": "wide", "load": {"r": {"entity": "Attempt", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teach-attempts", "label": "Attempts"}, "title": "{$page.r.reference}", "lead": "The answers behind a score"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "teach-assignments", "surface": "teach", "path": "/teach/assignments", "title": "Assignments", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Quizzes you set and who has handed them in"},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Open"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Assignment", "sort": "dueAt:desc", "limit": 20, "filter": {"state": ["OPEN"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Quiz", "value": "{$r.quiz}"},
+                {"label": "Cohort", "value": "{$r.cohort}", "hide": "sm"},
+                {"label": "Learner", "value": "{$r.learner}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "teach-assignment", "params": {"id": "$r.id"}},
+              "caption": "Open",
+              "empty": "You have not assigned a quiz yet. Open a cohort to assign one."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Done"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Assignment", "sort": "dueAt:desc", "limit": 20, "filter": {"state": ["DONE"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Quiz", "value": "{$r.quiz}"},
+                {"label": "Cohort", "value": "{$r.cohort}", "hide": "sm"},
+                {"label": "Learner", "value": "{$r.learner}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "teach-assignment", "params": {"id": "$r.id"}},
+              "caption": "Done",
+              "empty": "You have not assigned a quiz yet. Open a cohort to assign one."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "teach-assignment", "surface": "teach", "path": "/teach/assignments/[id]", "title": "Assignment", "layout": "wide", "load": {"r": {"entity": "Assignment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teach-assignments", "label": "Assignments"}, "title": "{$page.r.reference}", "lead": "One assignment in detail", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "assignmentFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "assignmentFlow",
+                "title": "History"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "teach-notes", "surface": "teach", "path": "/teach/notes", "title": "Learner notes", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What your learners wrote about quizzes"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "QuizNote",
+          "search": true,
+          "empty": "No notes from your learners yet."
+        }}
+      ]},
+      {"id": "teach-quizzes", "surface": "teach", "path": "/teach/quizzes", "title": "Quizzes", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Quizzes you can assign"},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Draft"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Quiz", "limit": 20, "filter": {"state": ["DRAFT"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "Domain", "value": "{$r.domain}", "hide": "sm"},
+                {"label": "Mode", "value": "{$r.mode}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "teach-quiz", "params": {"id": "$r.id"}},
+              "caption": "Draft",
+              "empty": "No published quizzes yet."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Published"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Quiz", "limit": 20, "filter": {"state": ["PUBLISHED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Title", "value": "{$r.title}"},
+                {"label": "Domain", "value": "{$r.domain}", "hide": "sm"},
+                {"label": "Mode", "value": "{$r.mode}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "teach-quiz", "params": {"id": "$r.id"}},
+              "caption": "Published",
+              "empty": "No published quizzes yet."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "teach-quiz", "surface": "teach", "path": "/teach/quizzes/[id]", "title": "Quiz", "layout": "wide", "load": {"r": {"entity": "Quiz", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "teach-quizzes", "label": "Quizzes"}, "title": "{$page.r.title}", "lead": "What this quiz covers", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "quizFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {"type": "timeline", "record": "r", "workflow": "quizFlow", "title": "History"}},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "resources",
+                "columns": ["title", "url"],
+                "title": "Resources"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [
+              {"el": "block", "block": {"type": "record", "record": "r"}},
+              {"el": "attachments", "record": "$page.r"}
+            ]}
+          ]}
+        ]}
+      ]},
+      {"id": "teach-access", "surface": "teach", "path": "/teach/access", "title": "Access", "layout": "wide", "view": [
+        {"el": "pageHeader", "title": "Who can practise, and until when", "lead": "Access periods for learners in your cohorts, soonest ending first.", "actions": [
+          {"label": "Access history", "to": "teach-access-log", "icon": "ScrollText", "variant": "outline"}
+        ]},
+        {
+          "el": "dataTable",
+          "source": {"entity": "AccessGrant", "sort": "endsAt:asc"},
+          "as": "g",
+          "columns": [
+            {"label": "Learner", "value": "{$g.learner.displayName}"},
+            {"label": "Plan", "value": "{$g.plan.name}", "hide": "sm"},
+            {"label": "Source", "value": "{$g.source}", "hide": "md"},
+            {"label": "Starts", "value": "{date:$g.startsAt}", "hide": "md"},
+            {"label": "Ends", "value": "{date:$g.endsAt}"},
+            {"label": "State", "status": "$g.state"}
+          ],
+          "pageSize": 20,
+          "caption": "Access periods",
+          "empty": "No access periods in your cohorts yet."
+        },
+        {"el": "section", "class": "mt-12 grid gap-6 md:grid-cols-3", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Grant access"},
+            {"el": "p", "class": "@estimateNote", "text": "Give a learner a period of access. Leave the length empty for no end date."}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "action": {"procedure": "grantAccess"}, "submit": "Grant access", "onDone": {"toast": "Access granted"}}
+          ]}
+        ]}
+      ]},
+      {"id": "teach-access-log", "surface": "teach", "path": "/teach/access-history", "title": "Access history", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every change to access, in order"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "AccessLog",
+          "search": false,
+          "sort": "at:desc",
+          "empty": "No access changes yet."
+        }}
+      ]},
+      {"id": "teach-inbox", "surface": "teach", "path": "/teach/notifications", "title": "Inbox", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "teach-profile", "surface": "teach", "path": "/teach/profile", "title": "Your details", "layout": "narrow", "load": {"me": {"principal": "InstructorProfile"}}, "view": [
+        {"el": "pageHeader", "lead": "How learners and the admin see you"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "InstructorProfile",
+          "mode": "edit",
+          "record": "me",
+          "fields": ["displayName", "bio"]
+        }}
+      ]},
+      {"id": "teach-settings", "surface": "teach", "path": "/teach/settings", "title": "Account", "layout": "narrow", "view": [
+        {"el": "pageHeader", "title": "Your account", "lead": "Password, email and closing the account."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]},
+        {"el": "section", "class": "mt-10", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Signed-in devices"},
+          {"el": "p", "class": "@estimateNote", "text": "Sign out any device you don't recognise."},
+          {"el": "sessions"}
+        ]}
+      ]},
+      {"id": "problem-board", "surface": "studio", "path": "/studio", "title": "Problem reports", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Triage", "title": "Problem reports", "lead": "Learners flag questions that look wrong. Move each report on; fixing or rejecting needs a note."},
+        {"el": "div", "class": "flex items-center gap-4 pb-4", "children": [
+          {"el": "icon", "icon": "Bug"},
+          {"el": "p", "class": "text-sm text-muted-foreground", "children": [
+            {"el": "stat", "source": {"entity": "ProblemReport", "filter": {"state": ["NEW"]}}},
+            "  new reports waiting for review"
+          ]}
+        ]},
+        {"el": "board", "source": {"entity": "ProblemReport", "sort": "createdAt:desc"}, "as": "r", "title": "{$r.reference} · {$r.quiz.title}", "subtitle": "{$r.questionRef} · {$r.reporter.displayName}", "meta": "{$r.details}", "to": {"page": "problem-report", "params": {"id": "$r.id"}}, "live": 20}
+      ]},
+      {"id": "problem-report", "surface": "studio", "path": "/studio/reports/[id]", "title": "Problem report", "layout": "wide", "load": {"r": {"entity": "ProblemReport", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "title": "{$page.r.reference}", "lead": "What was reported and how it was handled", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "problemReportFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "problemReportFlow",
+                "title": "History"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]},
+          {"el": "chat", "record": "$page.r", "height": "h-[28rem]"}
+        ]}
+      ]},
+      {"id": "content-quizzes", "surface": "studio", "path": "/studio/quizzes", "title": "Quizzes", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Content", "title": "Quizzes", "lead": "Every quiz by state. Press Ctrl+K to jump to any quiz.", "actions": [{"label": "New quiz", "to": "content-quiz-new", "icon": "Plus"}]},
+        {"el": "div", "class": "pb-6", "children": [{"el": "commandPalette", "placeholder": "Search quizzes, learners, cohorts…"}]},
+        {"el": "tabs", "variant": "pills", "param": "state", "tabs": [
+          {"id": "draft", "label": "Draft", "count": {"entity": "Quiz", "filter": {"state": ["DRAFT"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Quiz", "filter": {"state": ["DRAFT"]}, "sort": "createdAt:desc"},
+              "as": "q",
+              "search": true,
+              "filters": ["mode", "difficulty"],
+              "columns": [
+                {"label": "Ref", "value": "{$q.reference}"},
+                {"label": "Title", "value": "{$q.title}"},
+                {"label": "Domain", "value": "{$q.domain.name}", "hide": "sm"},
+                {"label": "Mode", "value": "{$q.mode}", "hide": "md"},
+                {"label": "Difficulty", "value": "{$q.difficulty}", "hide": "md"},
+                {"label": "Points", "value": "{$q.totalPoints}", "align": "end", "hide": "md"},
+                {"label": "State", "status": "$q.state"}
+              ],
+              "to": {"page": "content-quiz", "params": {"id": "$q.id"}},
+              "empty": "No draft quizzes. Start a new one."
+            }
+          ]},
+          {"id": "published", "label": "Published", "count": {"entity": "Quiz", "filter": {"state": ["PUBLISHED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Quiz", "filter": {"state": ["PUBLISHED"]}, "sort": "publishedAt:desc"},
+              "as": "q",
+              "search": true,
+              "filters": ["mode", "difficulty"],
+              "columns": [
+                {"label": "Ref", "value": "{$q.reference}"},
+                {"label": "Title", "value": "{$q.title}"},
+                {"label": "Domain", "value": "{$q.domain.name}", "hide": "sm"},
+                {"label": "Mode", "value": "{$q.mode}", "hide": "md"},
+                {"label": "Difficulty", "value": "{$q.difficulty}", "hide": "md"},
+                {"label": "Published", "value": "{date:$q.publishedAt}", "hide": "md"},
+                {"label": "State", "status": "$q.state"}
+              ],
+              "to": {"page": "content-quiz", "params": {"id": "$q.id"}},
+              "empty": "No published quizzes yet."
+            }
+          ]},
+          {"id": "retired", "label": "Retired", "count": {"entity": "Quiz", "filter": {"state": ["RETIRED"]}}, "children": [
+            {
+              "el": "dataTable",
+              "source": {"entity": "Quiz", "filter": {"state": ["RETIRED"]}, "sort": "retiredAt:desc"},
+              "as": "q",
+              "columns": [
+                {"label": "Ref", "value": "{$q.reference}"},
+                {"label": "Title", "value": "{$q.title}"},
+                {"label": "Retired", "value": "{date:$q.retiredAt}", "hide": "md"},
+                {"label": "State", "status": "$q.state"}
+              ],
+              "to": {"page": "content-quiz", "params": {"id": "$q.id"}},
+              "empty": "No retired quizzes."
+            }
+          ]}
+        ]},
+        {"el": "div", "class": "pt-8", "children": [
+          {"el": "emptyState", "icon": "ListChecks", "title": "Not seeing yours?", "text": "Clear the search or filters, or create the quiz.", "action": {"label": "New quiz", "to": "content-quiz-new"}, "variant": "dashed"}
+        ]}
+      ]},
+      {"id": "content-quiz", "surface": "studio", "path": "/studio/quizzes/[id]", "title": "{$page.q.title}", "layout": "wide", "load": {"q": {"entity": "Quiz", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "content-quizzes", "label": "Quizzes"}, "eyebrow": "{$page.q.reference}", "title": "{$page.q.title}", "lead": "{$page.q.totalPoints} points · {$page.q.timeLimitMinutes} minutes"},
+        {"el": "div", "class": "flex flex-wrap items-center gap-3 pb-6", "children": [
+          {"el": "status", "value": "$page.q.state"},
+          {"el": "button", "action": {"transition": "quizFlow.publish", "record": "$page.q"}, "text": "Publish", "pendingText": "Publishing…", "class": "@startQuizPill"},
+          {"el": "button", "action": {"transition": "quizFlow.retire", "record": "$page.q"}, "text": "Retire", "class": "@retakePill"}
+        ]},
+        {"el": "section", "class": "py-6 border-t border-border", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Summary"},
+          {"el": "facts", "record": "$page.q", "variant": "tiles", "fields": [
+            "pathway",
+            "domain",
+            "subtopic",
+            "mode",
+            "difficulty",
+            "skill",
+            "timeLimitMinutes",
+            "totalPoints",
+            "publishedAt",
+            "retiredAt"
+          ]}
+        ]},
+        {"el": "section", "class": "py-6 border-t border-border", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Questions"},
+          {"el": "formBuilder", "record": "$page.q", "field": "questions", "quiz": true, "save": "button"}
+        ]},
+        {"el": "section", "class": "py-6 border-t border-border", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Explanation"},
+          {"el": "p", "class": "@estimateNote", "text": "Learners read this after submitting. It is needed before publishing."},
+          {"el": "richText", "record": "$page.q", "field": "explanation", "variant": "toolbar", "save": "button"}
+        ]},
+        {"el": "section", "class": "py-6 border-t border-border", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Media and files"},
+          {"el": "mediaPlayer", "record": "$page.q", "field": "videoClip", "kind": "video", "label": "Video clip"},
+          {"el": "mediaPlayer", "record": "$page.q", "field": "audioClip", "kind": "audio", "variant": "mini", "label": "Audio clip"},
+          {"el": "fileInput", "record": "$page.q", "field": "diagram", "label": "Diagram", "variant": "dropzone"},
+          {"el": "fileInput", "record": "$page.q", "field": "logFile", "label": "Log file", "variant": "button"}
+        ]},
+        {"el": "section", "class": "py-6 border-t border-border", "children": [
+          {"el": "div", "class": "flex items-center justify-between", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Learning resources"},
+            {"el": "a", "to": "resource-new", "class": "@retakePill", "text": "Add a resource"}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "Resource", "filter": {"where": {"quiz": "$page.q"}}, "limit": 50},
+            "as": "x",
+            "children": [
+              {"el": "a", "class": "@attemptRow", "to": {"page": "resource-edit", "params": {"id": "$x.id"}}, "children": [
+                {"el": "span", "text": "{$x.title}"},
+                {"el": "span", "class": "@estimateNote", "text": "{$x.url}"}
+              ]}
+            ],
+            "empty": [
+              {"el": "p", "class": "@estimateNote", "text": "No learning links yet. Add one so learners have something to read."}
+            ]
+          }
+        ]}
+      ]},
+      {"id": "content-quiz-new", "surface": "studio", "path": "/studio/quizzes/new", "title": "New quiz", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "content-quizzes", "label": "Quizzes"}, "eyebrow": "Content", "title": "New quiz", "lead": "Saved as a draft. Publish it from the quiz page once questions and explanation are in."},
+        {
+          "el": "form",
+          "create": "Quiz",
+          "columns": 2,
+          "fields": ["title", "pathway", "domain", "subtopic", "mode", "difficulty", "skill", "timeLimitMinutes", "diagram", "logFile", "audioClip", "videoClip", "explanation", "questions", "totalPoints"],
+          "submit": "Save draft",
+          "onDone": {"to": "content-quizzes", "toast": "Quiz saved as a draft"}
+        }
+      ]},
+      {"id": "content-domains", "surface": "studio", "path": "/studio/domains", "title": "Domains", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "How each pathway is divided", "actions": [{"label": "New domain", "to": "domain-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Domain",
+          "search": true,
+          "empty": "No domains yet. Add one."
+        }}
+      ]},
+      {"id": "domain-new", "surface": "studio", "path": "/studio/domains/new", "title": "New domain", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "content-domains", "label": "Domains"}, "lead": "A topic that quizzes belong to"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Domain",
+          "mode": "create",
+          "fields": ["name", "pathway", "parentDomain", "description", "cover", "icon"],
+          "layout": "sections",
+          "onSuccess": {"page": "content-domains"}
+        }}
+      ]},
+      {"id": "domain-edit", "surface": "studio", "path": "/studio/domains/[id]", "title": "Edit domain", "layout": "narrow", "load": {"d": {"entity": "Domain", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "content-domains", "label": "Domains"}, "eyebrow": "Domain", "title": "{$page.d.name}", "lead": "Changes show to learners straight away."},
+        {"el": "form", "edit": "$page.d", "fields": ["name", "pathway", "parentDomain", "description", "cover", "icon"], "submit": "Save domain", "onDone": {"to": "content-domains", "toast": "Domain saved"}},
+        {"el": "section", "class": "mt-10 pt-6 border-t border-border", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Delete this domain"},
+          {"el": "p", "class": "@estimateNote", "text": "Quizzes in it keep working, but the domain disappears from the catalogue."},
+          {"el": "dialog", "title": "Delete this domain?", "description": "This cannot be undone.", "trigger": [{"el": "span", "text": "Delete domain"}], "children": [
+            {"el": "block", "block": {"type": "crud", "entity": "Domain", "columns": ["name"], "remove": true}}
+          ]}
+        ]}
+      ]},
+      {"id": "content-resources", "surface": "studio", "path": "/studio/resources", "title": "Learning resources", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Reading shown beside quizzes", "actions": [{"label": "New resource", "to": "resource-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Resource",
+          "search": true,
+          "empty": "No resources yet. Attach a link to a quiz."
+        }}
+      ]},
+      {"id": "resource-new", "surface": "studio", "path": "/studio/resources/new", "title": "New resource", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "content-resources", "label": "Learning resources"}, "lead": "A link learners see with the quiz"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Resource",
+          "mode": "create",
+          "fields": ["title", "url", "quiz"],
+          "layout": "sections",
+          "onSuccess": {"page": "content-resources"}
+        }}
+      ]},
+      {"id": "resource-edit", "surface": "studio", "path": "/studio/resources/[id]", "title": "Edit resource", "layout": "wide", "load": {"res": {"entity": "Resource", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "content-resources", "label": "Learning resources"}, "eyebrow": "Learning link", "title": "{$page.res.title}", "lead": "Change where this link points or which quiz shows it."},
+        {"el": "section", "class": "grid gap-6 md:grid-cols-[18rem_1fr] md:gap-12 py-8 @gradeRule", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight text-foreground", "text": "Edit learning link"},
+            {"el": "p", "class": "@estimateNote mt-2", "text": "Title, address and the quiz it sits under. Learners see it beside that quiz."}
+          ]},
+          {"el": "div", "children": [
+            {"el": "form", "edit": "$page.res", "fields": ["title", "url", "quiz"], "submit": "Save link", "onDone": {"to": "content-resources", "toast": "Link saved"}},
+            {"el": "p", "class": "@estimateNote mt-3", "text": "Saving takes you back to the list of learning resources."}
+          ]}
+        ]},
+        {"el": "section", "class": "grid gap-6 md:grid-cols-[18rem_1fr] md:gap-12 py-8 @gradeRule", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight text-foreground", "text": "Delete this link"},
+            {"el": "p", "class": "@estimateNote mt-2", "text": "Removes it from the quiz for everyone. You are asked to confirm first."}
+          ]},
+          {"el": "div", "children": [{"el": "rowActions", "record": "$page.res", "delete": true, "variant": "inline"}]}
+        ]}
+      ]},
+      {"id": "content-pathways", "surface": "studio", "path": "/studio/pathways", "title": "Pathways", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The pathways content belongs to"},
+        {"el": "block", "block": {"type": "table", "entity": "Pathway", "search": true, "empty": "No pathways yet."}}
+      ]},
+      {"id": "studio-inbox", "surface": "studio", "path": "/studio/notifications", "title": "Inbox", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "studio-settings", "surface": "studio", "path": "/studio/settings", "title": "Account", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "You", "lead": "Your sign-in details and where you are signed in."},
+        {"el": "section", "class": "grid gap-6 md:grid-cols-[18rem_1fr] md:gap-12 py-8 @gradeRule", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight text-foreground", "text": "Your account"},
+            {"el": "p", "class": "@estimateNote mt-2", "text": "Change your password or email, or close the account."}
+          ]},
+          {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "data"]}
+        ]},
+        {"el": "section", "class": "grid gap-6 md:grid-cols-[18rem_1fr] md:gap-12 py-8 @gradeRule", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "text-xl font-semibold tracking-tight text-foreground", "text": "Signed-in devices"},
+            {"el": "p", "class": "@estimateNote mt-2", "text": "Sign out any device you don't recognise."}
+          ]},
+          {"el": "sessions"}
+        ]}
+      ]},
+      {"id": "admin-dashboard", "surface": "admin", "path": "/admin", "title": "Platform overview", "roles": "ADMIN", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Platform admin", "title": "Who needs access, and who is learning", "lead": "Access running out first, then the numbers behind it.", "children": [{"el": "use", "view": "timerDial"}]},
+        {"el": "section", "class": "mt-6", "children": [
+          {"el": "div", "class": "flex items-baseline justify-between gap-4 pb-3 gradeRule", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Access ending soonest"},
+            {"el": "p", "class": "@estimateNote", "children": [
+              {"el": "stat", "source": {"entity": "AccessGrant", "filter": {"state": ["ACTIVE"]}}},
+              " active periods, soonest end first"
+            ]}
+          ]},
+          {
+            "el": "each",
+            "source": {"entity": "AccessGrant", "filter": {"state": ["ACTIVE"]}, "sort": "endsAt:asc", "limit": 10},
+            "as": "g",
+            "empty": [
+              {"el": "emptyState", "icon": "BadgeCheck", "title": "Nothing is running out", "text": "No active access periods to chase right now.", "action": {"label": "See all access", "to": "admin-access"}, "variant": "dashed"}
+            ],
+            "children": [
+              {"el": "div", "class": "@attemptRow", "children": [
+                {"el": "a", "to": {"page": "admin-access-record", "params": {"id": "$g.id"}}, "class": "min-w-0 flex-1", "children": [
+                  {"el": "strong", "text": "{$g.learner.displayName}"},
+                  {"el": "span", "class": "@estimateNote block", "text": "{$g.plan.name} · {$g.source} · ends {date:$g.endsAt} · {$g.reference}"}
+                ]},
+                {"el": "rowActions", "variant": "inline", "record": "$g", "shown": 1}
+              ]}
+            ]
+          },
+          {"el": "a", "to": "admin-access", "class": "@retakePill mt-4 inline-block", "text": "All access periods"}
+        ]},
+        {"el": "figures", "class": "mt-12", "variant": "ruled", "items": [
+          {"label": "Learners (practice platform)", "entity": "LearnerProfile", "to": {"page": "admin-learners"}},
+          {"label": "Active access periods", "entity": "AccessGrant", "state": ["ACTIVE"], "to": {"page": "admin-access"}},
+          {"label": "Enrolments (payments)", "entity": "Payment", "to": {"page": "admin-payments"}},
+          {"label": "Takings", "entity": "Payment", "metric": "sum.amount", "format": "money"}
+        ]},
+        {"el": "div", "class": "mt-12 grid gap-8 lg:grid-cols-5", "children": [
+          {"el": "section", "class": "lg:col-span-3", "children": [
+            {"el": "h2", "class": "@domainTitle pb-3", "text": "Payments by plan"},
+            {"el": "chart", "type": "bars", "source": {"entity": "Payment", "limit": 100}, "group": "plan", "field": "amount", "format": "money", "title": "Payments by plan"},
+            {"el": "a", "to": "admin-payments", "class": "@estimateNote underline", "text": "Open all payments"}
+          ]},
+          {"el": "section", "class": "lg:col-span-2", "children": [
+            {"el": "h2", "class": "@domainTitle pb-3", "text": "Enrolments over time"},
+            {"el": "chart", "source": {"entity": "Payment", "limit": 100}, "field": "count", "date": "paidAt", "by": "month", "periods": 12, "mark": "column", "title": "Enrolments by month", "compare": true}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-12", "children": [
+          {"el": "h2", "class": "@domainTitle pb-1", "text": "Average practice score"},
+          {"el": "p", "class": "@estimateNote pb-3", "text": "Every figure is a practice estimate, not an exam prediction."},
+          {"el": "chart", "type": "bars", "source": {"entity": "Attempt", "limit": 100}, "group": "quiz", "field": "percent", "title": "Practice estimate by quiz"},
+          {"el": "div", "class": "mt-4", "children": [{"el": "use", "view": "gradeScale"}]},
+          {"el": "a", "to": "admin-attempts", "class": "@estimateNote underline", "text": "Open all attempts"}
+        ]}
+      ]},
+      {"id": "admin-learners", "surface": "admin", "path": "/admin/learners", "title": "Learners", "roles": "ADMIN", "layout": "wide", "query": {"q": "string", "accessActive": "boolean"}, "view": [
+        {"el": "pageHeader", "eyebrow": "People", "title": "Learners", "lead": "Everyone practising on the platform.", "actions": [{"label": "New learner", "to": "admin-learner-new", "icon": "Plus"}]},
+        {"el": "section", "class": "mt-4 flex flex-col gap-3 md:flex-row md:items-center", "children": [
+          {"el": "searchBar", "page": "admin-learners", "variant": "compact", "where": {"param": "q", "placeholder": "Search by name or email"}, "button": "Search"},
+          {"el": "filters", "page": "admin-learners", "variant": "bar", "count": {"entity": "LearnerProfile"}, "sections": [
+            {"kind": "switches", "title": "Access", "params": [{"param": "accessActive", "label": "Active access only", "icon": "KeyRound"}]}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-6", "children": [
+          {
+            "el": "dataTable",
+            "source": {"entity": "LearnerProfile", "sort": "displayName:asc", "query": {"q": "$query.q", "accessActive": "$query.accessActive"}},
+            "as": "l",
+            "select": true,
+            "export": true,
+            "search": true,
+            "filters": ["accessActive", "diagnosticsIncluded"],
+            "pageSize": 25,
+            "caption": "All learners",
+            "empty": "No learners match. Clear the search or add one.",
+            "columns": [
+              {"label": "Name", "value": "{$l.displayName}", "sort": "displayName"},
+              {"label": "Email", "value": "{$l.email}", "hide": "md"},
+              {"label": "Pathway", "value": "{$l.pathway.name}", "hide": "md"},
+              {"label": "Cohort", "value": "{$l.cohort.name}", "hide": "lg"},
+              {"label": "Access", "value": "{$l.accessActive}"},
+              {"label": "Diagnostics", "value": "{$l.diagnosticsIncluded}", "hide": "lg"},
+              {"label": "Attempts", "value": "{$l.attemptCount}", "align": "end", "hide": "sm"},
+              {"label": "Avg (estimate)", "value": "{decimal:$l.averageScore}", "align": "end", "hide": "sm"}
+            ],
+            "to": {"page": "admin-learner", "params": {"id": "$l.id"}}
+          },
+          {"el": "pagination", "source": {"entity": "LearnerProfile"}, "pageSize": 25, "variant": "simple"}
+        ]},
+        {"el": "section", "class": "mt-10 gradeRule pt-6", "children": [
+          {"el": "p", "class": "@estimateNote", "text": "Not finding someone? Clear the filters above, or add them yourself."},
+          {"el": "a", "to": "admin-learner-new", "class": "@startQuizPill mt-3 inline-block", "text": "Create a learner"}
+        ]}
+      ]},
+      {"id": "admin-learner", "surface": "admin", "path": "/admin/learners/[id]", "title": "Learner", "layout": "wide", "load": {"r": {"entity": "LearnerProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-learners", "label": "Learners"}, "title": "{$page.r.displayName}", "lead": "Everything about this learner"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "attempts",
+            "columns": ["reference", "quiz", "score", "takenAt"],
+            "title": "Attempts"
+          }},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "grants",
+            "columns": ["reference", "state", "endsAt"],
+            "title": "Grants"
+          }}
+        ]}
+      ]},
+      {"id": "admin-learner-new", "surface": "admin", "path": "/admin/learners/new", "title": "New learner", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "admin-learners", "label": "Learners"}, "lead": "Add a learner by hand"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "LearnerProfile",
+          "mode": "create",
+          "fields": ["displayName", "email", "pathway", "user"],
+          "layout": "sections",
+          "onSuccess": {"page": "admin-learners"}
+        }}
+      ]},
+      {"id": "admin-instructors", "surface": "admin", "path": "/admin/instructors", "title": "Instructors", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Everyone who teaches"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "InstructorProfile",
+          "search": true,
+          "rowLink": {"page": "admin-instructor"},
+          "empty": "No instructors have signed up yet."
+        }}
+      ]},
+      {"id": "admin-instructor", "surface": "admin", "path": "/admin/instructors/[id]", "title": "Instructor", "layout": "wide", "load": {"r": {"entity": "InstructorProfile", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-instructors", "label": "Instructors"}, "title": "{$page.r.displayName}", "lead": "An instructor and their cohorts"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "record", "record": "r"}},
+          {"el": "block", "block": {
+            "type": "related",
+            "record": "r",
+            "include": "cohorts",
+            "columns": ["name", "pathway", "startsOn"],
+            "title": "Cohorts"
+          }}
+        ]}
+      ]},
+      {"id": "admin-cohorts", "surface": "admin", "path": "/admin/cohorts", "title": "Cohorts", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every cohort and who runs it", "actions": [{"label": "New cohort", "to": "admin-cohort-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Cohort",
+          "search": true,
+          "rowLink": {"page": "admin-cohort"},
+          "empty": "No cohorts yet. Create one and give it an instructor."
+        }}
+      ]},
+      {"id": "admin-cohort", "surface": "admin", "path": "/admin/cohorts/[id]", "title": "{$page.cohort.name}", "roles": "ADMIN", "layout": "wide", "load": {"cohort": {"entity": "Cohort", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-cohorts", "label": "Cohorts"}, "eyebrow": "Cohort", "title": "{$page.cohort.name}", "lead": "Starts {date:$page.cohort.startsOn} · {plural:$page.cohort.memberCount|# learner|# learners}"},
+        {"el": "section", "class": "mt-6 grid gap-6 md:grid-cols-3", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Cohort"},
+            {"el": "p", "class": "@estimateNote", "text": "Who leads it and what it covers."}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "facts", "record": "$page.cohort", "fields": ["name", "instructor", "pathway", "startsOn", "memberCount"]},
+            {"el": "a", "to": "admin-instructors", "class": "@estimateNote underline mt-3 inline-block", "text": "Instructor directory"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-6 md:grid-cols-3 @gradeRule pt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Members"},
+            {"el": "p", "class": "@estimateNote", "text": "A learner can be in only one cohort."}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "LearnerProfile", "filter": {"where": {"cohort": "$page.cohort"}}, "sort": "displayName:asc", "limit": 100},
+              "as": "l",
+              "empty": [
+                {"el": "emptyState", "icon": "Users", "title": "No learners yet", "text": "Add the first learner below.", "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "a", "to": {"page": "admin-learner", "params": {"id": "$l.id"}}, "class": "@attemptRow", "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$l.displayName}"},
+                    {"el": "span", "class": "block @estimateNote", "text": "{$l.email} · {plural:$l.attemptCount|# attempt|# attempts} · avg {decimal:$l.averageScore} (practice estimate)"}
+                  ]},
+                  {"el": "span", "class": "@modeTag", "text": "{$l.accessActive}"}
+                ]}
+              ]
+            },
+            {"el": "form", "class": "mt-6", "action": {"procedure": "addLearnerToCohort", "record": "$page.cohort"}, "submit": "Add to this cohort"}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 @gradeRule pt-8", "children": [
+          {"el": "h2", "class": "@domainTitle pb-1", "text": "Learner comparison (practice estimate)"},
+          {
+            "el": "each",
+            "source": {"entity": "LearnerProfile", "filter": {"where": {"cohort": "$page.cohort"}}, "sort": "averageScore:desc", "limit": 50},
+            "as": "c",
+            "empty": [{"el": "emptyState", "icon": "Users", "title": "No learners to compare", "variant": "dashed"}],
+            "children": [
+              {"el": "div", "class": "@attemptRow", "children": [
+                {"el": "strong", "text": "{$c.displayName}"},
+                {"el": "span", "class": "@scoreFigure", "text": "{decimal:$c.averageScore}"}
+              ]}
+            ]
+          }
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-6 md:grid-cols-3 @gradeRule pt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Assignments"},
+            {"el": "p", "class": "@estimateNote", "text": "Quizzes set for this cohort, by due date."},
+            {"el": "a", "to": "admin-assignments", "class": "@estimateNote underline", "text": "All assignments"}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {
+              "el": "each",
+              "source": {"entity": "Assignment", "filter": {"where": {"cohort": "$page.cohort"}}, "sort": "dueAt:asc", "limit": 50},
+              "as": "a",
+              "empty": [
+                {"el": "emptyState", "icon": "ClipboardList", "title": "Nothing assigned", "text": "Assign a quiz to the whole cohort below.", "variant": "dashed"}
+              ],
+              "children": [
+                {"el": "div", "class": "@attemptRow", "children": [
+                  {"el": "span", "children": [
+                    {"el": "strong", "text": "{$a.quiz.title}"},
+                    {"el": "span", "class": "block @estimateNote", "text": "{$a.learner.displayName} · due {date:$a.dueAt}"}
+                  ]},
+                  {"el": "status", "value": "$a.state"}
+                ]}
+              ]
+            },
+            {"el": "form", "class": "mt-6", "action": {"procedure": "assignQuiz", "record": "$page.cohort"}, "submit": "Assign quiz"}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-cohort-new", "surface": "admin", "path": "/admin/cohorts/new", "title": "New cohort", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "admin-cohorts", "label": "Cohorts"}, "lead": "Group learners under one instructor"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Cohort",
+          "mode": "create",
+          "fields": ["name", "instructor", "pathway", "startsOn"],
+          "layout": "sections",
+          "onSuccess": {"page": "admin-cohorts"}
+        }}
+      ]},
+      {"id": "admin-plans", "surface": "admin", "path": "/admin/plans", "title": "Plans", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "What learners can buy", "actions": [{"label": "New plan", "to": "admin-plan-new", "icon": "Plus"}]},
+        {"el": "block", "block": {"type": "table", "entity": "Plan", "search": true, "empty": "No plans yet. Add one."}}
+      ]},
+      {"id": "admin-plan-new", "surface": "admin", "path": "/admin/plans/new", "title": "New plan", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "admin-plans", "label": "Plans"}, "lead": "Price, length and what is included"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Plan",
+          "mode": "create",
+          "fields": ["name", "price", "lengthDays", "renewalDiscountPercent", "includesDiagnostics", "active"],
+          "layout": "sections",
+          "onSuccess": {"page": "admin-plans"}
+        }}
+      ]},
+      {"id": "admin-plan-edit", "surface": "admin", "path": "/admin/plans/[id]", "title": "Edit plan", "roles": "ADMIN", "layout": "wide", "load": {"plan": {"entity": "Plan", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-plans", "label": "Plans"}, "title": "Edit {$page.plan.name}", "lead": "Price, length and what the plan includes."},
+        {"el": "section", "class": "mt-6 grid gap-6 md:grid-cols-3", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Edit plan"},
+            {"el": "p", "class": "@estimateNote", "text": "Saving changes what new buyers see. Access already bought keeps its length."}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "edit": "$page.plan", "columns": 2, "fields": ["name", "price", "lengthDays", "renewalDiscountPercent", "includesDiagnostics"], "submit": "Save plan", "onDone": {"to": "admin-plans", "toast": "Plan saved"}}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-6 md:grid-cols-3 gradeRule pt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "On sale"},
+            {"el": "p", "class": "@estimateNote", "text": "Off sale hides the plan from learners buying."}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "edit": "$page.plan", "fields": ["active"], "submit": "Save sale state", "onDone": {"to": "admin-plans", "toast": "Sale state saved"}}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-pathways", "surface": "admin", "path": "/admin/pathways", "title": "Pathways", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "The pathways on the platform", "actions": [{"label": "New pathway", "to": "admin-pathway-new", "icon": "Plus"}]},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Pathway",
+          "search": true,
+          "empty": "No pathways yet. Create the first."
+        }}
+      ]},
+      {"id": "admin-pathway-new", "surface": "admin", "path": "/admin/pathways/new", "title": "New pathway", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "admin-pathways", "label": "Pathways"}, "lead": "A body of learning with its own content"},
+        {"el": "block", "block": {
+          "type": "form",
+          "entity": "Pathway",
+          "mode": "create",
+          "fields": ["name", "description", "cover", "active"],
+          "layout": "sections",
+          "onSuccess": {"page": "admin-pathways"}
+        }}
+      ]},
+      {"id": "admin-pathway-edit", "surface": "admin", "path": "/admin/pathways/[id]", "title": "Edit pathway", "roles": "ADMIN", "layout": "wide", "load": {"pathway": {"entity": "Pathway", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-pathways", "label": "Pathways"}, "title": "Edit {$page.pathway.name}", "lead": "Name, description and cover learners see."},
+        {"el": "section", "class": "mt-6 grid gap-6 md:grid-cols-3", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Pathway details"},
+            {"el": "p", "class": "@estimateNote", "text": "Address: /pathways/{$page.pathway.slug}"}
+          ]},
+          {"el": "div", "class": "md:col-span-2 space-y-6", "children": [
+            {"el": "fileInput", "record": "$page.pathway", "field": "cover", "label": "Cover picture", "hint": "Shown on the public pathway page", "variant": "dropzone"},
+            {"el": "form", "edit": "$page.pathway", "fields": ["name", "description"], "submit": "Save details", "onDone": {"to": "admin-pathways", "toast": "Pathway saved"}}
+          ]}
+        ]},
+        {"el": "section", "class": "mt-10 grid gap-6 md:grid-cols-3 gradeRule pt-8", "children": [
+          {"el": "div", "children": [
+            {"el": "h2", "class": "@domainTitle", "text": "Open to learners"},
+            {"el": "p", "class": "@estimateNote", "text": "Closing hides it from learners; reopen any time."}
+          ]},
+          {"el": "div", "class": "md:col-span-2", "children": [
+            {"el": "form", "edit": "$page.pathway", "fields": ["active"], "submit": "Save open state", "onDone": {"to": "admin-pathways", "toast": "Open state saved"}}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-payments", "surface": "admin", "path": "/admin/payments", "title": "Payments", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every demo payment"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Payment",
+          "search": true,
+          "sort": "paidAt:desc",
+          "rowLink": {"page": "admin-payment"},
+          "empty": "No payments yet."
+        }}
+      ]},
+      {"id": "admin-payment", "surface": "admin", "path": "/admin/payments/[id]", "title": "Payment", "layout": "wide", "load": {"r": {"entity": "Payment", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-payments", "label": "Payments"}, "title": "{$page.r.reference}", "lead": "A single demo payment"},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+      ]},
+      {"id": "admin-access", "surface": "admin", "path": "/admin/access", "title": "Access", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every access period", "actions": [{"label": "New access grant", "to": "admin-grant-access", "icon": "Plus"}]},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Active"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "AccessGrant", "limit": 20, "filter": {"state": ["ACTIVE"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Learner", "value": "{$r.learner}"},
+                {"label": "Plan", "value": "{$r.plan}", "hide": "sm"},
+                {"label": "Source", "value": "{$r.source}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "admin-access-record", "params": {"id": "$r.id"}},
+              "caption": "Active",
+              "empty": "No access periods yet."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Expired"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "AccessGrant", "limit": 20, "filter": {"state": ["EXPIRED"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Learner", "value": "{$r.learner}"},
+                {"label": "Plan", "value": "{$r.plan}", "hide": "sm"},
+                {"label": "Source", "value": "{$r.source}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "to": {"page": "admin-access-record", "params": {"id": "$r.id"}},
+              "caption": "Expired",
+              "empty": "No access periods yet."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "admin-access-record", "surface": "admin", "path": "/admin/access/[id]", "title": "Access period", "layout": "wide", "load": {"r": {"entity": "AccessGrant", "by": {"id": "$param.id"}}}, "view": [
+        {"el": "pageHeader", "back": {"to": "admin-access", "label": "Access"}, "title": "{$page.r.reference}", "lead": "Change this learner's access", "children": [{"el": "status", "value": "$page.r.state", "size": "md"}]},
+        {"el": "div", "class": "grid min-w-0 gap-8", "children": [
+          {"el": "block", "block": {"type": "workflowActions", "record": "r", "workflow": "accessGrantFlow"}},
+          {"el": "div", "class": "grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", "children": [
+            {"el": "div", "class": "grid min-w-0 content-start gap-10", "children": [
+              {"el": "block", "block": {
+                "type": "timeline",
+                "record": "r",
+                "workflow": "accessGrantFlow",
+                "title": "History"
+              }},
+              {"el": "block", "block": {
+                "type": "related",
+                "record": "r",
+                "include": "history",
+                "columns": ["change", "note", "at"],
+                "title": "History"
+              }}
+            ]},
+            {"el": "div", "class": "grid min-w-0 content-start gap-8", "children": [{"el": "block", "block": {"type": "record", "record": "r"}}]}
+          ]}
+        ]}
+      ]},
+      {"id": "admin-grant-access", "surface": "admin", "path": "/admin/access/grant", "title": "Grant access", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "admin-access", "label": "Access"}, "title": "Grant access", "lead": "Give a learner a period of access. Leave the length empty for no end date."},
+        {"el": "div", "class": "grid gap-10 md:grid-cols-[18rem_1fr] py-8 @gradeRule", "children": [
+          {"el": "div", "class": "space-y-3", "children": [
+            {"el": "p", "class": "@scaleLabel", "text": "Who and for how long"},
+            {"el": "p", "class": "@estimateNote", "text": "A plan is optional. With one, its diagnostics setting carries over to the learner."},
+            {"el": "use", "view": "timerDial"}
+          ]},
+          {"el": "form", "action": {"procedure": "grantAccess"}, "fields": ["learner", "plan", "periodDays", {"name": "reason", "wide": true, "hint": "Kept in the access history."}], "columns": 2, "submit": "Grant access", "onDone": {
+            "to": "admin-access",
+            "toast": "Access granted"
+          }}
+        ]},
+        {"el": "p", "class": "@estimateNote @gradeRule pt-4", "text": "Granting records the change in the access history and tells the learner."}
+      ]},
+      {"id": "admin-access-log", "surface": "admin", "path": "/admin/access-history", "title": "Access history", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Every change to access"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "AccessLog",
+          "search": false,
+          "sort": "at:desc",
+          "empty": "No access changes yet."
+        }}
+      ]},
+      {"id": "admin-attempts", "surface": "admin", "path": "/admin/attempts", "title": "Attempts", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "All practice attempts"},
+        {"el": "block", "block": {
+          "type": "table",
+          "entity": "Attempt",
+          "search": true,
+          "sort": "takenAt:desc",
+          "empty": "No attempts yet."
+        }}
+      ]},
+      {"id": "admin-assignments", "surface": "admin", "path": "/admin/assignments", "title": "Assignments", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Quizzes set across cohorts"},
+        {"el": "div", "class": "grid gap-10", "children": [
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Open"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Assignment", "sort": "dueAt:desc", "limit": 20, "filter": {"state": ["OPEN"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Quiz", "value": "{$r.quiz}"},
+                {"label": "Cohort", "value": "{$r.cohort}", "hide": "sm"},
+                {"label": "Learner", "value": "{$r.learner}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "caption": "Open",
+              "empty": "No assignments yet."
+            }
+          ]},
+          {"el": "section", "class": "grid gap-3", "children": [
+            {"el": "h2", "class": "text-lede font-medium text-foreground", "text": "Done"},
+            {
+              "el": "dataTable",
+              "variant": "rows",
+              "source": {"entity": "Assignment", "sort": "dueAt:desc", "limit": 20, "filter": {"state": ["DONE"]}},
+              "as": "r",
+              "columns": [
+                {"label": "Reference", "value": "{$r.reference}"},
+                {"label": "Quiz", "value": "{$r.quiz}"},
+                {"label": "Cohort", "value": "{$r.cohort}", "hide": "sm"},
+                {"label": "Learner", "value": "{$r.learner}", "hide": "sm"},
+                {"label": "Status", "status": "$r.state", "align": "end"}
+              ],
+              "caption": "Done",
+              "empty": "No assignments yet."
+            }
+          ]}
+        ]}
+      ]},
+      {"id": "admin-people", "surface": "admin", "path": "/admin/people", "title": "People", "layout": "wide", "view": [
+        {"el": "pageHeader", "eyebrow": "Accounts", "lead": "Search all accounts, invite content admins and manage existing accounts."},
+        {"el": "userAdmin"}
+      ]},
+      {"id": "admin-inbox", "surface": "admin", "path": "/admin/notifications", "title": "Inbox", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "notificationCenter", "limit": 30}]},
+      {"id": "admin-settings", "surface": "admin", "path": "/admin/settings", "title": "Account", "layout": "narrow", "view": [
+        {"el": "pageHeader", "lead": "Change your name, email and password, or close the account."},
+        {"el": "accountSettings", "variant": "stacked", "sections": ["profile", "security", "preferences", "data"]},
+        {"el": "section", "class": "mt-12 space-y-4 @gradeRule pt-8", "children": [
+          {"el": "h2", "class": "@domainTitle", "text": "Signed-in devices"},
+          {"el": "p", "class": "@estimateNote", "text": "Review the devices signed in to this account and sign out any you don't recognise."},
+          {"el": "sessions"}
+        ]}
+      ]},
+      {"id": "learner-messages", "surface": "learn", "path": "/learn/messages", "title": "Messages", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "teach-messages", "surface": "teach", "path": "/teach/messages", "title": "Messages", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "studio-messages", "surface": "studio", "path": "/studio/messages", "title": "Messages", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "admin-messages", "surface": "admin", "path": "/admin/messages", "title": "Messages", "layout": "wide", "view": [{"el": "pageHeader"}, {"el": "chat", "height": "h-[40rem]"}]},
+      {"id": "import-domains", "surface": "studio", "path": "/studio/domains/import", "title": "Import domains", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "content-domains", "label": "Domains"}, "eyebrow": "Spreadsheet", "lead": "Upload a CSV or Excel file, match its columns, check the dry run for any bad rows, then run it."},
+        {"el": "importWizard", "entity": "Domain", "title": "Import domains"}
+      ]},
+      {"id": "import-resources", "surface": "studio", "path": "/studio/resources/import", "title": "Import learning resources", "layout": "wide", "view": [
+        {"el": "pageHeader", "back": {"to": "content-resources", "label": "Learning resources"}, "eyebrow": "Spreadsheet", "lead": "Upload a CSV or Excel file, match its columns, check the dry run for any bad rows, then run it."},
+        {"el": "importWizard", "entity": "Resource", "title": "Import learning resources"}
+      ]},
+      {"id": "admin-audit-log", "surface": "admin", "path": "/admin/audit-log", "title": "Audit log", "layout": "wide", "view": [
+        {"el": "pageHeader", "lead": "Newest first: who made each change, when, and each field's before and after."},
+        {"el": "div", "class": "space-y-10", "children": [
+          {"el": "section", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@scaleLabel", "text": "Access records"},
+            {"el": "each", "source": {"entity": "AccessGrant", "sort": "createdAt:desc", "limit": 8}, "as": "g", "class": "space-y-4", "empty": [{"el": "p", "class": "@estimateNote", "text": "No access changes yet."}], "children": [
+              {"el": "div", "class": "@gradeRule pt-3", "children": [
+                {"el": "p", "class": "font-mono text-sm", "text": "{$g.reference}"},
+                {"el": "activityLog", "record": "$g", "variant": "compact", "title": "History"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@scaleLabel", "text": "Plans"},
+            {"el": "each", "source": {"entity": "Plan", "sort": "createdAt:desc", "limit": 6}, "as": "p", "class": "space-y-4", "empty": [{"el": "p", "class": "@estimateNote", "text": "No plan changes yet."}], "children": [
+              {"el": "div", "class": "@gradeRule pt-3", "children": [
+                {"el": "p", "class": "font-mono text-sm", "text": "{$p.name}"},
+                {"el": "activityLog", "record": "$p", "variant": "compact", "title": "History"}
+              ]}
+            ]}
+          ]},
+          {"el": "section", "class": "space-y-3", "children": [
+            {"el": "h2", "class": "@scaleLabel", "text": "Cohorts"},
+            {"el": "each", "source": {"entity": "Cohort", "sort": "createdAt:desc", "limit": 6}, "as": "c", "class": "space-y-4", "empty": [{"el": "p", "class": "@estimateNote", "text": "No cohort changes yet."}], "children": [
+              {"el": "div", "class": "@gradeRule pt-3", "children": [
+                {"el": "p", "class": "font-mono text-sm", "text": "{$c.name}"},
+                {"el": "activityLog", "record": "$c", "variant": "compact", "title": "History"}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ],
+    "views": {
+      "timerDial": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"r": 32, "cx": 48, "cy": 48, "fill": "none", "kind": "circle", "stroke": "border", "strokeWidth": 2},
+            {"d": "M48 16 A32 32 0 0 1 80 48", "fill": "none", "kind": "path", "round": true, "stroke": "primary", "strokeWidth": 3},
+            {"x1": 48, "x2": 48, "y1": 48, "y2": 30, "kind": "line", "round": true, "stroke": "primary", "strokeWidth": 2},
+            {"r": 3, "cx": 48, "cy": 48, "fill": "primary", "kind": "circle", "stroke": "none"}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "gradeScale": [
+        {
+          "el": "drawing",
+          "shapes": [
+            {"x1": 10, "x2": 86, "y1": 60, "y2": 60, "kind": "line", "round": true, "stroke": "border", "strokeWidth": 2},
+            {"x1": 10, "x2": 58, "y1": 60, "y2": 60, "kind": "line", "round": true, "stroke": "primary", "strokeWidth": 3},
+            {"x1": 10, "x2": 10, "y1": 50, "y2": 70, "kind": "line", "stroke": "border", "strokeWidth": 2},
+            {"x1": 34, "x2": 34, "y1": 54, "y2": 66, "kind": "line", "stroke": "border", "strokeWidth": 2},
+            {"x1": 58, "x2": 58, "y1": 50, "y2": 70, "kind": "line", "stroke": "primary", "strokeWidth": 2},
+            {"x1": 86, "x2": 86, "y1": 50, "y2": 70, "kind": "line", "stroke": "border", "strokeWidth": 2}
+          ],
+          "viewBox": "0 0 96 96"
+        }
+      ],
+      "learnAccessRow": {"params": {"g": {}}, "children": [
+        {"el": "div", "class": "@attemptRow", "children": [
+          {"el": "div", "class": "min-w-0", "children": [
+            {"el": "p", "class": "font-semibold text-foreground", "text": "{$g.plan.name} · {$g.reference}"},
+            {"el": "p", "class": "@estimateNote", "text": "{date:$g.startsAt} to {date:$g.endsAt} · {$g.source}"},
+            {"el": "p", "class": "@estimateNote", "when": {"$g.includesDiagnostics": true}, "text": "Diagnostics included"},
+            {"el": "p", "class": "@estimateNote", "when": {"$g.stateNote": {"isNull": false}}, "text": "{$g.stateNote}"}
+          ]},
+          {"el": "div", "children": [{"el": "status", "value": "$g.state"}]}
+        ]}
+      ]}
+    },
+    "notFound": [
+      {"el": "div", "class": "mx-auto max-w-2xl px-5 py-24", "children": [
+        {"el": "h1", "class": "@paperTitle", "text": "Time ran out on this page"},
+        {"el": "p", "class": "mt-4 text-lg text-muted-foreground", "text": "The address does not lead anywhere. Go back to the pathways."},
+        {"el": "a", "to": "public-home", "class": "@startQuizPill mt-6 inline-block", "text": "Back to Opsgrade"}
+      ]}
+    ]
+  }
+}
