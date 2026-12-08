@@ -19,7 +19,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { REPO } from '../paths';
 import { E2BMachine, SANDBOX_REPO } from './e2b-machine';
 import { runner, type Machine } from './machine';
-import { BROWSER_FILES, browserFile, prebuildDir, webVersion } from '../runtime/runtime.service';
+import { BROWSER_FILES, browserFile, prebuildDir, RuntimeService, webVersion } from '../runtime/runtime.service';
 import { CODE_FILE, codeVersion } from './code-version';
 
 export { runner };
@@ -64,7 +64,7 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
   private starting = new Map<string, Promise<Live>>();
   private releasing = new Map<string, Promise<void>>();
 
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private runtime?: RuntimeService) {}
 
   onModuleInit() {
     this.log.log(runner() === 'e2b' ? `builds run in E2B sandboxes (template ${template()})${process.env.E2B_API_KEY ? '' : ', but E2B_API_KEY is not set'}` : 'builds run on this machine');
@@ -118,6 +118,8 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
       await l.m.stopAll();
       await l.m.pull();
       if (l.passed && l.kind === 'APP' && this.pglite(slug)) await this.prepareRuntime(l.m, slug);
+      // its packages bundled for the browser now (once per set of packages), so opening it doesn't wait for that
+      if (l.passed && (l.kind === 'SITE' || this.pglite(slug))) this.runtime?.buildKit(l.kind === 'SITE' ? 'site' : 'app', slug);
     } catch (e) {
       this.log.warn(`${slug}: ending the sandbox's job: ${(e as Error).message}`);
     } finally {
