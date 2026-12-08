@@ -21,6 +21,30 @@ export function typeOnlyAuthUser(src: string): string {
   });
 }
 
+/**
+ * A session cookie as a framed page can keep it. A preview in a build sandbox is framed by Studio from another site (`e2b.app`), where
+ * a `SameSite=Lax` cookie is never stored: nobody could sign in to the app in the App tab, and Studio could not sign its frame in as a
+ * demo person. `None; Secure; Partitioned` is kept there (and in a tab of its own, and by the checks that open it as localhost).
+ */
+export function framedCookie(c: string): string {
+  let out = /;\s*SameSite=/i.test(c) ? c.replace(/;\s*SameSite=\w+/i, '; SameSite=None') : `${c}; SameSite=None`;
+  if (!/;\s*Secure\b/i.test(out)) out += '; Secure';
+  if (!/;\s*Partitioned\b/i.test(out)) out += '; Partitioned';
+  return out;
+}
+
+// AUTH_COOKIE_FRAMED (set for a sandbox's preview, preview.service.ts): every cookie the API sets goes out that way
+if (process.env.AUTH_COOKIE_FRAMED === '1') {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const http = require('node:http') as typeof import('node:http');
+  const proto = http.ServerResponse.prototype as unknown as { setHeader(name: string, value: unknown): unknown };
+  const set = proto.setHeader;
+  proto.setHeader = function (name: string, value: unknown) {
+    if (String(name).toLowerCase() === 'set-cookie') value = Array.isArray(value) ? value.map((v) => framedCookie(String(v))) : framedCookie(String(value));
+    return set.call(this, name, value);
+  };
+}
+
 declare const Bun: { plugin(p: { name: string; setup(build: { onLoad(o: { filter: RegExp }, cb: (a: { path: string }) => { contents: string; loader: 'ts' }): void }): void }): void; file(p: string): { text(): Promise<string> } } | undefined;
 
 if (typeof Bun !== 'undefined') {

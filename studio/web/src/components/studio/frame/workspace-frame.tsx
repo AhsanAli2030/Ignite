@@ -27,6 +27,7 @@ import { useKeptWords } from '@/lib/use-kept-words';
 import { minInside } from '@/hooks/use-split';
 import type { Job, Project, ProjectStatus } from '@/lib/mock/studio/schemas';
 import { isWorking, keys, useJobs, useProject } from '@/lib/studio/api';
+import { useBrowserCopyDriver } from '@/components/studio/runtime/use-browser-copy';
 import { lookAgainOf } from '@/lib/studio/brief-prep';
 import { useDetail, useDetailShortcut, type Detail } from '@/lib/studio/detail';
 import { loadFailed, staleFailed, whyFailed } from '@/lib/studio/failure';
@@ -190,6 +191,8 @@ export function WorkspaceFrame({ slug }: { slug: string }) {
   const online = useOnline();
   const projectRead = useProject(slug);
   const { data: read, error } = projectRead;
+  // the project's copy that runs in this browser (builds in sandboxes): warmed and started here, whichever view is open
+  useBrowserCopyDriver(slug, read);
   // a plan that has just passed reads as being built until its gap is over (views.ts `shown`): its end is the project's to say, else the jobs'
   // (a job the list still has running is the gap itself), and the screen is drawn again when the gap ends
   const { data: jobsNow } = useJobs(slug, read?.status === 'SPEC_READY' || (read?.status === 'DRAFTING' && !!read.briefReady));

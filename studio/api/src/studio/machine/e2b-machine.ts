@@ -288,8 +288,9 @@ tar -tzf ${remote} | grep -v '/$' | tr '\\n' '\\0' | xargs -0 -r stat -c '%Y %s 
 
   /** A whole folder of the sandbox's, in place of this computer's: what a pull leaves out (a build's output). */
   async bring(rel: string): Promise<void> {
-    await this.sbx.commands.run(`tar -czf /tmp/bring.tgz -C ${SANDBOX_REPO} ${quote(rel)}`, { timeoutMs: 120_000 });
-    await this.take('/tmp/bring.tgz', (from) => {
+    const tgz = `/tmp/bring-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tgz`;   // (two may run at once)
+    await this.sbx.commands.run(`tar -czf ${tgz} -C ${SANDBOX_REPO} ${quote(rel)}`, { timeoutMs: 120_000 });
+    await this.take(tgz, (from) => {
       const dst = path.join(REPO, rel);
       rmSync(dst, { recursive: true, force: true });
       mkdirSync(path.dirname(dst), { recursive: true });

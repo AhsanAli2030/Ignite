@@ -478,6 +478,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       if (pages) this.late.add(run.id);
       await this.emit(run, { type: 'done', ok: true, summary: this.summary(run), webPort: run.webPort, apiPort: run.apiPort, gaps: this.gaps(run.slug), ...(version ? { version } : {}), ...(pages ? { late: true } : {}) });
       await this.jobs.finish(run.id, 'PASSED');
+      this.machines.prepare(run.slug);   // (in a sandbox: its copy for the browser is made from now, beside the last pictures)
       this.preview.touch(run.slug);
       // ready now; the app's first answer, the pages the launch didn't wait to photograph and the compile check, then the main
       // journeys played and every page opened as every role, in the background, for the Build page to show
@@ -894,6 +895,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       await this.phase(run, 'done', 'Done');
       await this.emit(run, { type: 'done', ok: true, summary: run.reply || 'The change is live.', gaps: [], ...(version ? { version } : {}) });
       await this.jobs.finish(run.id, 'PASSED');
+      this.machines.prepare(run.slug);
     } catch (e) {
       // a change that didn't make it leaves the spec as it was
       const restored = existsSync(before);

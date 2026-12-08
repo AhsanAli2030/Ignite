@@ -15,7 +15,7 @@
  * Between jobs a project's app runs in its owner's browser (in the App tab, or /run/<project>), not in the sandbox.
  */
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Sandbox } from 'e2b';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -59,7 +59,17 @@ const UNSEEN_MS = 60_000;
 /** A project whose browser copy is being prepared (its sandbox still serves it), or ready to take over. */
 const browser = new Map<string, { state: 'preparing' | 'ready'; at: number }>();
 /** `at`: when it got there (a copy started before a later ready one is an older version). */
-export const browserState = (slug: string): { state: 'preparing' | 'ready'; at: number } | null => browser.get(slug) ?? null;
+export const browserState = (slug: string): { state: 'preparing' | 'ready'; at: number } | null =>
+  // (from the first second a sandbox serves a project that will run in the browser: its copy is on its way)
+  browser.get(slug) ?? (kinds.has(slug) && active.has(slug) && (kinds.get(slug) === 'SITE' || filedb(slug)) ? { state: 'preparing', at: 0 } : null);
+const kinds = new Map<string, 'APP' | 'SITE'>();
+/** Tabs that still show the sandbox's app (a new tab opened before its own copy runs): when each last said so. */
+const holds = new Map<string, number>();
+/** (a tab says so every 10 s; one in the background may be late) */
+const HOLD_MS = 35_000;
+/** The last dump of each running app's database, and how long it counts as "now" for a copy starting in a browser. */
+const dumped = new Map<string, { name: string; at: number }>();
+const FRESH_DUMP_MS = 30_000;
 /** When each project was last looked at (its view polls it). */
 const seen = new Map<string, number>();
 export const markSeen = (slug: string) => void seen.set(slug, Date.now());
@@ -71,6 +81,8 @@ interface Live {
   kind: 'APP' | 'SITE';
   /** Any of the jobs that used it passed. */
   passed: boolean;
+  /** The browser copy's parts (API build, website build) being made, or made, for the version the last job left. */
+  prepared?: Promise<void>;
 }
 
 @Injectable()
@@ -80,7 +92,7 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
   private starting = new Map<string, Promise<Live>>();
   private releasing = new Map<string, Promise<void>>();
   /** A prepared sandbox waiting for its hand-over: what ends the wait (the switch, a new job, the timeout). */
-  private waiting = new Map<string, { live: Live; end: (why: 'handover' | 'job' | 'timeout') => void }>();
+  private waiting = new Map<string, { live: Live; handed?: boolean; end: (why: 'handover' | 'job' | 'timeout') => void }>();
 
   constructor(private prisma: PrismaService, private runtime?: RuntimeService) {}
 
@@ -113,22 +125,52 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
       l = await p;
     }
     l.refs++;
+    l.prepared = undefined;   // (a job changes the app: what was prepared is an older version)
     l.m.add(`studio-data/jobs/${jobId}`);
     return l.m;
+  }
+
+  /**
+   * A job just passed: the browser copy's parts are made now, beside what the job still does (its last pictures), not after it.
+   * The hand-over then only waits for the database dump.
+   */
+  prepare(slug: string): void {
+    const l = this.live.get(slug);
+    if (!l || l.prepared || !(l.kind === 'SITE' || this.pglite(slug))) return;
+    l.passed = true;
+    l.prepared = this.makeReady(l, slug).catch((e: Error) => this.log.warn(`${slug}: preparing the browser copy: ${e.message}`));
+  }
+
+  private async makeReady(l: Live, slug: string): Promise<void> {
+    await l.m.pull();
+    if (l.kind === 'APP') await this.prepareRuntime(l.m, slug);
+    // its packages bundled for the browser (once per set of packages: the shared one is usually there already)
+    // (outside the job's scope: it is this computer's work)
+    machineScope.exit(() => this.runtime?.buildKit(l.kind === 'SITE' ? 'site' : 'app', slug));
+  }
+
+  /** A tab still shows the sandbox's app: it is not paused under it. */
+  hold(slug: string) {
+    if (Date.now() - (holds.get(slug) ?? 0) > HOLD_MS && this.waiting.has(slug)) this.log.log(`${slug}: a tab still shows the sandbox's app: it is kept for it`);
+    holds.set(slug, Date.now());
+    markSeen(slug);
   }
 
   /** One more user of a machine already in use (a website's Build started by its Plan). */
   retain(slug: string, jobId?: string): boolean {
     const l = this.live.get(slug);
     if (l) l.refs++;
-    if (l && jobId) l.m.add(`studio-data/jobs/${jobId}`);
+    if (l && jobId) { l.prepared = undefined; l.m.add(`studio-data/jobs/${jobId}`); }
     return !!l;
   }
 
   /** The App tab runs the browser copy now: the sandbox can stop. */
   handover(slug: string): boolean {
     const w = this.waiting.get(slug);
-    w?.end('handover');
+    if (!w) return false;
+    if (!w.handed && Date.now() - (holds.get(slug) ?? 0) <= HOLD_MS) this.log.log(`${slug}: a browser copy took over; another tab still shows the sandbox's app, so it stays a moment`);
+    w.handed = true;
+    if (Date.now() - (holds.get(slug) ?? 0) > HOLD_MS) w.end('handover');   // (else when the tabs that hold it have switched: the wait's tick)
     return !!w;
   }
 
@@ -136,6 +178,9 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
   async snapshot(slug: string): Promise<string | null> {
     const l = this.waiting.get(slug)?.live ?? this.live.get(slug);
     if (!l || l.kind !== 'APP' || !this.pglite(slug)) return null;
+    // (the dump the hand-over was made ready with moments ago is this moment's)
+    const last = dumped.get(slug);
+    if (last && Date.now() - last.at < FRESH_DUMP_MS) return last.name;
     return this.dumpLive(l.m, slug, 'live');
   }
 
@@ -159,11 +204,8 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
       // prepare, while its servers still answer (the person keeps using the app)
       if (browserCopy && !o.now) {
         browser.set(slug, { state: 'preparing', at: Date.now() });
-        await l.m.pull();
-        if (l.kind === 'APP') await this.prepareRuntime(l.m, slug);
-        // its packages bundled for the browser (once per set of packages: the shared one is usually there already)
-        // (outside the job's scope: it is this computer's work)
-        machineScope.exit(() => this.runtime?.buildKit(l.kind === 'SITE' ? 'site' : 'app', slug));
+        await (l.prepared ??= this.makeReady(l, slug));
+        if (l.kind === 'APP') await this.dumpLive(l.m, slug, 'build');
         browser.set(slug, { state: 'ready', at: Date.now() });
         back = (await this.waitForHandover(slug, l)) === 'job';
         if (back) {
@@ -198,7 +240,9 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
       const started = Date.now();
       const tick = setInterval(() => {
         const unseen = Date.now() - (seen.get(slug) ?? 0) > UNSEEN_MS;
-        if (unseen || Date.now() - started > HANDOVER_MS) end('timeout');
+        const held = Date.now() - (holds.get(slug) ?? 0) <= HOLD_MS;
+        if (this.waiting.get(slug)?.handed && !held) end('handover');
+        else if (unseen || Date.now() - started > HANDOVER_MS) end('timeout');
       }, 2000);
       // its session is kept alive while it waits
       const renew = setInterval(() => void l.m.sbx.setTimeout(SESSION_MS).catch(() => undefined), RENEW_MS);
@@ -263,6 +307,7 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
     const l: Live = { m, refs: 0, kind: project.kind, timers: [], passed: false };
     this.keepInStep(slug, l);
     this.live.set(slug, l);
+    kinds.set(slug, project.kind);
     active.set(slug, m);
     return l;
   }
@@ -330,13 +375,16 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
    */
   private async prepareRuntime(m: E2BMachine, slug: string) {
     const api = `${SANDBOX_REPO}/gen-projects/${slug}/api`;
-    // the API built to JavaScript beside the running one (its database stays open, the app keeps answering)
-    const r = await m.sbx.commands.run('bun run build >/tmp/api-build.log 2>&1 || (tail -20 /tmp/api-build.log; exit 1)', { cwd: api, timeoutMs: 300_000 }).catch((e) => e);
-    if (!(r instanceof Error)) await this.dumpLive(m, slug, 'build');
-    if (r instanceof Error) this.log.warn(`${slug}: preparing the browser runtime: ${r.message}`);
-    else await m.bring(`gen-projects/${slug}/api/dist`); // a pull leaves build output out
-    await m.pull();
-    await this.prebuildWeb(m, slug).catch((e: Error) => this.log.warn(`${slug}: its website is not built ahead (${e.message.slice(0, 300)}); it compiles in the browser`));
+    const t0 = Date.now();
+    // the API built to JavaScript beside the running one (its database stays open, the app keeps answering), and the website built
+    // for production, both at once
+    await Promise.all([
+      m.sbx.commands.run('bun run build >/tmp/api-build.log 2>&1 || (tail -20 /tmp/api-build.log; exit 1)', { cwd: api, timeoutMs: 300_000 })
+        .then(() => m.bring(`gen-projects/${slug}/api/dist`))   // (a pull leaves build output out)
+        .catch((e: Error) => this.log.warn(`${slug}: preparing the browser runtime: ${e.message}`)),
+      this.prebuildWeb(m, slug).catch((e: Error) => this.log.warn(`${slug}: its website is not built ahead (${e.message.slice(0, 300)}); it compiles in the browser`)),
+    ]);
+    this.log.log(`${slug}: its copy for the browser prepared in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   }
 
   /**
@@ -351,7 +399,7 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
     const byApi = [
       `rm -f .runtime/dump.done; mkdir -p .runtime ${out}; touch .runtime/dump.request`,
       'for i in $(seq 120); do [ -f .runtime/dump.done ] && break; sleep 0.25; done',
-      `[ -f .runtime/dump.done ] && ! grep -q '^error' .runtime/dump.done && cp .runtime/dump.tar.gz ${out}/${name}`,
+      `[ -f .runtime/dump.done ] && ! grep -q '^error' .runtime/dump.done && cp .runtime/dump.tar.gz ${out}/${name} && echo ${JSON.stringify(name)} > .runtime-restored`,
     ].join('\n');
     // (exit 3: no API runs, so the folder is nobody's; an API that runs but doesn't answer is never bypassed: two processes on one
     // database folder broke it, 2026-12-08)
@@ -367,11 +415,15 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
         "const blob = await db.dumpDataDir('gzip'); await db.close();",
         `writeFileSync(${JSON.stringify(`${out}/${name}`)}, Buffer.from(await blob.arrayBuffer()));`,
       ].join(' ');
-      const r = await m.sbx.commands.run(`bun -e ${JSON.stringify(dump)}`, { cwd: api, timeoutMs: 120_000 }).catch((e) => e);
+      const r = await m.sbx.commands.run(`bun -e ${JSON.stringify(dump)} && echo ${JSON.stringify(name)} > .runtime-restored`, { cwd: api, timeoutMs: 120_000 }).catch((e) => e);
       if (r instanceof Error) { this.log.warn(`${slug}: its database couldn't be dumped: ${r.message}`); return null; }
     }
-    await m.sbx.commands.run(`echo ${JSON.stringify(name)} > .runtime-restored`, { cwd: api, timeoutMs: 20_000 });
-    await m.pull();
+    // (brought here by itself: a pull lists every file of the project first)
+    const bytes = await m.sbx.files.read(`${out}/${name}`, { format: 'bytes' });
+    const dir = path.join(REPO, 'studio-data', 'runtime', 'projects', slug, 'data');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, name), bytes);
+    dumped.set(slug, { name, at: Date.now() });
     return name;
   }
 

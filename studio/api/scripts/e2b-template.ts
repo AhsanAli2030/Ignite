@@ -54,6 +54,10 @@ async function main() {
       .runCmd('chown -R user:user /home/user/studio', { user: 'root' })
       .setWorkdir('/home/user/studio')
       .setUser('user')
+      // a git checkout like every other copy of this repo. Without `.git`, Tailwind's class scanner obeys gen-projects/.gitignore
+      // (`/*`: every generated project) over the app's own `source()`, and an app's preview was served with no layout classes at
+      // all: every page and every picture of a sandbox build unstyled (measured 2026-12-09: 30 KB of CSS instead of 320 KB)
+      .runCmd('git init -q .')
       // the workspace's packages, built for this machine (Linux): the generator, the builders, the app and site kits
       .runCmd('bun install || bun install')
       // Chromium for the build checks (screenshots, crawls), and the libraries it needs

@@ -307,6 +307,21 @@ export class RuntimeService {
     return this.walk(dir, (n, rel) => n === 'node_modules' || (rel.startsWith('.next/') && rel.split('/').length === 2 && NOT.has(n)) || n.endsWith('.map'));
   }
 
+  /** The bundle a project runs on, known before the project is built (an app: the shared one), with its chunks when it is made. */
+  kitOf(kind: RuntimeKind, slug: string): { kind: RuntimeKind; kit: string; chunks: RuntimeManifest['chunks'] } | null {
+    try {
+      const { root, pkgs, omitDev } = this.layout(kind, slug);
+      const shared = kind === 'app' && !fs.existsSync(path.join(root, 'web', 'package.json')) ? sharedAppKit() : null;
+      const lists = shared ?? pkgs;
+      if (!Object.values(lists).every((f) => fs.existsSync(f))) return null;
+      const kit = this.keyOf(lists as Record<string, string>, omitDev);
+      const file = path.join(KITS, kit, 'kit.json');
+      return { kind, kit, chunks: fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as { dirs: RuntimeManifest['chunks'] }).dirs : null };
+    } catch {
+      return null;
+    }
+  }
+
   /** Build the project's kit when it has none (one kit at a time, the others wait their turn; a few minutes, once). */
   buildKit(kind: RuntimeKind, slug: string): RuntimeManifest {
     const m = this.manifest(kind, slug);

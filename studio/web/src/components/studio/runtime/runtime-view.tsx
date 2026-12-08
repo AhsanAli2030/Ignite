@@ -1,105 +1,73 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from '@/components/kiln/icon';
-import { buildKit, fetchManifest, start, warmUp, type Manifest, type Running } from './runtime';
+import { useBridge } from '@/components/studio/workspace/bridge';
+import { useProject } from '@/lib/studio/api';
+import { handover, hold } from './runtime';
+import { copyLog, useBrowserCopy, useBrowserCopyDriver } from './use-browser-copy';
+import { useSteer, type Shown } from './use-steer';
 import './runtime.css';
 
-/** How often a running app's data is saved on its own (and when the tab is hidden). */
-const AUTOSAVE_MS = 3 * 60_000;
-
-type Phase =
-  | { at: 'checking' }
-  | { at: 'kit'; building: boolean }
-  | { at: 'starting'; step: string }
-  | { at: 'running'; url: string }
-  | { at: 'unsupported'; why: string }
-  | { at: 'failed'; why: string };
+/** The copy, behind the sandbox's app until it takes over: laid out the same, unseen and not reachable. */
+const BEHIND: CSSProperties = { position: 'absolute', inset: 0, opacity: 0, pointerEvents: 'none' };
 
 /**
- * /run/[slug]: the project running in this browser (runtime.ts). The first time a kind of app is opened its packages are
- * prepared on the server (a few minutes, once); after that it starts from the browser's cache in seconds.
+ * /run/[slug]: the project in a tab of its own, running in this browser (runtime.ts, use-browser-copy.ts). Opened right after a build
+ * (builds in sandboxes), its copy is not ready yet: the page shows the sandbox's app meanwhile, and switches to its own copy when that
+ * shows the same page as the same demo person, so the tab works at once and never stops. While it shows the sandbox's app it holds
+ * the sandbox (the App tab's hand-over doesn't pause it under this tab).
  */
-/** How long the page waits for the server's production build of the project before compiling it here instead (ms). */
-const PREBUILD_WAIT_MS = 150_000;
-
 export function RuntimeView({ slug }: { slug: string }) {
-  const [phase, setPhase] = useState<Phase>({ at: 'checking' });
-  const [saved, setSaved] = useState<string | null>(null);
+  const { data: p } = useProject(slug);
+  useBrowserCopyDriver(slug, p, { always: true });
+  const copy = useBrowserCopy(slug, p);
+  const copyUrl = copy.state.at === 'running' ? copy.state.url : '';
+  // the sandbox still serves the app (a job just ended, its copy for the browser on its way)
+  const sandbox = p?.preview && p.preview.runtime === 'server' && p.preview.browser && p.preview.awake ? p.preview.webUrl : '';
+  const sbBridge = useBridge(sandbox);
+  const wcBridge = useBridge(copyUrl);
+  const { setFrame: sbFrame, onLoad: sbLoad } = sbBridge;
+  const { setFrame: wcFrame, onLoad: wcLoad } = wcBridge;
+  const [switched, setSwitched] = useState(false);
+  if (!copyUrl && switched) setSwitched(false);
+  const [showLog, setShowLog] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [lines, setLines] = useState<string[]>([]);
-  const [showLog, setShowLog] = useState(false);
-  const running = useRef<Running | null>(null);
-  const manifest = useRef<Manifest | null>(null);
-  const started = useRef(false);
+  const logins = p?.kind === 'SITE' ? [] : p?.preview?.logins ?? [];
 
-  const log = useCallback((l: string) => setLines((xs) => [...xs.slice(-400), l]), []);
-
-  const go = useCallback(async () => {
-    // (claimed before the first wait: a second call meanwhile, React's second run of the effect in development, started it twice)
-    if (started.current) return;
-    started.current = true;
-    warmUp();
-    try {
-      let m = await fetchManifest(slug);
-      if (m.unsupported) return setPhase({ at: 'unsupported', why: m.unsupported });
-      if (!m.chunks) {
-        if (!m.building) m = await buildKit(slug);
-        setPhase({ at: 'kit', building: true });
-        while (!m.chunks) {
-          await new Promise((r) => setTimeout(r, 5000));
-          m = await fetchManifest(slug);
-          if (m.buildError) throw new Error(m.buildError);
-        }
-      }
-      // its production build under way on the server (started when its build passed, or by this visit): waited for a while, as it is quicker than compiling
-      // the pages here; past that, it starts compiling here as before
-      for (const until = Date.now() + PREBUILD_WAIT_MS; !m.prebuilt && m.prebuilding && Date.now() < until;) {
-        setPhase({ at: 'starting', step: 'Getting it ready for your browser' });
-        await new Promise((r) => setTimeout(r, 2000));
-        m = await fetchManifest(slug);
-      }
-      manifest.current = m;
-      running.current = await start(slug, m, (step) => setPhase({ at: 'starting', step }), log);
-      setPhase({ at: 'running', url: running.current.url });
-    } catch (e) {
-      setPhase({ at: 'failed', why: (e as Error).message });
+  const handed = useRef(false);
+  useEffect(() => { if (!copyUrl) handed.current = false; }, [copyUrl]);
+  const take = useCallback(() => {
+    setSwitched(true);
+    if (!handed.current) {
+      handed.current = true;
+      void handover(slug).catch(() => undefined);
     }
-  }, [slug, log]);
-
+  }, [slug]);
+  // the copy is brought to the page on screen, as the person signed in there (kept after the sandbox's frame is gone)
+  const [sbSeen, setSbSeen] = useState<Shown>({ path: null, who: null });
+  if ((sbBridge.path && sbBridge.path !== sbSeen.path) || (sbBridge.who !== null && sbBridge.who !== sbSeen.who)) setSbSeen({ path: sbBridge.path ?? sbSeen.path, who: sbBridge.who ?? sbSeen.who });
+  useSteer({ active: !!copyUrl && !switched, from: sbSeen, to: wcBridge, logins, onReady: take });
+  const holding = !!sandbox && !switched;
   useEffect(() => {
-    void go();
-  }, [go]);
+    if (!holding) return;
+    void hold(slug);
+    const t = setInterval(() => void hold(slug), 10_000);
+    return () => clearInterval(t);
+  }, [holding, slug]);
 
   const save = useCallback(async () => {
-    if (!running.current || manifest.current?.kind !== 'app') return;
     setSaving(true);
     setSaveError(null);
-    try {
-      const r = await running.current.save();
-      setSaved(new Date(r.savedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }));
-    } catch (e) {
-      setSaveError((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  }, []);
+    try { await copy.save(); } catch (e) { setSaveError((e as Error).message); } finally { setSaving(false); }
+  }, [copy]);
 
-  // the data is saved every few minutes and when the tab is hidden (switched away from, or closing)
-  useEffect(() => {
-    if (phase.at !== 'running' || manifest.current?.kind !== 'app') return;
-    const t = setInterval(() => void save(), AUTOSAVE_MS);
-    const onHide = () => { if (document.visibilityState === 'hidden') void save(); };
-    document.addEventListener('visibilitychange', onHide);
-    return () => {
-      clearInterval(t);
-      document.removeEventListener('visibilitychange', onHide);
-    };
-  }, [phase.at, save]);
-
-  const isApp = manifest.current?.kind === 'app';
+  const isApp = p?.kind !== 'SITE';
+  const saved = copy.state.at === 'running' && copy.state.savedAt ? new Date(copy.state.savedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : null;
+  const starting = copy.state.at === 'starting' ? copy.state.step : 'Getting it ready for your browser';
+  const title = `${p?.name ?? slug} running in your browser`;
   return (
     <div className="s-run">
       <header className="s-run__bar">
@@ -109,14 +77,17 @@ export function RuntimeView({ slug }: { slug: string }) {
         </Link>
         <span className="s-run__title">{slug}</span>
         <span className="s-run__status" role="status">
-          {phase.at === 'checking' && 'Checking…'}
-          {phase.at === 'kit' && 'Preparing the packages for this kind of app — a few minutes, only the first time'}
-          {phase.at === 'starting' && phase.step}
-          {phase.at === 'running' && (isApp ? (saved ? `Running in your browser · saved ${saved}` : 'Running in your browser') : 'Running in your browser')}
+          {switched ? (saved ? `Running in your browser · saved ${saved}` : 'Running in your browser')
+            : copy.state.at === 'failed' ? `It couldn’t start in your browser: ${copy.state.why}`
+            : sandbox ? `Live from its build · ${starting.toLowerCase()}`
+            : starting}
           {saveError && ` · save failed: ${saveError}`}
         </span>
         <span className="s-run__actions">
-          {phase.at === 'running' && isApp && (
+          {copy.state.at === 'failed' && (
+            <button type="button" className="k-btn k-btn--secondary k-btn--sm" onClick={copy.retry}><span className="k-btn__label">Try again</span></button>
+          )}
+          {switched && isApp && (
             <button type="button" className="k-btn k-btn--secondary k-btn--sm" aria-busy={saving || undefined} onClick={() => void save()}>
               <span className="k-btn__label">Save data</span>
               <span className="k-spinner" />
@@ -128,20 +99,22 @@ export function RuntimeView({ slug }: { slug: string }) {
         </span>
       </header>
       <main className="s-run__main">
-        {phase.at === 'running' ? (
-          <iframe className="s-run__frame" src={phase.url} title={`${slug} running in your browser`} allow="cross-origin-isolated; clipboard-read; clipboard-write" />
-        ) : (
+        {sandbox && !switched && (
+          <iframe className="s-run__frame" ref={sbFrame} onLoad={sbLoad} src={sandbox} title={`${p?.name ?? slug}, live from its build`} />
+        )}
+        {copyUrl && (
+          <iframe
+            className="s-run__frame" ref={wcFrame} onLoad={wcLoad} src={copyUrl} title={title}
+            allow="cross-origin-isolated; clipboard-read; clipboard-write" style={switched ? undefined : BEHIND} aria-hidden={switched ? undefined : true} tabIndex={switched ? undefined : -1}
+          />
+        )}
+        {!sandbox && !switched && (
           <div className="s-run__state">
-            {(phase.at === 'checking' || phase.at === 'kit' || phase.at === 'starting') && <span className="k-spinner s-run__spinner" />}
-            <p>
-              {phase.at === 'unsupported' && phase.why}
-              {phase.at === 'failed' && `It couldn't start: ${phase.why}`}
-              {phase.at === 'kit' && 'Preparing the packages for this kind of app. This happens once; next time it starts in seconds.'}
-              {(phase.at === 'checking' || phase.at === 'starting') && (phase.at === 'starting' ? phase.step : 'Checking…')}
-            </p>
+            {copy.state.at !== 'failed' && <span className="k-spinner s-run__spinner" />}
+            <p>{copy.state.at === 'failed' ? `It couldn’t start: ${copy.state.why}` : !copy.isolated ? 'This page can’t run the project in this browser. Try Chrome, Edge or Firefox.' : starting}</p>
           </div>
         )}
-        {showLog && <pre className="s-run__log">{lines.join('\n')}</pre>}
+        {showLog && <pre className="s-run__log">{copyLog().join('\n')}</pre>}
       </main>
     </div>
   );

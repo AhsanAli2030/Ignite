@@ -45,6 +45,24 @@ export class RuntimeController {
     return this.runtime.manifest(await this.kind(user, slug), slug);
   }
 
+  /**
+   * The packages a project of this kind runs on in the browser, without waiting for the project (a tab mounts them while its
+   * first build still runs): its own bundle when it has one, else the one every app shares.
+   */
+  @Get(':slug/kit')
+  async kit(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    return this.runtime.kitOf(await this.kind(user, slug), slug);
+  }
+
+  /** A tab still shows the sandbox's app (its own copy is not running yet): the sandbox is not paused under it. */
+  @Post(':slug/hold')
+  @HttpCode(200)
+  async hold(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    await this.kind(user, slug);
+    this.machines.hold(slug);
+    return { held: true };
+  }
+
   @Post(':slug/kit')
   @HttpCode(202)
   async buildKit(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {

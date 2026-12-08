@@ -11,7 +11,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { isWorking, onBeforeChange } from '@/lib/studio/api';
 import type { Project } from '@/lib/mock/studio/schemas';
-import { buildKit, fetchManifest, snapshot, start, warmUp, type Manifest, type Running } from './runtime';
+import { buildKit, fetchManifest, snapshot, start, warm, warmUp, type Manifest, type Running } from './runtime';
 
 export type CopyState =
   | { at: 'off' }
@@ -112,32 +112,47 @@ export const stopCopy = (slug: string) => { if (cur?.slug === slug) stop(); };
 /** Whether this Studio can run a project in its own page (a WebContainer needs the page cross-origin isolated). */
 export const canRunHere = () => typeof window !== 'undefined' && window.crossOriginIsolated === true;
 
+const warmed = new Set<string>();
+
 /**
- * The copy of `slug` that runs in this tab, started when the server has it ready, stopped while a job works on the project (it was
- * saved first: useRequestChange), and started again from the new version when that job is done.
+ * Runs the copy of `slug` for this tab (once, where the project is read: the workspace frame, the /run page): its packages mounted
+ * while its build still runs; started when the server has it ready (the sandbox still serving the app) or when nothing else serves
+ * it; left alone while a job works on the project (it was saved first: useRequestChange; the view stops it once the sandbox shows the
+ * app, `stopCopy`), and started again from the version that job makes. `always`: started even where projects run on a server (the
+ * /run page of a Studio that builds on its own computer).
  */
-export function useBrowserCopy(slug: string, p: Project | undefined) {
-  const state = useSyncExternalStore(
-    (f) => { subs.add(f); return () => { subs.delete(f); }; },
-    () => (cur?.slug === slug ? cur.state : OFF),
-    () => OFF,
-  );
+export function useBrowserCopyDriver(slug: string, p: Project | undefined, o: { always?: boolean } = {}) {
   const isolated = canRunHere();
   const browser = p?.preview?.browser ?? null;
   const runtime = p?.preview?.runtime ?? 'server';
   const working = isWorking(p);
+  // its packages, as soon as the tab knows it will run here
+  const warmNow = isolated && !!p?.browserBuilds && (working || !!p.preview);
+  useEffect(() => {
+    if (!warmNow || warmed.has(slug)) return;
+    warmed.add(slug);
+    void warm(slug);
+  }, [warmNow, slug]);
   // ready to take over (the sandbox still serves the app), or nothing else serves it any more
-  const wanted = isolated && !!p?.preview && !working && (browser === 'ready' || runtime === 'browser');
+  const wanted = isolated && !!p?.preview && !working && (browser === 'ready' || runtime === 'browser' || (!!o.always && !browser));
   const fresh = browser === 'ready';
   const readyAt = fresh ? p?.preview?.browserAt ?? null : null;
   useEffect(() => {
-    // (a job works on it: it was saved before the job was asked for; it stays on screen until the sandbox shows the app, and starts
-    // again from the version the job makes: the App tab stops it, `stopCopy`)
     if (!wanted) return;
     // already running (or starting) for this project, and no newer version is ready: kept
     const newer = fresh && cur?.slug === slug && cur.readyAt !== readyAt;
     if (cur?.slug === slug && cur.state.at !== 'failed' && !newer) return;
     void launch(slug, fresh, readyAt);
   }, [slug, wanted, fresh, working, readyAt]);
-  return { state, isolated, save, retry: () => retryCopy(slug, fresh, readyAt) };
+}
+
+/** The copy of `slug` in this tab, as it is now (use-browser-copy's driver runs it). */
+export function useBrowserCopy(slug: string, p: Project | undefined) {
+  const state = useSyncExternalStore(
+    (f) => { subs.add(f); return () => { subs.delete(f); }; },
+    () => (cur?.slug === slug ? cur.state : OFF),
+    () => OFF,
+  );
+  const fresh = p?.preview?.browser === 'ready';
+  return { state, isolated: canRunHere(), save, retry: () => retryCopy(slug, fresh, fresh ? p?.preview?.browserAt ?? null : null) };
 }

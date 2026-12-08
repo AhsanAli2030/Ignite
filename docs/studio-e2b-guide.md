@@ -70,6 +70,15 @@ Every app shares one browser package bundle (the base project's packages plus ev
 It is too large to pack on the 8 GB server: build it on a bigger machine (`kit-build.ts`) and copy it to
 `studio-data/runtime/kits/<key>` (the gzip files, `kit.json`, and empty files in place of the raw chunks).
 
+**2026-12-09.** A sandbox is a git checkout (`git init` in the template): without `.git`, Tailwind's scanner obeyed
+`gen-projects/.gitignore` and every preview and every picture of a sandbox build had no layout classes. The copy for the
+browser is prepared from the moment a job passes (beside its last pictures); a tab mounts the shared packages while the build
+still runs; the sandbox preview's session cookies are `SameSite=None; Secure; Partitioned` (preview-preload.ts), so signing in
+works inside Studio's frame; a change brings the sandbox's frame to the same page and person before it is shown; "Open in a
+new tab" opens `/run`, which shows the sandbox's app until its own copy runs and holds the sandbox meanwhile
+(`POST …/hold`). Measured locally: the app styled in the App tab the second its build passes; the copy takes over 55–85 s
+later; a change is on screen in the sandbox's frame about 25 s after it is asked.
+
 ### Tested end to end (2026-12-08, Mac as the core, template `studio-builder-dev`)
 
 - Website: interview → Look, Plan and Build in a sandbox (about 2 min) → running in the browser.

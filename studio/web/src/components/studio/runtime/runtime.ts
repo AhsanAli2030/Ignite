@@ -54,10 +54,28 @@ export const snapshot = async (slug: string) => (await get(`/studio/runtime/${sl
 /** The browser copy runs now: the sandbox that served the app stops. */
 export const handover = async (slug: string) => (await get(`/studio/runtime/${slug}/handover`, { method: 'POST' })).json() as Promise<{ stopped: boolean }>;
 export const buildKit = async (slug: string): Promise<Manifest> => (await get(`/studio/runtime/${slug}/kit`, { method: 'POST' })).json();
+/** A tab still shows the sandbox's app: the sandbox is not paused under it. */
+export const hold = (slug: string) => get(`/studio/runtime/${slug}/hold`, { method: 'POST' }).then(() => undefined, () => undefined);
+type Chunks = NonNullable<Manifest['chunks']>;
+type Kit = { kind: 'app' | 'site'; kit: string; chunks: Chunks | null };
 
 /** One WebContainer per tab (the API allows no more): booted once, kept. */
 let booting: Promise<WebContainer> | null = null;
-const boot = () => (booting ??= WebContainer.boot({ coep: 'credentialless', workdirName: 'project' }));
+/**
+ * This tab's own name for its container's folder, kept for the tab's life (a reload keeps it, and so the app's address and who is signed
+ * in there). The app's address is made from it: with one name for all, two tabs running the same project (the App tab and "Open in a new
+ * tab") answered at one address, and a page of one reached the other's servers (a person signed in there was signed out here).
+ */
+function tabName(): string {
+  try {
+    let id = sessionStorage.getItem('studio-run-tab');
+    if (!id) sessionStorage.setItem('studio-run-tab', (id = Math.random().toString(36).slice(2, 8)));
+    return `project-${id}`;
+  } catch {
+    return `project-${Math.random().toString(36).slice(2, 8)}`;
+  }
+}
+const boot = () => (booting ??= WebContainer.boot({ coep: 'credentialless', workdirName: tabName() }));
 /** The container booted ahead (it takes seconds), while what it will run is still being asked for. */
 export const warmUp = () => { void boot().catch(() => undefined); };
 
@@ -93,6 +111,57 @@ export interface Running {
 /** What runs in this tab's container now: stopped before another start (one container per tab, its ports reused). */
 let current: Running | null = null;
 
+/** The packages mounted in this tab's container (a kit's, by its name), and a mount under way. */
+let mounted: string | null = null;
+let mounting: Promise<void> | null = null;
+const foldersOf = (kind: 'app' | 'site') => (kind === 'app' ? ['web', 'api'] : ['site']);
+
+/** A kit's packages fetched (the browser's cache when they are there) and mounted, once: `said` hears each chunk arrive. */
+function mountKit(kind: 'app' | 'site', kit: string, chunks: Chunks, said?: (done: number, total: number) => void): Promise<void> {
+  if (mounted === kit) return Promise.resolve();
+  const before = mounting ?? Promise.resolve();
+  const p = before.catch(() => undefined).then(async () => {
+    if (mounted === kit) return;
+    const folders = foldersOf(kind);
+    const total = folders.reduce((n, d) => n + (chunks[d]?.length ?? 0), 0);
+    let done = 0;
+    said?.(0, total);
+    const parts: Record<string, Uint8Array[]> = {};
+    const [wc] = await Promise.all([
+      boot(),
+      Promise.all(folders.map(async (d) => {
+        parts[d] = await Promise.all((chunks[d] ?? []).map(async (c) => {
+          const b = await chunk(kit, c.file);
+          said?.(++done, total);
+          return b;
+        }));
+      })),
+    ]);
+    mounted = null;
+    // (another kind's, or an older kit's, packages go first)
+    for (const d of ['web', 'api', 'site']) await wc.fs.rm(`${d}/node_modules`, { recursive: true, force: true }).catch(() => undefined);
+    for (const d of folders) {
+      await wc.fs.mkdir(`${d}/node_modules`, { recursive: true }); // a snapshot mounts into a folder that exists
+      for (const part of parts[d]) await wc.mount(part, { mountPoint: `${d}/node_modules` });
+    }
+    mounted = kit;
+  });
+  mounting = p.finally(() => { if (mounting === p) mounting = null; });
+  return p;
+}
+
+/**
+ * Gets this tab ready to run a project before the project is ready to run (its first build still going): the container booted, its
+ * kind's packages fetched and mounted. Starting it then only takes its own files and its servers. Quiet: nothing to show, nothing thrown.
+ */
+export async function warm(slug: string): Promise<void> {
+  try {
+    void boot().catch(() => undefined);
+    const k = (await (await get(`/studio/runtime/${slug}/kit`)).json()) as Kit | null;
+    if (k?.chunks) await mountKit(k.kind, k.kit, k.chunks);
+  } catch { /* it is mounted when the project starts */ }
+}
+
 /**
  * Start the project in this tab. `say` reports each step; `logs` gets the servers' output lines. `beforeData`: run before an app's data
  * is fetched (the hand-over takes the running sandbox's data then, so it is as fresh as it can be): its website starts first, meanwhile.
@@ -104,30 +173,24 @@ export async function start(slug: string, m: Manifest, say: (step: string) => vo
     await new Promise((r) => setTimeout(r, 500));   // (its ports let go)
   }
   if (!m.chunks) throw new Error('The packages are not ready yet');
-  const folders = m.kind === 'app' ? ['web', 'api'] : ['site'];
-  const total = folders.reduce((n, d) => n + (m.chunks![d]?.length ?? 0), 0);
-  let done = 0;
-  say(`Loading packages (0 of ${total})`);
-  // the container, the packages and the project's own files, all at once (one after another they were three waits)
-  const parts: Record<string, Uint8Array[]> = {};
+  const folders = foldersOf(m.kind);
+  // the container and its packages (mounted already when the tab was warmed, or ran this kind before), and the project's own files
   const [wc, tree] = await Promise.all([
     boot(),
     get(`/studio/runtime/${slug}/tree`).then((r) => r.json() as Promise<Tree>),
-    Promise.all(folders.map(async (d) => {
-      parts[d] = await Promise.all((m.chunks![d] ?? []).map(async (c) => {
-        const b = await chunk(m.kit, c.file);
-        say(`Loading packages (${++done} of ${total})`);
-        return b;
-      }));
-    })),
+    mountKit(m.kind, m.kit, m.chunks, (done, total) => say(`Loading packages (${done} of ${total})`)),
   ]);
   say('Loading the project');
-  // (a project started in this tab before: its files and packages go, as the new version's land)
-  for (const d of ['web', 'api', 'site']) await wc.fs.rm(d, { recursive: true, force: true }).catch(() => undefined);
-  await wc.mount(m.kind === 'app' ? toMount(tree) : { site: { directory: toMount(tree) } });
-  for (const d of folders) {
-    await wc.fs.mkdir(`${d}/node_modules`, { recursive: true }); // a snapshot mounts into a folder that exists
-    for (const p of parts[d]) await wc.mount(p, { mountPoint: `${d}/node_modules` });
+  // (a project started in this tab before: its files go, its packages stay)
+  for (const d of ['web', 'api', 'site']) {
+    if (!folders.includes(d)) { await wc.fs.rm(d, { recursive: true, force: true }).catch(() => undefined); continue; }
+    for (const e of await wc.fs.readdir(d).catch(() => [] as string[])) if (e !== 'node_modules') await wc.fs.rm(`${d}/${e}`, { recursive: true, force: true }).catch(() => undefined);
+  }
+  // (each folder's files beside its packages: mounted into the folder, as the packages' chunks are, so what is there stays)
+  const own: Record<string, Tree> = m.kind === 'app' ? Object.fromEntries(Object.entries(tree).map(([d, v]) => [d, 'directory' in v ? v.directory : {}])) : { site: tree };
+  for (const [d, files] of Object.entries(own)) {
+    await wc.fs.mkdir(d, { recursive: true });
+    await wc.mount(toMount(files), { mountPoint: d });
   }
 
   const procs: WebContainerProcess[] = [];

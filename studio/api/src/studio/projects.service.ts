@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
-import { browserState, markSeen, runsInBrowser } from './machine/machines.service';
+import { browserState, markSeen, runner, runsInBrowser } from './machine/machines.service';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
@@ -81,6 +81,8 @@ export type ProjectView = {
     /** When it got there (ms): a copy started before is an older version. */
     browserAt: number | null;
   } | null;
+  /** Builds run in sandboxes, and finished projects in the person's browser. */
+  browserBuilds: boolean;
   /** API path of the app's screenshot (cache-busted by its version), or null when there is none yet. */
   thumb: string | null;
   /** True while Studio reads for the interview: an app's description or its answers, a website's opening question or an answer. A change the person asked for is read quietly. */
@@ -217,6 +219,8 @@ export class ProjectsService implements OnModuleInit {
       briefReady, briefApproved, specApproved: specs.some((j) => j.approvedAt) || builds.length > 0,
       // with builds in sandboxes (STUDIO_RUNNER=e2b), a project nothing is working on runs in its owner's browser (/run/<slug>)
       preview: passed ? { webUrl: previewUrl(passed.webPort, p.slug), awake, logins: p.kind === 'SITE' ? [] : this.logins(p.slug), runtime: runsInBrowser(p.kind, p.slug) ? ('browser' as const) : ('server' as const), browser: browserState(p.slug)?.state ?? null, browserAt: browserState(p.slug)?.at ?? null } : null,
+      // builds run in sandboxes, and finished projects in the person's browser (a tab gets ready for that while the build runs)
+      browserBuilds: runner() === 'e2b',
       thumb: thumb ? `/studio/projects/${p.slug}/thumb?v=${thumb.version}` : null,
       thinking,
       interview,

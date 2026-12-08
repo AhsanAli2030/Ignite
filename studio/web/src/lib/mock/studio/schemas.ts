@@ -39,6 +39,8 @@ export const projectSchema = z.object({
     /** The generated app's demo people, one per role (its seed's users; an older app's frontend.auth.demoAccounts). `role`: the role's own key (`FRONT_DESK`), absent for those older accounts. */
     logins: z.array(z.object({ label: z.string(), email: z.string(), password: z.string(), role: z.string().optional() })).default([]),
   }).nullable(),
+  /** Builds run in sandboxes, and finished projects in the person's browser: a tab gets ready for that (its packages) while the build runs. */
+  browserBuilds: z.boolean().optional(),
   /** API path of the app's screenshot, or null before there is one (the list then draws a sketch). */
   thumb: z.string().nullable().optional(),
   /** True while Studio writes the interview's opening question (an app: reads the description or the answers). */

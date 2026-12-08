@@ -118,6 +118,8 @@ export const previewEnv = (slug: string, kind: 'app' | 'site', ports: { webPort:
       ...(kind === 'app' ? { AUTH_COOKIE_PREFIX: `${slug}_` } : {}),
       // its API dumps its database on request (the hand-over to the browser copy, without stopping it)
       ...(kind === 'app' ? { RUNTIME_DUMP_DIR: '.runtime' } : {}),
+      // its session cookies kept inside Studio's frame, which is another site than the sandbox's address (preview-preload.ts)
+      ...(kind === 'app' ? { AUTH_COOKIE_FRAMED: '1' } : {}),
       // it may be framed by an isolated Studio (the App tab that runs the browser copy)
       STUDIO_FRAMED: '1',
       // its API on the web's own address (/apis, proxied inside the sandbox): the checks open it as localhost and the person at
