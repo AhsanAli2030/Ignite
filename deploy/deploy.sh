@@ -106,6 +106,8 @@ chmod 600 $API_ENV
 WEB_ENV=studio/web/.env.local
 [[ -f $WEB_ENV ]] || cp studio/web/.env.example $WEB_ENV
 set_env $WEB_ENV NEXT_PUBLIC_API_URL "$API_URL"
+# builds in sandboxes: Studio's pages are cross-origin isolated, so the App tab runs the finished app in the browser (studio/web/next.config.ts)
+if [[ "${STUDIO_RUNNER:-}" == e2b ]]; then set_env $WEB_ENV STUDIO_ISOLATED 1; else set_env $WEB_ENV STUDIO_ISOLATED 0; fi
 
 # Generated apps take their database server and login from apps/api/.env (tools/modctl/src/commands/project.ts).
 APPS_ENV=apps/api/.env

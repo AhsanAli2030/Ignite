@@ -1,5 +1,6 @@
 import type { MapNode } from 'studio-shared';
 import type { Project } from '@/lib/mock/studio/schemas';
+import { credentials } from '@/lib/studio/api';
 
 /**
  * The pages a tile walks through. `node`: the page drawn from the plan, where the list carries it whole; `url`: the API path of the
@@ -57,6 +58,8 @@ export function decoded(url: string): Promise<void> {
   if (have === 'ok' || have === 'bad') return Promise.resolve();
   if (have) return have;
   const img = new Image();
+  const cors = credentials(url);
+  if (cors) img.crossOrigin = cors;   // (the same request the tile's <img> makes, so the decoded one is what it shows)
   img.src = url;
   const done = img.decode().then(() => { pictures.set(url, 'ok'); }, () => { pictures.set(url, 'bad'); });
   pictures.set(url, done);

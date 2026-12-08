@@ -24,10 +24,12 @@ import { pageAt, type Shot } from '@/components/studio/preview/change-state';
 import { useChange, type AppPage } from '@/components/studio/thread/change';
 import { useTicks } from '@/components/studio/thread/runs';
 import { useAnswering, useBridge } from '@/components/studio/workspace/bridge';
-import { srcUrl } from '@/lib/studio/api';
+import { credentials, isWorking, srcUrl } from '@/lib/studio/api';
 import { COPY_DENIED } from '@/lib/studio/failure';
 import { titleOf } from '@/lib/studio/changes';
 import { doneOpenAs, setOpenAs, takeOpenAs, useOpenAs } from '@/lib/studio/open-as';
+import { handover } from '@/components/studio/runtime/runtime';
+import { canRunHere, stopCopy, useBrowserCopy } from '@/components/studio/runtime/use-browser-copy';
 import { SiteInbox } from './site-inbox';
 import './app-view.css';
 
@@ -47,15 +49,21 @@ const SIGN_IN_WAIT_MS = 16_000;
 const personOf = (label: string) => label.split(' · ')[0] || label;
 
 /**
- * The App view. With builds in sandboxes (STUDIO_RUNNER=e2b) a project nothing is working on runs in its owner's browser
- * (the API says `preview.runtime: 'browser'`): no server runs it, so the view says so and opens it there (/run/<slug>).
- * While a build or a change runs, the project's sandbox serves it, and the live preview below shows it as before.
+ * The App view. With builds in sandboxes (STUDIO_RUNNER=e2b) the sandbox serves the app while a job works on it; when the job is done
+ * the app's copy that runs in this browser starts behind it (use-browser-copy.ts) and the view switches to it when it shows the same
+ * page, signed in as the same demo person: nothing on screen changes, and the sandbox stops. In a Studio that can't run it here (not
+ * cross-origin isolated) a project nothing works on says so, and opens in its own tab (/run/<slug>).
  */
 export default function AppView() {
   const { project: p, slug } = useWorkspace();
-  if (p?.preview?.runtime === 'browser') return <BrowserRuntimePanel slug={slug} site={p.kind === 'SITE'} />;
+  if (p?.preview?.runtime === 'browser' && !canRunHere()) return <BrowserRuntimePanel slug={slug} site={p.kind === 'SITE'} />;
   return <ServerAppView />;
 }
+
+/** The browser copy, behind the sandbox's frame until it takes over: laid out the same, unseen and not reachable. */
+const BEHIND: CSSProperties = { position: 'absolute', inset: 0, opacity: 0, pointerEvents: 'none' };
+/** An app whose bridge never answers (built before it had one): its copy takes over this long after its frame loaded (ms). */
+const SILENT_MS = 4000;
 
 function BrowserRuntimePanel({ slug, site }: { slug: string; site: boolean }) {
   return (
@@ -78,13 +86,25 @@ function ServerAppView() {
   const { project: p, slug, cinder, pointApp } = useWorkspace();
   const site = p?.kind === 'SITE';
   const ch = useChange();
-  const base = p?.preview?.webUrl ?? '';
-  const awake = !!p?.preview?.awake;
-  const bridge = useBridge(base);
+  // the sandbox's app (while a job works on it, and until the browser copy takes over), and the copy that runs in this browser
+  const copy = useBrowserCopy(slug, p);
+  const copyUrl = copy.state.at === 'running' ? copy.state.url : '';
+  const inBrowser = p?.preview?.runtime === 'browser';   // the sandbox is gone: only the copy can show it
+  const [switched, setSwitched] = useState(() => !!copyUrl);
+  const sandboxBase = p?.preview?.webUrl ?? '';
+  const base = switched ? copyUrl : sandboxBase;
+  const awake = switched || !!p?.preview?.awake;
+  const logins = site ? [] : p?.preview?.logins ?? [];
+  const sbBridge = useBridge(sandboxBase);
+  const wcBridge = useBridge(copyUrl);
+  const bridge = switched ? wcBridge : sbBridge;
   const [device, setDevice] = useState<Device>('desktop');
   const [src, setSrc] = useState<string | null>(() => ch.go?.path ?? null);   // a page asked for before the view opened
   const [reloadKey, setReloadKey] = useState(0);
-  const up = useAnswering(awake ? base : '', `${awake}|${ch.woke}|${reloadKey}`);   // a sleeping app is not asked (its port refuses and the console says so); asked again when it wakes, and when the person reloads
+  const working = isWorking(p);
+  // (asked while the copy is shown too when a job works on the project: the sandbox takes over again once it answers)
+  const sbUp = useAnswering((!switched || working) && !inBrowser && !!p?.preview?.awake ? sandboxBase : '', `${p?.preview?.awake}|${ch.woke}|${reloadKey}|${working}`);   // a sleeping app is not asked (its port refuses and the console says so); asked again when it wakes, and when the person reloads
+  const up = switched ? true : inBrowser ? null : sbUp;
   const at = bridge.path ?? src ?? '/';   // the app opens where it lands (a real app sends each role to its own first page)
   const here = pageAt(ch.pages, at);
 
@@ -92,7 +112,7 @@ function ServerAppView() {
   const run = ch.running ? ch.runOf(ch.running.id) : undefined;
   useTicks(run);
   const target = run?.state.focus?.page ?? null;
-  const asleep = !!p && (p.status === 'STOPPED' || !awake || up === false);   // no project yet: nothing to call asleep, the frame says it is reaching it
+  const asleep = !switched && !inBrowser && !!p && (p.status === 'STOPPED' || !awake || up === false);   // no project yet: nothing to call asleep, the frame says it is reaching it
   const down = asleep && awake && p?.status !== 'STOPPED';   // it is meant to be running and does not answer: not asleep, so it is not called that
   const state = asleep ? 'asleep'
     : ch.changes.undoing ? 'updating'
@@ -150,8 +170,74 @@ function ServerAppView() {
     });
     return () => pointApp(null);
   }, [pointApp]);
-  const { setFrame: bridgeFrame, onLoad: bridgeLoad } = bridge;
-  const setFrame = useCallback((el: HTMLIFrameElement | null) => { frame.current = el; bridgeFrame(el); }, [bridgeFrame]);
+  const { setFrame: sbFrame, onLoad: bridgeLoad } = sbBridge;
+  const { setFrame: wcSetFrame, onLoad: wcLoad } = wcBridge;
+  const switchedRef = useRef(switched);
+  const wcEl = useRef<HTMLIFrameElement | null>(null);
+  const sbEl = useRef<HTMLIFrameElement | null>(null);
+  const setFrame = useCallback((el: HTMLIFrameElement | null) => { sbEl.current = el; if (!switchedRef.current) frame.current = el; sbFrame(el); }, [sbFrame]);
+  const setWcFrame = useCallback((el: HTMLIFrameElement | null) => { wcEl.current = el; if (switchedRef.current) frame.current = el; wcSetFrame(el); }, [wcSetFrame]);
+  // the frame shown is the one pointing reads
+  useLayoutEffect(() => {
+    switchedRef.current = switched;
+    frame.current = switched ? wcEl.current : sbEl.current;
+  }, [switched]);
+
+  /* ---- the hand-over: the browser copy, behind, opens the page on screen as the person on screen; then it is the one shown ---- */
+  const [wcSrc, setWcSrc] = useState(() => src ?? '/');
+  const [wcKey, setWcKey] = useState(0);
+  // a new copy (or none: a job works on the project again): the sandbox's frame is the one shown until the copy takes over; the copy
+  // opens at the page on screen (adjusted as it renders, not after)
+  const [copyFor, setCopyFor] = useState(copyUrl);
+  if (copyFor !== copyUrl) {
+    setCopyFor(copyUrl);
+    if (copyUrl) setWcSrc(inBrowser || !sbBridge.path ? src ?? '/' : sbBridge.path);
+    else setSwitched(false);
+  }
+  // a job works on the project (a change): the copy stays on screen until the sandbox answers, then the sandbox's frame is shown and the
+  // copy stops (it was saved before the change was asked for); the new version's copy takes over again when the job is done
+  const giveBack = switched && working && !inBrowser && sbUp === true;
+  if (giveBack) setSwitched(false);
+  const handedBack = working && !switched && !!copyUrl && !inBrowser;
+  useEffect(() => { if (handedBack) stopCopy(slug); }, [handedBack, slug]);
+  // what the hand-over has done for the copy on screen (its address is the same each time the container runs one: reset when it goes)
+  const handed = useRef(false);
+  const steer = useRef({ signed: '', went: '' });
+  useEffect(() => {
+    if (copyUrl) return;
+    handed.current = false;
+    steer.current = { signed: '', went: '' };
+  }, [copyUrl]);
+  const take = useCallback(() => {
+    setSwitched(true);
+    if (!handed.current) {
+      handed.current = true;
+      void handover(slug).catch(() => undefined);   // the sandbox stops now
+    }
+  }, [slug]);
+  useEffect(() => {
+    if (!copyUrl || switched || working) return;
+    // nothing else shows it (the sandbox is gone, or asleep): it is shown as it is
+    if (inBrowser || !p?.preview?.awake || sbUp === false) { queueMicrotask(take); return; }
+    if (!wcBridge.ready) return;
+    const there = sbBridge.path ?? '/';
+    const login = logins.find((l) => l.email === sbBridge.who);
+    if (login && wcBridge.version >= 4 && wcBridge.who !== login.email) {
+      if (steer.current.signed !== login.email) { steer.current.signed = login.email; void wcBridge.signIn(login.email, login.password, there); }
+      return;
+    }
+    if (!same(wcBridge.path ?? '', there)) {
+      if (steer.current.went !== there) { steer.current.went = there; wcBridge.navigate(there); }
+      return;
+    }
+    if (!wcBridge.paints || (wcBridge.painted && same(wcBridge.painted, there))) queueMicrotask(take);
+  });
+  // an app that never answers Studio (built before the bridge): it takes over a moment after it loaded
+  useEffect(() => {
+    if (!copyUrl || switched || wcBridge.ready) return;
+    const t = setInterval(() => { const l = wcBridge.loadedAt(); if (l && Date.now() - l > SILENT_MS) take(); }, 500);
+    return () => clearInterval(t);
+  }, [copyUrl, switched, wcBridge, take]);
 
   // a page opened from the conversation (a card's page, a step, a chip)
   const seen = useRef(ch.go?.n ?? 0);
@@ -230,6 +316,7 @@ function ServerAppView() {
     if (asleep) { wake(); return; }
     ch.compare(null);
     asked.current = at;
+    if (switched) { setWcSrc(at); setWcKey((k) => k + 1); return; }
     setSrc(at);
     setReloadKey((k) => k + 1);
   };
@@ -245,7 +332,6 @@ function ServerAppView() {
   }, [shot?.path]);
 
   // the demo people, one per role: Sign in as one (the frame through the app's own sign-in), or copy their email and password
-  const logins = site ? [] : p?.preview?.logins ?? [];
   const copyLogin = (l: { label: string; email: string; password: string }) => {
     (navigator.clipboard?.writeText(`${l.email} ${l.password}`) ?? Promise.reject()).then(   // no clipboard off https: say so
       () => toast.success(`Copied the ${l.label.toLowerCase()} sign-in.`),
@@ -331,22 +417,49 @@ function ServerAppView() {
           <span className="k-deviceframe__switch-label">Follow Studio</span>
         </span>
         {site && <SiteInbox slug={slug} />}
-        <button type="button" className="k-iconbtn" aria-label="Open in a new tab" {...tip('Open in a new tab')} onClick={() => window.open(`${base}${at}`, '_blank', 'noopener')}>
-          <Icon name="arrow-square-out" />
-        </button>
-        {/* the same project running in the person's own browser (/run/[slug]: a file-database app or a website) */}
-        <button type="button" className="k-iconbtn" aria-label="Run in your browser" {...tip('Run in your browser')} onClick={() => window.open(`/run/${slug}`, '_blank', 'noopener')}>
-          <Icon name="browser" />
-        </button>
+        {copy.isolated && (copyUrl || p?.preview?.browser || inBrowser) ? (
+          // builds in sandboxes: the app opens in a new tab once it runs in this browser (saved first, so that tab starts with this data)
+          <button
+            type="button" className="k-iconbtn" aria-label="Open in a new tab" disabled={!switched}
+            {...tip(switched ? 'Open in a new tab' : `Opens in a new tab once it runs in your browser${copy.state.at === 'starting' ? ` (${copy.state.step.toLowerCase()})` : ''}`)}
+            onClick={() => { void copy.save().catch(() => undefined).then(() => window.open(`/run/${slug}`, '_blank', 'noopener')); }}
+          >
+            <Icon name="arrow-square-out" />
+          </button>
+        ) : (
+          <>
+            <button type="button" className="k-iconbtn" aria-label="Open in a new tab" {...tip('Open in a new tab')} onClick={() => window.open(`${base}${at}`, '_blank', 'noopener')}>
+              <Icon name="arrow-square-out" />
+            </button>
+            {/* the same project running in the person's own browser (/run/[slug]: a file-database app or a website) */}
+            <button type="button" className="k-iconbtn" aria-label="Run in your browser" {...tip('Run in your browser')} onClick={() => window.open(`/run/${slug}`, '_blank', 'noopener')}>
+              <Icon name="browser" />
+            </button>
+          </>
+        )}
       </div>
       <div className="k-deviceframe__ground">
         <div className="k-deviceframe__device s-live-device" ref={deviceEl}>
           <span className="k-deviceframe__edge" aria-hidden="true"><i /></span>
           <div className="k-deviceframe__screen" data-cinder-perch="center">
-            {up ? (
-              <iframe key={reloadKey} ref={setFrame} onLoad={bridgeLoad} src={`${base}${src ?? '/'}`} title={`${p?.name ?? (site ? 'The site' : 'The app')}, the ${name} page`}
+            {!switched && (sbUp && !inBrowser ? (
+              <iframe key={reloadKey} ref={setFrame} onLoad={bridgeLoad} src={`${sandboxBase}${src ?? '/'}`} title={`${p?.name ?? (site ? 'The site' : 'The app')}, the ${name} page`}
                 onPointerEnter={() => { overFrame.current = true; }} onPointerLeave={() => { overFrame.current = false; }} />
-            ) : up === null && !asleep && <p className="s-live-reach" role="status">Reaching the preview…</p>}
+            ) : !asleep && (
+              <p className="s-live-reach" role="status">
+                {inBrowser ? (copy.state.at === 'failed' ? `It couldn’t start in your browser: ${copy.state.why}` : copy.state.at === 'starting' ? `${copy.state.step}…` : 'Starting in your browser…') : 'Reaching the preview…'}
+                {inBrowser && copy.state.at === 'failed' && (
+                  <button type="button" className="k-btn k-btn--secondary k-btn--sm" onClick={copy.retry}><span className="k-btn__label">Try again</span></button>
+                )}
+              </p>
+            ))}
+            {copyUrl && (
+              <iframe
+                key={`wc${wcKey}`} ref={setWcFrame} onLoad={wcLoad} src={`${copyUrl}${wcSrc}`} title={`${p?.name ?? (site ? 'The site' : 'The app')}, the ${name} page`}
+                allow="cross-origin-isolated; clipboard-read; clipboard-write" style={switched ? undefined : BEHIND} aria-hidden={switched ? undefined : true} tabIndex={switched ? undefined : -1}
+                onPointerEnter={() => { overFrame.current = true; }} onPointerLeave={() => { overFrame.current = false; }}
+              />
+            )}
           </div>
           <div className="k-deviceframe__live" role="status"><span className="k-live" /><span>Editing <b>{name}</b></span></div>
           <div className="k-deviceframe__notice" role="status"><span className="k-spinner k-spinner--heat" /><span>Updating {name}</span></div>
@@ -399,9 +512,9 @@ function Compare({ shot, title, onClose }: { shot: Shot; title: string; onClose:
       onPointerUp={() => setDrag(false)}
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- the change's own pictures, any size */}
-      <div className="s-live-cmp__layer"><img src={srcUrl(shot.before)} alt={`${shot.title}, before`} draggable={false} /></div>
+      <div className="s-live-cmp__layer"><img src={srcUrl(shot.before)} crossOrigin={credentials(srcUrl(shot.before))} alt={`${shot.title}, before`} draggable={false} /></div>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <div className="s-live-cmp__layer s-live-cmp__layer--after" aria-hidden="true"><img src={srcUrl(shot.after)} alt="" draggable={false} /></div>
+      <div className="s-live-cmp__layer s-live-cmp__layer--after" aria-hidden="true"><img src={srcUrl(shot.after)} crossOrigin={credentials(srcUrl(shot.after))} alt="" draggable={false} /></div>
       <span className="s-live-cmp__line" />
       <button type="button" className="s-live-cmp__handle" role="slider" aria-label="Before and after" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(at)} aria-valuetext={`${Math.round(at)}% before`} onKeyDown={keys}>
         <Icon name="arrows-left-right" size="sm" />

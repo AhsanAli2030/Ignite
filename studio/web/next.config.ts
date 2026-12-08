@@ -51,8 +51,12 @@ const nextConfig: NextConfig = {
   // The browser runtime (/run/[slug]: a generated app or website running in a WebContainer in this tab) needs the page
   // cross-origin isolated. `credentialless` rather than `require-corp`: pictures and fonts from other sites still load (without
   // cookies). Only this page: the rest of Studio frames server previews, which isolation would block.
+  // STUDIO_ISOLATED (a Studio whose builds run in sandboxes): every page is isolated, so the App tab runs the app in the browser too (a
+  // page reached by a link keeps the state the first page was loaded with, so it is every page or none). The previews it frames say they
+  // may be framed (STUDIO_FRAMED), and its pictures from the API are asked for with the session cookie (lib/studio/api.ts `credentials`).
   async headers() {
-    return [{ source: '/run/:path*', headers: [{ key: 'Cross-Origin-Embedder-Policy', value: 'credentialless' }, { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' }] }];
+    const isolated = [{ key: 'Cross-Origin-Embedder-Policy', value: 'credentialless' }, { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' }];
+    return [{ source: process.env.STUDIO_ISOLATED === '1' ? '/:path*' : '/run/:path*', headers: isolated }];
   },
   // A project is one workspace now (/p/[slug]?view=, spec §11.2): the old stage pages land on their view. Next passes the
   // request's own query (?ask=, ?job=) through to the destination.

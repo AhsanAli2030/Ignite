@@ -18,7 +18,7 @@ import { AgentAvatar } from '@/components/studio/avatar/agent-avatar';
 import { Dots, Ghost, duration, money } from '@/components/studio/primitives';
 import { useJobStream } from '@/components/studio/workspace/use-job-stream';
 import type { SiteAssetView } from '@/lib/mock/studio/site/schemas';
-import { keys, siteKeys, srcUrl, useExploreAgain, useJob, useJobAction, useProject, useSite, useSiteBrief, useSwitchToInterview } from '@/lib/studio/api';
+import { credentials, keys, siteKeys, srcUrl, useExploreAgain, useJob, useJobAction, useProject, useSite, useSiteBrief, useSwitchToInterview } from '@/lib/studio/api';
 import { cn } from '@/lib/utils';
 import { AssetImage, AttachButton } from './assets';
 import { describeExplore, exploreActivity, type ExploreView, type FoundItem, type VisitedPage } from '@/lib/studio/explore-state';
@@ -77,7 +77,7 @@ function PageCard({ p }: { p: VisitedPage }) {
       <div className={cn('overflow-hidden rounded-md border bg-card', busy ? 'border-primary/60' : off ? 'border-dashed border-border-strong bg-transparent' : 'border-border')}>
         <div className="relative aspect-[16/10] overflow-hidden border-b border-border bg-muted">
           {/* eslint-disable-next-line @next/next/no-img-element -- a session-cookie image from the API */}
-          {p.shot ? <img src={srcUrl(p.shot)} alt={`The page ${p.title}`} loading="lazy" className="size-full object-cover object-top" />
+          {p.shot ? <img src={srcUrl(p.shot)} crossOrigin={credentials(srcUrl(p.shot))} alt={`The page ${p.title}`} loading="lazy" className="size-full object-cover object-top" />
             : off ? <div className="grid size-full place-items-center px-3 text-center text-[0.75rem] leading-snug text-muted-foreground">{p.note ?? 'Left out'}</div>
             : <div className="build-shimmer size-full" />}
         </div>
@@ -109,7 +109,7 @@ function FoundTray({ slug, view, assets, running, finished }: { slug: string; vi
           <div className="grid h-20 place-items-center overflow-hidden rounded-md border border-border bg-card-raised px-3">
             {logoAsset ? <AssetImage a={logoAsset} className="max-h-16 w-full !p-0" />
               // eslint-disable-next-line @next/next/no-img-element -- a picture from the run's folder
-              : view.logo?.thumb ? <img src={srcUrl(view.logo.thumb)} alt={view.logo.label} className="max-h-16 w-full object-contain" />
+              : view.logo?.thumb ? <img src={srcUrl(view.logo.thumb)} crossOrigin={credentials(srcUrl(view.logo.thumb))} alt={view.logo.label} className="max-h-16 w-full object-contain" />
               : <span className="px-1 text-center text-[0.75rem] leading-snug text-faint">{running ? 'Looking…' : 'None found: its name is set as a wordmark until you add one'}</span>}
           </div>
         </Fact>
@@ -146,7 +146,7 @@ function FoundTray({ slug, view, assets, running, finished }: { slug: string; vi
               <li key={'key' in t ? t.key : `${t.label}-${i}`} className="studio-rise mb-2.5 min-h-20 break-inside-avoid overflow-hidden rounded-md border border-border bg-muted">
                 {'key' in t ? <AssetImage a={t} className="block h-auto w-full" />
                   // eslint-disable-next-line @next/next/no-img-element -- a picture from the run's folder
-                  : <img src={srcUrl(t.thumb ?? '')} alt={t.label} loading="lazy" className="block h-auto w-full" />}
+                  : <img src={srcUrl(t.thumb ?? '')} crossOrigin={credentials(srcUrl(t.thumb ?? ''))} alt={t.label} loading="lazy" className="block h-auto w-full" />}
               </li>
             ))}
           </ul>

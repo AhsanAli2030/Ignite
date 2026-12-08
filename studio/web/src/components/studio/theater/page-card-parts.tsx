@@ -8,7 +8,7 @@
 import { useState, type ReactNode } from 'react';
 import type { PageMapSection } from 'studio-shared';
 import { Icon } from '@/components/kiln/icon';
-import { srcUrl } from '@/lib/studio/api';
+import { credentials, srcUrl } from '@/lib/studio/api';
 import { cn } from '@/lib/utils';
 import type { CardState } from './pages';
 
@@ -63,7 +63,7 @@ export function Shot({ src, alt, className, children, lazy = false, onLoad }: { 
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API
     <img
-      src={srcUrl(src)} alt={alt} className={className} onError={() => setFailed(src)} onLoad={onLoad}
+      src={srcUrl(src)} crossOrigin={credentials(srcUrl(src))} alt={alt} className={className} onError={() => setFailed(src)} onLoad={onLoad}
       {...(lazy ? { loading: 'lazy' as const, decoding: 'async' as const } : {})}
     />
   );

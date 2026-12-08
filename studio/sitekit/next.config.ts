@@ -27,8 +27,13 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: (process.env.DEV_ALLOWED_ORIGINS ?? '').split(',').map((h) => h.trim()).filter(Boolean),
   // An uploaded SVG is a document: opened on its own it would run in this app's origin, so /media is served sandboxed
   // (shown in an <img> it never runs anything either way).
+  // STUDIO_FRAMED (a preview Studio frames): it may be framed by a cross-origin isolated page (Studio's App tab, where the app
+  // also runs in the browser), which only frames pages that say so.
   async headers() {
-    return [{ source: '/media/:path*', headers: [{ key: 'Content-Security-Policy', value: 'sandbox' }] }];
+    return [
+      { source: '/media/:path*', headers: [{ key: 'Content-Security-Policy', value: 'sandbox' }] },
+      ...(process.env.STUDIO_FRAMED ? [{ source: '/:path*', headers: [{ key: 'Cross-Origin-Embedder-Policy', value: 'credentialless' }, { key: 'Cross-Origin-Resource-Policy', value: 'cross-origin' }] }] : []),
+    ];
   },
   images: {
     remotePatterns: [

@@ -5,11 +5,14 @@
  *   acquire   when a job starts: the project's sandbox, resumed if paused (disk and memory as they were) or made from
  *             the template; its files sent; for an app, the data its owner last saved from the browser put in place,
  *             so the change is made to their data
- *   release   when the project's last job ends: its processes ended, its files brought back; for an app, its API built to
- *             JavaScript, its database dumped and its website built for production (what the browser runtime loads); then
- *             the sandbox paused (nothing billed while paused)
+ *   release   when the project's last job ends, in three steps, so the app on screen never stops:
+ *             prepare   while its servers still run: its files brought back; for an app, its API built to JavaScript, its
+ *                       database dumped by the running API, its website built for production (what the browser runtime loads)
+ *             hand over the App tab starts the browser copy and switches to it (`handover`); or nobody is looking, or a few
+ *                       minutes pass
+ *             finish    its processes ended, the last files brought back, the sandbox paused (nothing billed while paused)
  *
- * Between jobs a project's app runs in its owner's browser (/run/<project>), not in the sandbox.
+ * Between jobs a project's app runs in its owner's browser (in the App tab, or /run/<project>), not in the sandbox.
  */
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
@@ -19,7 +22,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { REPO } from '../paths';
 import { E2BMachine, SANDBOX_REPO } from './e2b-machine';
 import { machineScope, runner, type Machine } from './machine';
-import { BROWSER_FILES, browserFile, prebuildDir, RuntimeService, webVersion } from '../runtime/runtime.service';
+import { BROWSER_FILES, browserFile, prebuildDir, RuntimeService, studioOriginEnv, webVersion } from '../runtime/runtime.service';
 import { CODE_FILE, codeVersion } from './code-version';
 
 export { runner };
@@ -48,6 +51,19 @@ export function runsInBrowser(kind: 'APP' | 'SITE', slug: string): boolean {
   return runner() === 'e2b' && !active.has(slug) && (kind === 'SITE' || filedb(slug));
 }
 
+/** How long a prepared sandbox waits for the App tab to switch to the browser copy before it is paused anyway. */
+const HANDOVER_MS = 3 * 60_000;
+/** Nobody has looked at the project for this long: it is paused as soon as it is prepared. */
+const UNSEEN_MS = 60_000;
+
+/** A project whose browser copy is being prepared (its sandbox still serves it), or ready to take over. */
+const browser = new Map<string, { state: 'preparing' | 'ready'; at: number }>();
+/** `at`: when it got there (a copy started before a later ready one is an older version). */
+export const browserState = (slug: string): { state: 'preparing' | 'ready'; at: number } | null => browser.get(slug) ?? null;
+/** When each project was last looked at (its view polls it). */
+const seen = new Map<string, number>();
+export const markSeen = (slug: string) => void seen.set(slug, Date.now());
+
 interface Live {
   m: E2BMachine;
   refs: number;
@@ -63,6 +79,8 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
   private live = new Map<string, Live>();
   private starting = new Map<string, Promise<Live>>();
   private releasing = new Map<string, Promise<void>>();
+  /** A prepared sandbox waiting for its hand-over: what ends the wait (the switch, a new job, the timeout). */
+  private waiting = new Map<string, { live: Live; end: (why: 'handover' | 'job' | 'timeout') => void }>();
 
   constructor(private prisma: PrismaService, private runtime?: RuntimeService) {}
 
@@ -77,6 +95,12 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
   /** The project's sandbox for a job (null when jobs run on this computer). */
   async acquire(slug: string, jobId: string): Promise<Machine | null> {
     if (!this.enabled) return null;
+    // a prepared sandbox still serving its app is taken back as it is (its servers keep running)
+    const w = this.waiting.get(slug);
+    if (w) {
+      w.end('job');
+      await this.releasing.get(slug);
+    }
     // a sandbox being put away is paused first, then resumed for this job
     await this.releasing.get(slug);
     let l = this.live.get(slug);
@@ -101,37 +125,93 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
     return !!l;
   }
 
+  /** The App tab runs the browser copy now: the sandbox can stop. */
+  handover(slug: string): boolean {
+    const w = this.waiting.get(slug);
+    w?.end('handover');
+    return !!w;
+  }
+
+  /** The running app's database, dumped by its API (as it is this moment), into the runtime's saves; its name, or null. */
+  async snapshot(slug: string): Promise<string | null> {
+    const l = this.waiting.get(slug)?.live ?? this.live.get(slug);
+    if (!l || l.kind !== 'APP' || !this.pglite(slug)) return null;
+    return this.dumpLive(l.m, slug, 'live');
+  }
+
   async release(slug: string, o: { ok: boolean }): Promise<void> {
     const l = this.live.get(slug);
     if (!l) return;
     l.passed ||= o.ok;
     if (--l.refs > 0) return;
     l.timers.forEach(clearInterval);
+    l.timers = [];
     this.live.delete(slug);
     const closing = this.close(slug, l).finally(() => this.releasing.delete(slug));
     this.releasing.set(slug, closing);
     return closing;
   }
 
-  private async close(slug: string, l: Live): Promise<void> {
+  private async close(slug: string, l: Live, o: { now?: boolean } = {}): Promise<void> {
+    const browserCopy = l.passed && (l.kind === 'SITE' || this.pglite(slug));
+    let back = false;
     try {
+      // prepare, while its servers still answer (the person keeps using the app)
+      if (browserCopy && !o.now) {
+        browser.set(slug, { state: 'preparing', at: Date.now() });
+        await l.m.pull();
+        if (l.kind === 'APP') await this.prepareRuntime(l.m, slug);
+        // its packages bundled for the browser (once per set of packages: the shared one is usually there already)
+        // (outside the job's scope: it is this computer's work)
+        machineScope.exit(() => this.runtime?.buildKit(l.kind === 'SITE' ? 'site' : 'app', slug));
+        browser.set(slug, { state: 'ready', at: Date.now() });
+        back = (await this.waitForHandover(slug, l)) === 'job';
+        if (back) {
+          // a new job takes the sandbox as it is: it never stopped
+          browser.delete(slug);
+          this.keepInStep(slug, l);
+          this.live.set(slug, l);
+          return;
+        }
+      }
       await l.m.stopAll();
       await l.m.pull();
-      if (l.passed && l.kind === 'APP' && this.pglite(slug)) await this.prepareRuntime(l.m, slug);
-      // its packages bundled for the browser now (once per set of packages), so opening it doesn't wait for that
-      // (outside the job's scope: it is this computer's work, and the sandbox is about to be paused)
-      if (l.passed && (l.kind === 'SITE' || this.pglite(slug))) machineScope.exit(() => this.runtime?.buildKit(l.kind === 'SITE' ? 'site' : 'app', slug));
     } catch (e) {
       this.log.warn(`${slug}: ending the sandbox's job: ${(e as Error).message}`);
     } finally {
-      l.m.closed = true;
-      await l.m.sbx.pause().then(
-        () => this.log.log(`${slug}: sandbox ${l.m.sbx.sandboxId} paused`),
-        (e: Error) => this.log.warn(`${slug}: pausing the sandbox: ${e.message}`),
-      );
-      // only now is the project "in the browser": what that runs is here
-      active.delete(slug);
+      if (!back) {
+        l.m.closed = true;
+        await l.m.sbx.pause().then(
+          () => this.log.log(`${slug}: sandbox ${l.m.sbx.sandboxId} paused`),
+          (e: Error) => this.log.warn(`${slug}: pausing the sandbox: ${e.message}`),
+        );
+        // only now is the project "in the browser": what that runs is here
+        browser.delete(slug);
+        active.delete(slug);
+      }
     }
+  }
+
+  /** A prepared sandbox serves its app until the App tab switches, a job needs it, or nobody is looking / time is up. */
+  private waitForHandover(slug: string, l: Live): Promise<'handover' | 'job' | 'timeout'> {
+    return new Promise((resolve) => {
+      const started = Date.now();
+      const tick = setInterval(() => {
+        const unseen = Date.now() - (seen.get(slug) ?? 0) > UNSEEN_MS;
+        if (unseen || Date.now() - started > HANDOVER_MS) end('timeout');
+      }, 2000);
+      // its session is kept alive while it waits
+      const renew = setInterval(() => void l.m.sbx.setTimeout(SESSION_MS).catch(() => undefined), RENEW_MS);
+      const end = (why: 'handover' | 'job' | 'timeout') => {
+        if (!this.waiting.has(slug)) return;
+        clearInterval(tick);
+        clearInterval(renew);
+        this.waiting.delete(slug);
+        this.log.log(`${slug}: ${why === 'handover' ? 'the browser copy took over' : why === 'job' ? 'a new job takes the sandbox back' : 'nobody switched to the browser copy'} after ${Math.round((Date.now() - started) / 1000)} s`);
+        resolve(why);
+      };
+      this.waiting.set(slug, { live: l, end });
+    });
   }
 
   private pglite(slug: string): boolean {
@@ -181,17 +261,21 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
     else await m.stopAll(); // nothing of an earlier job keeps its ports, or the database about to be restored
     if (project.kind === 'APP') await this.restoreSaved(m, slug);
     const l: Live = { m, refs: 0, kind: project.kind, timers: [], passed: false };
-    // what this computer wrote goes (a Spec's end, which its Build waits for), what the sandbox made comes back
+    this.keepInStep(slug, l);
+    this.live.set(slug, l);
+    active.set(slug, m);
+    return l;
+  }
+
+  /** While jobs use it: what this computer wrote goes (a Spec's end, which its Build waits for), what the sandbox made comes back; its session renewed. */
+  private keepInStep(slug: string, l: Live) {
     let syncing = false;
     l.timers.push(setInterval(() => {
       if (syncing) return;
       syncing = true;
-      void m.push().then(() => m.pull()).catch((e) => this.log.warn(`${slug}: sync: ${(e as Error).message}`)).finally(() => (syncing = false));
+      void l.m.push().then(() => l.m.pull()).catch((e) => this.log.warn(`${slug}: sync: ${(e as Error).message}`)).finally(() => (syncing = false));
     }, PULL_MS));
-    l.timers.push(setInterval(() => void sbx!.setTimeout(SESSION_MS).catch(() => undefined), RENEW_MS));
-    this.live.set(slug, l);
-    active.set(slug, m);
-    return l;
+    l.timers.push(setInterval(() => void l.m.sbx.setTimeout(SESSION_MS).catch(() => undefined), RENEW_MS));
   }
 
   /**
@@ -246,21 +330,49 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
    */
   private async prepareRuntime(m: E2BMachine, slug: string) {
     const api = `${SANDBOX_REPO}/gen-projects/${slug}/api`;
-    const out = `${SANDBOX_REPO}/studio-data/runtime/projects/${slug}/data`;
-    const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-build.tar.gz`;
-    const dump = [
-      "const { PGlite } = await import('@electric-sql/pglite');",
-      "const { writeFileSync, mkdirSync } = await import('node:fs');",
-      `mkdirSync(${JSON.stringify(out)}, { recursive: true });`,
-      "const db = new PGlite('./pgdata'); await db.waitReady;",
-      "const blob = await db.dumpDataDir('gzip'); await db.close();",
-      `writeFileSync(${JSON.stringify(`${out}/${name}`)}, Buffer.from(await blob.arrayBuffer()));`,
-    ].join(' ');
-    const r = await m.sbx.commands.run(`bun run build >/tmp/api-build.log 2>&1 && bun -e ${JSON.stringify(dump)} && echo ${JSON.stringify(name)} > .runtime-restored`, { cwd: api, timeoutMs: 300_000 }).catch((e) => e);
+    // the API built to JavaScript beside the running one (its database stays open, the app keeps answering)
+    const r = await m.sbx.commands.run('bun run build >/tmp/api-build.log 2>&1 || (tail -20 /tmp/api-build.log; exit 1)', { cwd: api, timeoutMs: 300_000 }).catch((e) => e);
+    if (!(r instanceof Error)) await this.dumpLive(m, slug, 'build');
     if (r instanceof Error) this.log.warn(`${slug}: preparing the browser runtime: ${r.message}`);
     else await m.bring(`gen-projects/${slug}/api/dist`); // a pull leaves build output out
     await m.pull();
     await this.prebuildWeb(m, slug).catch((e: Error) => this.log.warn(`${slug}: its website is not built ahead (${e.message.slice(0, 300)}); it compiles in the browser`));
+  }
+
+  /**
+   * The app's database dumped into the runtime's saves (studio-data/runtime/projects/<slug>/data) and brought here: by its running
+   * API when it runs (the process that owns the database, so the app is never stopped for it: RUNTIME_DUMP_DIR in its preview's
+   * environment), else from its folder. Its file name, or null.
+   */
+  private async dumpLive(m: E2BMachine, slug: string, label: 'build' | 'live'): Promise<string | null> {
+    const api = `${SANDBOX_REPO}/gen-projects/${slug}/api`;
+    const out = `${SANDBOX_REPO}/studio-data/runtime/projects/${slug}/data`;
+    const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-${label}.tar.gz`;
+    const byApi = [
+      `rm -f .runtime/dump.done; mkdir -p .runtime ${out}; touch .runtime/dump.request`,
+      'for i in $(seq 120); do [ -f .runtime/dump.done ] && break; sleep 0.25; done',
+      `[ -f .runtime/dump.done ] && ! grep -q '^error' .runtime/dump.done && cp .runtime/dump.tar.gz ${out}/${name}`,
+    ].join('\n');
+    // (exit 3: no API runs, so the folder is nobody's; an API that runs but doesn't answer is never bypassed: two processes on one
+    // database folder broke it, 2026-12-08)
+    const how = await m.sbx.commands.run(`pgrep -u user -f 'preview-api|dist/main|nest start' >/dev/null || exit 3\n${byApi}`, { cwd: api, timeoutMs: 60_000 })
+      .then(() => 'api' as const, (e: { exitCode?: number }) => (e?.exitCode === 3 ? ('folder' as const) : ('failed' as const)));
+    if (how === 'failed') { this.log.warn(`${slug}: its running API didn't dump its database`); return null; }
+    if (how === 'folder') {
+      const dump = [
+        "const { PGlite } = await import('@electric-sql/pglite');",
+        "const { writeFileSync, mkdirSync } = await import('node:fs');",
+        `mkdirSync(${JSON.stringify(out)}, { recursive: true });`,
+        "const db = new PGlite('./pgdata'); await db.waitReady;",
+        "const blob = await db.dumpDataDir('gzip'); await db.close();",
+        `writeFileSync(${JSON.stringify(`${out}/${name}`)}, Buffer.from(await blob.arrayBuffer()));`,
+      ].join(' ');
+      const r = await m.sbx.commands.run(`bun -e ${JSON.stringify(dump)}`, { cwd: api, timeoutMs: 120_000 }).catch((e) => e);
+      if (r instanceof Error) { this.log.warn(`${slug}: its database couldn't be dumped: ${r.message}`); return null; }
+    }
+    await m.sbx.commands.run(`echo ${JSON.stringify(name)} > .runtime-restored`, { cwd: api, timeoutMs: 20_000 });
+    await m.pull();
+    return name;
   }
 
   /**
@@ -284,7 +396,7 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
     }
     await m.sbx.commands.run('node_modules/.bin/next build --webpack > /tmp/web-build.log 2>&1 || (tail -15 /tmp/web-build.log; exit 1); rm -rf .next/cache && rm node_modules', {
       cwd: dir,
-      envs: { NEXT_TELEMETRY_DISABLED: '1', NEXT_PUBLIC_API_URL: '', APP_API_PROXY: 'http://localhost:3001', NODE_OPTIONS: '--max-old-space-size=6144' },
+      envs: { NEXT_TELEMETRY_DISABLED: '1', NEXT_PUBLIC_API_URL: '', APP_API_PROXY: 'http://localhost:3001', NODE_OPTIONS: '--max-old-space-size=6144', ...studioOriginEnv() },
       timeoutMs: 600_000,
     });
     await m.bring(aside);
@@ -297,6 +409,8 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
 
   async onApplicationShutdown() {
     // stopping: files back and paused, nothing prepared (the service has a minute at most)
+    for (const w of this.waiting.values()) w.end('timeout');
     await Promise.all([...this.live].map(([slug, l]) => { l.passed = false; l.refs = 1; return this.release(slug, { ok: false }).catch(() => undefined); }));
+    await Promise.all([...this.releasing.values()].map((p) => p.catch(() => undefined)));
   }
 }

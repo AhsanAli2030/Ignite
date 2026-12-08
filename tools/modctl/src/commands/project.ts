@@ -68,7 +68,9 @@ function ensureSameOrigin(root: string): boolean {
   const config = swap('next.config.ts', 'const nextConfig: NextConfig = {\n', "const nextConfig: NextConfig = {\n  async rewrites() { return process.env.APP_API_PROXY ? [{ source: '/apis/:path*', destination: `${process.env.APP_API_PROXY}/apis/:path*` }] : []; },\n", 'APP_API_PROXY');
   const client = swap(join('src', 'lib', 'services', 'api-client.ts'), "constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') {",
     "constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_URL === '' && typeof window !== 'undefined' ? window.location.origin : process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') {", 'window.location.origin :');
-  return config || client;
+  const framed = swap('next.config.ts', "    return [{ source: '/media/:path*', headers: [{ key: 'Content-Security-Policy', value: 'sandbox' }] }];",
+    "    return [{ source: '/media/:path*', headers: [{ key: 'Content-Security-Policy', value: 'sandbox' }] }, ...(process.env.STUDIO_FRAMED ? [{ source: '/:path*', headers: [{ key: 'Cross-Origin-Embedder-Policy', value: 'credentialless' }, { key: 'Cross-Origin-Resource-Policy', value: 'cross-origin' }] }] : [])];", 'STUDIO_FRAMED');
+  return config || client || framed;
 }
 
 function ensureNoDevBadge(root: string): boolean {

@@ -26,6 +26,11 @@ const BASE = MOCK ? '/api/mock/studio' : `${API}/apis/v1/studio`;
 export const apiUrl = (p: string) => `${API}/apis/v1${p}`;
 /** An image the API names: an API path, or a full URL / a mock route as it is (the prototype serves its own). */
 export const srcUrl = (p: string) => (/^https?:\/\//.test(p) || p.startsWith('/api/mock/') ? p : apiUrl(p));
+/**
+ * How a picture from the API is asked for: with the session cookie, as a CORS request (the API answers Studio's origin). A plain
+ * request would go without the cookie in a cross-origin isolated Studio (the App tab runs apps in the browser) and be refused.
+ */
+export const credentials = (src?: string | null): 'use-credentials' | undefined => (src && src.startsWith(API) ? 'use-credentials' : undefined);
 
 /**
  * A failed call: the API's words and its status (0: the server never answered), for the screens that branch on it. `unreadable`: the
@@ -508,10 +513,15 @@ export function useEditSpec(slug: string) {
  * A change to the running app, in the person's words (the Preview's chat). `page`: the page they are looking at,
  * so "make this bigger" means that page. `assets`: the keys of the project's images that go with it (an app's; at most six). `target`: what they pointed at. `notes`: what they wrote at parts of the app (`prompt` may be none then).
  */
+/** What runs before a change is asked for (the App tab saves the app running in the browser, so the change is made to that data). */
+const beforeChange = new Map<string, () => Promise<unknown>>();
+export const onBeforeChange = (slug: string, fn: (() => Promise<unknown>) | null) => { if (fn) beforeChange.set(slug, fn); else beforeChange.delete(slug); };
+
 export function useRequestChange(slug: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (req: string | { prompt: string; page?: string | null; assets?: string[]; target?: Target; notes?: Note[] }) => {
+    mutationFn: async (req: string | { prompt: string; page?: string | null; assets?: string[]; target?: Target; notes?: Note[] }) => {
+      await beforeChange.get(slug)?.().catch(() => undefined);
       const { prompt, page, assets, target, notes } = typeof req === 'string' ? { prompt: req, page: null, assets: undefined, target: undefined, notes: undefined } : req;
       return call<Job>(`/projects/${slug}/changes`, { method: 'POST', body: JSON.stringify({ prompt, ...(page ? { page } : {}), ...(assets?.length ? { assets } : {}), ...(target ? { target } : {}), ...(notes?.length ? { notes } : {}) }) });
     },

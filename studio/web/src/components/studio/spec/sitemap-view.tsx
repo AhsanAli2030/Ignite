@@ -118,7 +118,7 @@ function PageCard({ p, b, draft, plan, mapping, design, lands, i, who, webUrl }:
           {b?.shot ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element -- a session-cookie picture from the API */}
-              <img src={apiUrl(b.shot)} alt={`The ${plainTitle(p)} page`} className="studio-rise aspect-[16/10] w-full rounded-md border border-border object-cover object-top" />
+              <img src={apiUrl(b.shot)} crossOrigin="use-credentials" alt={`The ${plainTitle(p)} page`} className="studio-rise aspect-[16/10] w-full rounded-md border border-border object-cover object-top" />
               {open && (
                 <a href={open} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 self-start text-meta text-primary hover:underline">
                   <span className="size-1.5 rounded-full bg-success" aria-hidden />

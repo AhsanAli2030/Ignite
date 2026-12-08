@@ -27,7 +27,7 @@ import { fitMini, PageMini, useGoogleFonts, type MiniCtx, type MiniPart } from '
 import { BuildRun, partsOf } from '@/components/studio/thread/build-run';
 import { useTicks } from '@/components/studio/thread/runs';
 import type { Project, ProjectStatus } from '@/lib/mock/studio/schemas';
-import { srcUrl, subscribeJob } from '@/lib/studio/api';
+import { credentials, srcUrl, subscribeJob } from '@/lib/studio/api';
 import { useDetail, type Detail } from '@/lib/studio/detail';
 import { homeHref, statusWords } from '@/lib/studio/views';
 import { cn } from '@/lib/utils';
@@ -176,7 +176,7 @@ function Shot({ src, children }: { src: string; children: React.ReactNode }) {
   const [broken, setBroken] = useState(false);
   if (broken || knownPicture(src) === 'bad') return children;
   // eslint-disable-next-line @next/next/no-img-element -- a session-cookie image from the API, not a static asset
-  return <span className="k-ptile__mini" aria-hidden="true"><img className="s-home-shot" src={src} alt="" decoding="async" draggable={false} onError={() => { brokenPicture(src); setBroken(true); }} /></span>;
+  return <span className="k-ptile__mini" aria-hidden="true"><img className="s-home-shot" src={src} crossOrigin={credentials(src)} alt="" decoding="async" draggable={false} onError={() => { brokenPicture(src); setBroken(true); }} /></span>;
 }
 
 /** Throws what was wrong with the picture, inside the guard: the sketch is drawn, and React says why. */

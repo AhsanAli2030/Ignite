@@ -32,6 +32,10 @@ export const projectSchema = z.object({
     awake: z.boolean(),
     /** Where the finished project runs: `browser` with builds in sandboxes (STUDIO_RUNNER=e2b) and nothing working on it (Run in your browser), else `server`. */
     runtime: z.enum(['browser', 'server']).default('server'),
+    /** Builds in sandboxes: the copy that runs in the browser being prepared while the sandbox still serves the app, or ready to take over (the App tab switches to it). */
+    browser: z.enum(['preparing', 'ready']).nullable().optional(),
+    /** When it got there (ms): a copy started before is an older version. */
+    browserAt: z.number().nullable().optional(),
     /** The generated app's demo people, one per role (its seed's users; an older app's frontend.auth.demoAccounts). `role`: the role's own key (`FRONT_DESK`), absent for those older accounts. */
     logins: z.array(z.object({ label: z.string(), email: z.string(), password: z.string(), role: z.string().optional() })).default([]),
   }).nullable(),

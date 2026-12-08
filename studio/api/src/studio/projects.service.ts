@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
-import { runsInBrowser } from './machine/machines.service';
+import { browserState, markSeen, runsInBrowser } from './machine/machines.service';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
@@ -74,7 +74,13 @@ export type ProjectView = {
   briefApproved: boolean;
   specApproved: boolean;
   /** `logins`: the demo people one can sign in as, one per role (`role`: the role's own key; none for an older app's hand-listed accounts). */
-  preview: { webUrl: string; awake: boolean; logins: Login[]; runtime: 'browser' | 'server' } | null;
+  preview: {
+    webUrl: string; awake: boolean; logins: Login[]; runtime: 'browser' | 'server';
+    /** Builds in sandboxes: the browser copy being prepared while the sandbox still serves the app, or ready to take over. */
+    browser: 'preparing' | 'ready' | null;
+    /** When it got there (ms): a copy started before is an older version. */
+    browserAt: number | null;
+  } | null;
   /** API path of the app's screenshot (cache-busted by its version), or null when there is none yet. */
   thumb: string | null;
   /** True while Studio reads for the interview: an app's description or its answers, a website's opening question or an answer. A change the person asked for is read quietly. */
@@ -210,7 +216,7 @@ export class ProjectsService implements OnModuleInit {
       // older projects were built before the Spec stage: their build stands for an approved spec
       briefReady, briefApproved, specApproved: specs.some((j) => j.approvedAt) || builds.length > 0,
       // with builds in sandboxes (STUDIO_RUNNER=e2b), a project nothing is working on runs in its owner's browser (/run/<slug>)
-      preview: passed ? { webUrl: previewUrl(passed.webPort, p.slug), awake, logins: p.kind === 'SITE' ? [] : this.logins(p.slug), runtime: runsInBrowser(p.kind, p.slug) ? ('browser' as const) : ('server' as const) } : null,
+      preview: passed ? { webUrl: previewUrl(passed.webPort, p.slug), awake, logins: p.kind === 'SITE' ? [] : this.logins(p.slug), runtime: runsInBrowser(p.kind, p.slug) ? ('browser' as const) : ('server' as const), browser: browserState(p.slug)?.state ?? null, browserAt: browserState(p.slug)?.at ?? null } : null,
       thumb: thumb ? `/studio/projects/${p.slug}/thumb?v=${thumb.version}` : null,
       thinking,
       interview,
@@ -302,6 +308,7 @@ export class ProjectsService implements OnModuleInit {
   async get(user: AuthUser, slug: string) {
     const p = await this.find(user, slug);
     this.preview.touch(slug);
+    markSeen(slug);
     return this.view(p);
   }
 

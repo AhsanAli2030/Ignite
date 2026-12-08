@@ -7,6 +7,7 @@ import { isPacked } from '../app-storage';
 import { PreviewService } from '../preview.service';
 import { ProjectsService } from '../projects.service';
 import { RuntimeService, type RuntimeKind } from './runtime.service';
+import { MachinesService } from '../machine/machines.service';
 
 /** At most this much for a saved database (PGlite's gzip dump; a seeded app's is ~5 MB). */
 const MAX_SAVE = 200 * 1048576;
@@ -19,7 +20,7 @@ const MAX_SAVE = 200 * 1048576;
 @ApiTags('runtime')
 @Controller('studio/runtime')
 export class RuntimeController {
-  constructor(private projects: ProjectsService, private runtime: RuntimeService, private preview: PreviewService) {}
+  constructor(private projects: ProjectsService, private runtime: RuntimeService, private preview: PreviewService, private machines: MachinesService) {}
 
   private async kind(user: AuthUser, slug: string): Promise<RuntimeKind> {
     // (an app packed down while idle has its code made again first: app-storage.ts)
@@ -62,6 +63,25 @@ export class RuntimeController {
     res.setHeader('Content-Type', 'application/gzip');
     res.setHeader('Cache-Control', 'private, no-store');
     createReadStream(abs).pipe(res);
+  }
+
+  /**
+   * The App tab is about to switch from the sandbox to the browser copy: the running app's database as it is now becomes the
+   * newest save (what the browser copy loads), so what the person did in the sandbox comes along.
+   */
+  @Post(':slug/snapshot')
+  @HttpCode(200)
+  async snapshot(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    await this.kind(user, slug);
+    return { saved: await this.machines.snapshot(slug) };
+  }
+
+  /** The App tab runs the browser copy now: the sandbox that served the app stops. */
+  @Post(':slug/handover')
+  @HttpCode(200)
+  async handover(@CurrentUser() user: AuthUser, @Param('slug') slug: string) {
+    await this.kind(user, slug);
+    return { stopped: this.machines.handover(slug) };
   }
 
   /** The page saves the app's database (the raw gzip file as the body). */

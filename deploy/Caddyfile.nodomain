@@ -41,6 +41,9 @@ https:// {
 	}
 	@preview header_regexp port Host ^p(5[1-9][0-9][0-9])\.
 	handle @preview {
+		# (a preview may be framed by an isolated Studio, which frames only pages that say so)
+		header Cross-Origin-Embedder-Policy credentialless
+		header Cross-Origin-Resource-Policy cross-origin
 		reverse_proxy 127.0.0.1:{re.port.1} {
 			flush_interval -1
 		}

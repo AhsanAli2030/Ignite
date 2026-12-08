@@ -34,9 +34,67 @@ const isText = (name: string, buf: Buffer) =>
 
 export type RuntimeKind = 'app' | 'site';
 
+type Deps = Record<string, string>;
+const depsOf = (file: string, dev = true): Deps => {
+  const p = JSON.parse(fs.readFileSync(file, 'utf8')) as { dependencies?: Deps; devDependencies?: Deps };
+  return { ...p.dependencies, ...(dev ? p.devDependencies : {}) };
+};
+
+/**
+ * Every package a generated app can have: the base project's (apps/web, apps/api), the ones the generator adds to every app
+ * (tools/modctl/src/commands/project.ts WEB_PACKAGES), and the optional ones an app's elements bring (tools/modctl/src/app/engines.ts),
+ * read from those sources (Studio's API can't import the generator).
+ */
+function allAppPackages(): { web: Deps; api: Deps } {
+  const text = (rel: string) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+  const pairs = (body: string): Deps => Object.fromEntries([...body.matchAll(/(?:'([^']+)'|([\w$-]+))\s*:\s*'([^']+)'/g)].map((m) => [m[1] ?? m[2], m[3]]));
+  const web: Deps = { ...depsOf(path.join(REPO, 'apps', 'web', 'package.json')) };
+  const api: Deps = { ...depsOf(path.join(REPO, 'apps', 'api', 'package.json'), false) };
+  Object.assign(web, pairs(/WEB_PACKAGES[^=]*=\s*\{([^}]*)\}/.exec(text('tools/modctl/src/commands/project.ts'))?.[1] ?? ''));
+  for (const m of text('tools/modctl/src/app/engines.ts').matchAll(/\b(web|api)\s*:\s*\{([^}]*)\}/g)) Object.assign(m[1] === 'web' ? web : api, pairs(m[2]));
+  return { web, api };
+}
+
+/**
+ * The package lists of the bundle every app shares (written once under the runtime folder), when this app's packages are all in it
+ * at the same versions; else null (an app made from an older base project has its own bundle, as before). One bundle for every
+ * app means a new app has nothing to wait for: it is made once, when Studio starts.
+ */
+export function sharedAppKit(own?: { web: string; api: string }): { web: string; api: string } | null {
+  try {
+    const all = allAppPackages();
+    const fits = (mine: Deps, set: Deps) => Object.entries(mine).every(([k, v]) => set[k] === v);
+    if (own && (!fits(depsOf(own.web), all.web) || !fits(depsOf(own.api, false), all.api))) return null;
+    const dir = path.join(RUNTIME, 'kit-src', createHash('sha256').update(JSON.stringify([all.web, all.api])).digest('hex').slice(0, 12));
+    const out = { web: path.join(dir, 'web', 'package.json'), api: path.join(dir, 'api', 'package.json') };
+    if (!fs.existsSync(out.api)) {
+      for (const [name, deps] of [['web', all.web], ['api', all.api]] as const) {
+        fs.mkdirSync(path.join(dir, name), { recursive: true });
+        fs.writeFileSync(path.join(dir, name, 'package.json'), JSON.stringify({ name: `studio-kit-${name}`, private: true, dependencies: deps }, null, 2));
+      }
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The address Studio is opened by, for a website built for the browser: its bridge answers only that page (the App tab that
+ * frames it). Baked in when it is built, so it is part of its version.
+ */
+export function studioOriginEnv(): Record<string, string> {
+  try {
+    const { origin } = new URL(process.env.STUDIO_WEB_URL?.trim() ?? '');
+    return origin && origin !== 'null' ? { NEXT_PUBLIC_STUDIO_ORIGIN: origin } : {};
+  } catch {
+    return {};
+  }
+}
+
 /** This version of a web side's files (names, sizes and times, not their bytes: cheap enough to ask on every visit). */
 export function webVersion(dir: string): string {
-  const h = createHash('sha256').update('prebuild-v2\0');
+  const h = createHash('sha256').update('prebuild-v3\0').update(studioOriginEnv().NEXT_PUBLIC_STUDIO_ORIGIN ?? '').update('\0');
   const visit = (d: string, rel: string) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (SKIP.has(e.name) || e.name.startsWith('.env')) continue;
@@ -128,7 +186,8 @@ export class RuntimeService {
       return { root, pkgs: { site: path.join(root, 'package.json') } as Record<string, string>, omitDev: [] as string[] };
     }
     const root = path.join(GEN, slug);
-    return { root, pkgs: { web: path.join(root, 'web', 'package.json'), api: path.join(root, 'api', 'package.json') } as Record<string, string>, omitDev: ['api'] };
+    const own = { web: path.join(root, 'web', 'package.json'), api: path.join(root, 'api', 'package.json') };
+    return { root, pkgs: (sharedAppKit(own) ?? own) as Record<string, string>, omitDev: ['api'] };
   }
 
   /** Why this project can't run in a browser, or null. */
@@ -147,14 +206,9 @@ export class RuntimeService {
   /** The kit's name: what its packages are (the dependency lists), so projects with the same lists share one. */
   kitKey(kind: RuntimeKind, slug: string): string {
     const { pkgs, omitDev } = this.layout(kind, slug);
-    const h = createHash('sha256').update('kit-v1\0');
-    for (const [name, file] of Object.entries(pkgs).sort()) {
-      const pkg = JSON.parse(fs.readFileSync(file, 'utf8')) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
-      const deps = { ...pkg.dependencies, ...(omitDev.includes(name) ? {} : pkg.devDependencies) };
-      h.update(name).update('\0').update(JSON.stringify(Object.entries(deps).sort())).update('\0');
-    }
-    return h.digest('hex').slice(0, 16);
+    return this.keyOf(pkgs, omitDev);
   }
+
 
   manifest(kind: RuntimeKind, slug: string): RuntimeManifest {
     const unsupported = this.unsupported(kind, slug);
@@ -222,7 +276,7 @@ export class RuntimeService {
       if (fs.existsSync(file)) fs.writeFileSync(file, browserFile(rel, fs.readFileSync(file, 'utf8')));
     }
     // (an app's calls to its API go to the web's own address inside the container, proxied to the API: set when it is built, as `next build` keeps rewrites)
-    const env = { ...process.env, NEXT_TELEMETRY_DISABLED: '1', ...(kind === 'app' ? { NEXT_PUBLIC_API_URL: '', APP_API_PROXY: `http://localhost:3001` } : {}) };
+    const env = { ...process.env, NEXT_TELEMETRY_DISABLED: '1', ...studioOriginEnv(), ...(kind === 'app' ? { NEXT_PUBLIC_API_URL: '', APP_API_PROXY: `http://localhost:3001` } : {}) };
     this.log.log(`${slug}: building ${kind === 'site' ? 'the website' : 'the app'} for the browser (${version})`);
     await run(path.join(dir, 'node_modules', '.bin', 'next'), ['build', '--webpack'], { cwd: dir, env, maxBuffer: 64 * 1048576, timeout: 10 * 60_000 });
     fs.rmSync(path.join(dir, '.next', 'cache'), { recursive: true, force: true });
@@ -252,6 +306,40 @@ export class RuntimeService {
     if (m.unsupported) throw new BadRequestException(m.unsupported);
     if (m.chunks || m.building) return m;
     const { pkgs, omitDev } = this.layout(kind, slug);
+    this.startKit(m.kit, pkgs, omitDev, `${kind} ${slug}`);
+    return { ...m, building: true };
+  }
+
+  /**
+   * The bundle every app shares, made when Studio starts (builds in sandboxes only), so a new app never waits for one: a few minutes,
+   * once per version of the base project's packages.
+   */
+  onApplicationBootstrap() {
+    if (runner() !== 'e2b' || process.env.STUDIO_ROLE === 'web') return;
+    setTimeout(() => {
+      try {
+        const pkgs = sharedAppKit();
+        if (!pkgs) return;
+        const key = this.keyOf(pkgs, ['api']);
+        if (!fs.existsSync(path.join(KITS, key, 'kit.json')) && !this.building.has(key)) this.startKit(key, pkgs, ['api'], 'every app');
+      } catch (e) {
+        this.log.warn(`the shared app bundle: ${(e as Error).message}`);
+      }
+    }, 20_000).unref?.();
+  }
+
+  private keyOf(pkgs: Record<string, string>, omitDev: string[]): string {
+    const h = createHash('sha256').update('kit-v1\0');
+    for (const [name, file] of Object.entries(pkgs).sort()) {
+      const pkg = JSON.parse(fs.readFileSync(file, 'utf8')) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+      const deps = { ...pkg.dependencies, ...(omitDev.includes(name) ? {} : pkg.devDependencies) };
+      h.update(name).update('\0').update(JSON.stringify(Object.entries(deps).sort())).update('\0');
+    }
+    return h.digest('hex').slice(0, 16);
+  }
+
+  private startKit(kit: string, pkgs: Record<string, string>, omitDev: string[], what: string) {
+    const m = { kit };
     const out = path.join(KITS, m.kit);
     fs.mkdirSync(out, { recursive: true });
     const args = [KIT_BUILD_ENTRY, '--out', out, ...Object.entries(pkgs).flatMap(([n, f]) => ['--dir', `${n}=${f}`]), ...omitDev.flatMap((n) => ['--omit-dev', n])];
@@ -267,8 +355,7 @@ export class RuntimeService {
       })
       .finally(() => this.building.delete(m.kit));
     this.building.set(m.kit, p);
-    this.log.log(`kit ${m.kit}: building for ${kind} ${slug}`);
-    return { ...m, building: true };
+    this.log.log(`kit ${m.kit}: building for ${what}`);
   }
 
   /** A chunk of a kit (its gzip when asked and present). Names are checked: only a kit's own files. */

@@ -49,6 +49,10 @@ const get = async (path: string, init?: RequestInit) => {
 };
 
 export const fetchManifest = async (slug: string): Promise<Manifest> => (await get(`/studio/runtime/${slug}`)).json();
+/** The app the sandbox still serves: its database as it is this moment becomes the newest save (what the browser copy loads). */
+export const snapshot = async (slug: string) => (await get(`/studio/runtime/${slug}/snapshot`, { method: 'POST' })).json() as Promise<{ saved: string | null }>;
+/** The browser copy runs now: the sandbox that served the app stops. */
+export const handover = async (slug: string) => (await get(`/studio/runtime/${slug}/handover`, { method: 'POST' })).json() as Promise<{ stopped: boolean }>;
 export const buildKit = async (slug: string): Promise<Manifest> => (await get(`/studio/runtime/${slug}/kit`, { method: 'POST' })).json();
 
 /** One WebContainer per tab (the API allows no more): booted once, kept. */
@@ -86,8 +90,19 @@ export interface Running {
   stop: () => void;
 }
 
-/** Start the project in this tab. `say` reports each step; `logs` gets the servers' output lines. */
-export async function start(slug: string, m: Manifest, say: (step: string) => void, logs: (line: string) => void): Promise<Running> {
+/** What runs in this tab's container now: stopped before another start (one container per tab, its ports reused). */
+let current: Running | null = null;
+
+/**
+ * Start the project in this tab. `say` reports each step; `logs` gets the servers' output lines. `beforeData`: run before an app's data
+ * is fetched (the hand-over takes the running sandbox's data then, so it is as fresh as it can be): its website starts first, meanwhile.
+ */
+export async function start(slug: string, m: Manifest, say: (step: string) => void, logs: (line: string) => void, o: { beforeData?: () => Promise<unknown> } = {}): Promise<Running> {
+  if (current) {
+    current.stop();
+    current = null;
+    await new Promise((r) => setTimeout(r, 500));   // (its ports let go)
+  }
   if (!m.chunks) throw new Error('The packages are not ready yet');
   const folders = m.kind === 'app' ? ['web', 'api'] : ['site'];
   const total = folders.reduce((n, d) => n + (m.chunks![d]?.length ?? 0), 0);
@@ -107,6 +122,8 @@ export async function start(slug: string, m: Manifest, say: (step: string) => vo
     })),
   ]);
   say('Loading the project');
+  // (a project started in this tab before: its files and packages go, as the new version's land)
+  for (const d of ['web', 'api', 'site']) await wc.fs.rm(d, { recursive: true, force: true }).catch(() => undefined);
   await wc.mount(m.kind === 'app' ? toMount(tree) : { site: { directory: toMount(tree) } });
   for (const d of folders) {
     await wc.fs.mkdir(`${d}/node_modules`, { recursive: true }); // a snapshot mounts into a folder that exists
@@ -117,8 +134,22 @@ export async function start(slug: string, m: Manifest, say: (step: string) => vo
   const pipe = (p: WebContainerProcess, tag: string) =>
     p.output.pipeTo(new WritableStream({ write: (s) => { for (const l of String(s).split('\n')) if (l.trim()) logs(`[${tag}] ${l}`); } })).catch(() => undefined);
   const ready = new Promise<string>((resolve) => wc.on('server-ready', (port, url) => { if (port === WEB_PORT) resolve(url); }));
+  // an app is running when its API answers too (its website alone answers every call with an error until then)
+  const apiUp = new Promise<void>((resolve) => wc.on('server-ready', (port) => { if (port === API_PORT) resolve(); }));
 
+  // the address Studio is opened by: the app's bridge answers only it (a website built for the browser on the server has it already)
+  const studio = { NEXT_PUBLIC_STUDIO_ORIGIN: window.location.origin };
   if (m.kind === 'app') {
+    // its website first (it waits for nothing), its API once its data is here
+    say('Starting the website');
+    // (built for production on the server: started, nothing compiled here; else compiled here as each page is opened)
+    const web = await wc.spawn('node', ['node_modules/next/dist/bin/next', ...(m.prebuilt ? ['start'] : ['dev', '--webpack']), '-p', String(WEB_PORT)], {
+      cwd: 'web',
+      env: { ...NEXT_WASM, ...studio, NEXT_PUBLIC_API_URL: '', APP_API_PROXY: `http://localhost:${API_PORT}` },
+    });
+    pipe(web, 'web');
+    procs.push(web);
+    await o.beforeData?.().catch(() => undefined);
     say('Restoring the data');
     const data = new Uint8Array(await (await get(`/studio/runtime/${slug}/data`)).arrayBuffer());
     await wc.fs.mkdir('api/.runtime', { recursive: true });
@@ -130,21 +161,17 @@ export async function start(slug: string, m: Manifest, say: (step: string) => vo
     });
     pipe(api, 'api');
     procs.push(api);
-    say('Starting the website');
-    // (built for production on the server: started, nothing compiled here; else compiled here as each page is opened)
-    const web = await wc.spawn('node', ['node_modules/next/dist/bin/next', ...(m.prebuilt ? ['start'] : ['dev', '--webpack']), '-p', String(WEB_PORT)], {
-      cwd: 'web',
-      env: { ...NEXT_WASM, NEXT_PUBLIC_API_URL: '', APP_API_PROXY: `http://localhost:${API_PORT}` },
-    });
-    pipe(web, 'web');
-    procs.push(web);
   } else {
     say('Starting the website');
-    const site = await wc.spawn('node', ['node_modules/next/dist/bin/next', ...(m.prebuilt ? ['start'] : ['dev', '--webpack']), '-p', String(WEB_PORT)], { cwd: 'site', env: { ...NEXT_WASM, STUDIO_PREVIEW: '1' } });
+    const site = await wc.spawn('node', ['node_modules/next/dist/bin/next', ...(m.prebuilt ? ['start'] : ['dev', '--webpack']), '-p', String(WEB_PORT)], { cwd: 'site', env: { ...NEXT_WASM, ...studio, STUDIO_PREVIEW: '1' } });
     pipe(site, 'site');
     procs.push(site);
   }
   const url = await ready;
+  if (m.kind === 'app') {
+    say('Starting the API');
+    await Promise.race([apiUp, new Promise((r) => setTimeout(r, 90_000))]);
+  }
   say('Running');
 
   const save = async () => {
@@ -161,5 +188,7 @@ export async function start(slug: string, m: Manifest, say: (step: string) => vo
     const bytes = await wc.fs.readFile('api/.runtime/dump.tar.gz');
     return (await get(`/studio/runtime/${slug}/data`, { method: 'PUT', body: new Blob([bytes as BlobPart]), headers: { 'Content-Type': 'application/gzip' } })).json();
   };
-  return { url, save, stop: () => procs.forEach((p) => p.kill()) };
+  const running: Running = { url, save, stop: () => { procs.forEach((p) => p.kill()); if (current === running) current = null; } };
+  current = running;
+  return running;
 }

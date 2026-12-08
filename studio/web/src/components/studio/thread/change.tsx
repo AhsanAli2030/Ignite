@@ -107,7 +107,8 @@ export function useChangeHost(slug: string, p: Project | undefined, giveBack: (t
   // words sent: each shown at once, until its change is in the thread; back in the composer if Studio couldn't take it
   const [pending, setPending] = useState<Pending[]>([]);
   const shown = useMemo(() => pending.filter((x) => !(x.id && all.some((j) => j.id === x.id))), [pending, all]);
-  const asleep = p?.status === 'STOPPED' || p?.preview?.awake === false;
+  // (a project that runs in the browser between jobs has nothing to wake: the change's job starts its sandbox itself)
+  const asleep = p?.preview?.runtime !== 'browser' && !p?.preview?.browser && (p?.status === 'STOPPED' || p?.preview?.awake === false);
   const latest = useRef({ here, chip, asleep, giveBack });
   useLayoutEffect(() => { latest.current = { here, chip, asleep, giveBack }; });
 

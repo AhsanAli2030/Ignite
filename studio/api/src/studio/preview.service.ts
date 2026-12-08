@@ -116,6 +116,10 @@ export const previewEnv = (slug: string, kind: 'app' | 'site', ports: { webPort:
       DEV_ALLOWED_ORIGINS: [previewHost(), new URL(web).hostname].join(','),
       ...(origin ? { NEXT_PUBLIC_STUDIO_ORIGIN: origin } : {}),
       ...(kind === 'app' ? { AUTH_COOKIE_PREFIX: `${slug}_` } : {}),
+      // its API dumps its database on request (the hand-over to the browser copy, without stopping it)
+      ...(kind === 'app' ? { RUNTIME_DUMP_DIR: '.runtime' } : {}),
+      // it may be framed by an isolated Studio (the App tab that runs the browser copy)
+      STUDIO_FRAMED: '1',
       // its API on the web's own address (/apis, proxied inside the sandbox): the checks open it as localhost and the person at
       // the sandbox's address, and for both the session cookies are the page's own (two e2b.app addresses are two sites)
       ...(kind === 'app' && ports.apiPort ? { NEXT_PUBLIC_API_URL: '', APP_API_PROXY: `http://localhost:${ports.apiPort}`, APP_WEB_URL: `${web},http://localhost:${ports.webPort}` } : {}),
@@ -125,6 +129,7 @@ export const previewEnv = (slug: string, kind: 'app' | 'site', ports: { webPort:
   const hosts = new Set([previewHost(), previewUrlHost(ports.webPort)]);
   return {
     DEV_ALLOWED_ORIGINS: [...hosts].join(','),
+    STUDIO_FRAMED: '1',
     ...(origin ? { NEXT_PUBLIC_STUDIO_ORIGIN: origin } : {}),
     ...(kind === 'app' ? { AUTH_COOKIE_PREFIX: `${slug}_` } : {}),
     ...(kind === 'app' && deployed && ports.apiPort
