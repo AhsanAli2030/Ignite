@@ -187,7 +187,11 @@ export class RuntimeService {
     }
     const root = path.join(GEN, slug);
     const own = { web: path.join(root, 'web', 'package.json'), api: path.join(root, 'api', 'package.json') };
-    return { root, pkgs: (sharedAppKit(own) ?? own) as Record<string, string>, omitDev: ['api'] };
+    // the shared bundle once it is made; until then an app keeps the bundle of its own it may have
+    const shared = sharedAppKit(own);
+    const made = (p: Record<string, string>) => { try { return fs.existsSync(path.join(KITS, this.keyOf(p, ['api']), 'kit.json')); } catch { return false; } };
+    const pkgs = shared && (made(shared) || !made(own)) ? shared : own;
+    return { root, pkgs: pkgs as Record<string, string>, omitDev: ['api'] };
   }
 
   /** Why this project can't run in a browser, or null. */
