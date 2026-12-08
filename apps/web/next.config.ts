@@ -21,6 +21,11 @@ function findWorkspaceRoot(from: string): string {
 const workspaceRoot = findWorkspaceRoot(path.dirname(fileURLToPath(import.meta.url)));
 
 const nextConfig: NextConfig = {
+  // APP_API_PROXY: the API answers on the web's own address (a preview in a sandbox, the app running in a browser), so its
+  // session cookies are the page's own. Unset (development, a deployment), nothing is proxied.
+  async rewrites() {
+    return process.env.APP_API_PROXY ? [{ source: '/apis/:path*', destination: `${process.env.APP_API_PROXY}/apis/:path*` }] : [];
+  },
   turbopack: {
     root: workspaceRoot,
   },

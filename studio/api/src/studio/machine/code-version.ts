@@ -9,7 +9,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const CODE_FILE = '/home/user/.studio-code';
-const PARTS = ['tools/modctl', 'studio/builder', 'studio/sitekit', 'studio/shared'];
+const PARTS = ['tools/modctl', 'studio/builder', 'studio/sitekit', 'studio/shared', 'studio/api/scripts/e2b-template.ts',
+  // the base project every app is copied from, the modules the generator strips from it, and what runs an app's preview
+  'apps', 'template/modules', 'template/shared', 'studio/api/src/studio/preview-api.ts', 'studio/api/src/studio/preview-preload.ts'];
 let cached: string | null = null;
 
 export function codeVersion(repo: string): string {

@@ -46,7 +46,8 @@ class ApiClient {
     private baseUrl: string;
     private refreshInFlight: Promise<boolean> | null = null;
 
-    constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') {
+    // NEXT_PUBLIC_API_URL set but empty: the API is on the page's own address (`/apis`, proxied by next.config's APP_API_PROXY)
+    constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_URL === '' && typeof window !== 'undefined' ? window.location.origin : process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') {
         this.baseUrl = apiBase(baseUrl);
     }
 

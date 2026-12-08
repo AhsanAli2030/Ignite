@@ -36,7 +36,8 @@ export async function startBrowserProof(model: AppModel, root: string, o: { web:
   const map = join(root, 'web', 'src', 'app-gen', 'proof-map.json');
   if (!existsSync(map)) throw new Error('this project has no proof map: regenerate it with app:gen');
   const { chromium } = await import(process.env.EDGE_PLAYWRIGHT ?? 'playwright-core');
-  const browser = await chromium.launch({ channel: 'chrome', headless: !o.headed });
+  // STUDIO_CHROME (a build sandbox's Chromium, a server's Chrome) when set, as the other checks; else the installed Chrome
+  const browser = await chromium.launch({ ...(process.env.STUDIO_CHROME ? { executablePath: process.env.STUDIO_CHROME } : { channel: 'chrome' }), headless: !o.headed });
   const appApi = `http://localhost:${model.apiPort}/apis/v1`;
   return { web: o.web.replace(/\/$/, ''), appApi, testApi: o.testApi, browser, contexts: new Map(), offers: JSON.parse(readFileSync(map, 'utf8').replace(/^\/\/.*$/gm, '')), model, close: () => browser.close() };
 }

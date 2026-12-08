@@ -26,13 +26,19 @@ This replaces the ECS Fargate workers of `docs/studio-aws-guide.md` (kept there 
    gets the project's files and package links (~2 s).
 2. Everything the job starts through `proc.ts` (`spawnGroup`, `killGroup`, `alive`, `waitHttp`) runs in the sandbox,
    inside `machineScope`. Paths and env values are rewritten to the sandbox's (`/home/user/studio`).
-3. Files the builder writes come back to the server every 3 s and at the end, to the same paths, so the API reads
-   them as before. Files the server changes are sent before each process starts.
+3. Files the builder writes come back to the server every 3 s, after each process and at the end, to the same paths, so
+   the API reads them as before; a file removed in the sandbox is removed on the server. Files the server changes go to
+   the sandbox every 3 s and before each process starts (a one-run Build waits for the file saying its Spec ended).
 4. The live preview is the sandbox's public address for the app's port.
-5. At the end: an app's API is built and its database dumped for the browser (`studio-data/runtime/projects/<slug>/data`),
-   then the sandbox is **paused** (not billed while paused).
+5. At the end: the job's processes are ended; an app's API is built, its database dumped
+   (`studio-data/runtime/projects/<slug>/data`) and its website built for production, all for the browser; then the
+   sandbox is **paused** (not billed while paused). "Open app" appears once that is done.
 6. Afterwards the workspace shows **"Your app runs in your browser" → Open app**. Data the person saves there is put
    back into the sandbox before the next change, so a change is made to their data.
+
+An app's website and API are on **one address** in the sandbox preview and in the browser (`/apis` proxied by the
+website: `APP_API_PROXY`, with `NEXT_PUBLIC_API_URL` empty). In the browser the app is a frame of another site, so the
+compiled API's session cookies are sent as `SameSite=None; Secure; Partitioned` there (runtime.service.ts).
 
 A paused sandbox made from older code (the template was rebuilt since) is replaced by a new one on its next job
 (`machine/code-version.ts`). Older apps that use MySQL keep the server preview; new apps use the file database.
@@ -51,8 +57,11 @@ A paused sandbox made from older code (the template was rebuilt since) is replac
 | Cancel | `killGroup` stops the process tree in the sandbox (0 left) |
 | App view | "Your website runs in your browser" + Open website |
 
-Not yet tested: a full AI build inside a sandbox, because the sandbox needs Claude credentials (below). Until they are
-set, jobs end with: "Claude isn't signed in for builds in sandboxes…".
+### Tested end to end (2026-12-08, Mac as the core, template `studio-builder-dev`)
+
+- Website: interview → Look, Plan and Build in a sandbox (about 2 min) → running in the browser.
+- App: interview → Look, Spec and Build in a sandbox (about 2 min) → sign-in, add a record, Save, and the record still
+  there in a new browser session.
 
 ## What you need
 
@@ -110,6 +119,10 @@ free plan allows up to 8 vCPU / 8 GB).
   capped at 45 minutes).
 - Paused sandboxes are not cleaned up by Studio yet; delete old ones in the E2B dashboard if needed. The server's copy
   of each project is the source of truth, so deleting one only costs a fresh start (~4 s).
+- The live preview inside Studio's frame is on `e2b.app`, another site than Studio: an app shows there, signing in
+  inside the frame may not work (opened in its own tab it does). Next: serve previews under Studio's own address.
+- Files removed on the server (an undo) are not removed in a resumed sandbox.
+- The design "don't repeat" history inside a sandbox sees only its own project and the committed examples.
 - The browser runtime opens as its own page (`/run/<project>`), not inside the workspace frame.
 - Your code and packages are uploaded to E2B inside the template (not your users' data: that stays on the server and,
   during a job, in that project's sandbox).

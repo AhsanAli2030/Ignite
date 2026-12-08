@@ -1470,7 +1470,7 @@ function checkoutSpec(model: AppModel): Json {
  * Same-origin proxy for record and chat files (`/apis/v1/attachments/:id/file`): the browser sends this app's cookie here,
  * and the API decides who may read the file. A private cache, because the answer depends on who asked.
  */
-const ATTACHMENT_PROXY = `const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+const ATTACHMENT_PROXY = `const API_URL = process.env.APP_API_PROXY || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

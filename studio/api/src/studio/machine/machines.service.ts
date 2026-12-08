@@ -5,26 +5,24 @@
  *   acquire   when a job starts: the project's sandbox, resumed if paused (disk and memory as they were) or made from
  *             the template; its files sent; for an app, the data its owner last saved from the browser put in place,
  *             so the change is made to their data
- *   release   when the project's last job ends: its files brought back; for an app, its API built to JavaScript and its
- *             database dumped (what the browser runtime loads); then the sandbox paused (nothing billed while paused)
+ *   release   when the project's last job ends: its processes ended, its files brought back; for an app, its API built to
+ *             JavaScript, its database dumped and its website built for production (what the browser runtime loads); then
+ *             the sandbox paused (nothing billed while paused)
  *
  * Between jobs a project's app runs in its owner's browser (/run/<project>), not in the sandbox.
  */
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { Sandbox } from 'e2b';
 import { PrismaService } from '../../prisma/prisma.service';
 import { REPO } from '../paths';
 import { E2BMachine, SANDBOX_REPO } from './e2b-machine';
-import type { Machine } from './machine';
+import { runner, type Machine } from './machine';
+import { BROWSER_FILES, browserFile, prebuildDir, webVersion } from '../runtime/runtime.service';
 import { CODE_FILE, codeVersion } from './code-version';
 
-/**
- * Where builds run, read when asked (not when this file is loaded: studio/api/.env is loaded after the imports, so a
- * value read at load time was always "local" on the server, 2026-12-01).
- */
-export const runner = (): 'e2b' | 'local' => (process.env.STUDIO_RUNNER === 'e2b' ? 'e2b' : 'local');
+export { runner };
 /** (read when used: .env loads after the imports) */
 const template = () => process.env.STUDIO_E2B_TEMPLATE || 'studio-builder';
 /** A sandbox's session, renewed while a job runs (the free plan allows at most an hour at a time). */
@@ -55,6 +53,8 @@ interface Live {
   refs: number;
   timers: NodeJS.Timeout[];
   kind: 'APP' | 'SITE';
+  /** Any of the jobs that used it passed. */
+  passed: boolean;
 }
 
 @Injectable()
@@ -62,6 +62,7 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
   private log = new Logger('Machines');
   private live = new Map<string, Live>();
   private starting = new Map<string, Promise<Live>>();
+  private releasing = new Map<string, Promise<void>>();
 
   constructor(private prisma: PrismaService) {}
 
@@ -76,6 +77,8 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
   /** The project's sandbox for a job (null when jobs run on this computer). */
   async acquire(slug: string, jobId: string): Promise<Machine | null> {
     if (!this.enabled) return null;
+    // a sandbox being put away is paused first, then resumed for this job
+    await this.releasing.get(slug);
     let l = this.live.get(slug);
     if (!l) {
       let p = this.starting.get(slug);
@@ -86,31 +89,45 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
       l = await p;
     }
     l.refs++;
-    l.m.paths.add(`studio-data/jobs/${jobId}`);
+    l.m.add(`studio-data/jobs/${jobId}`);
     return l.m;
   }
 
   /** One more user of a machine already in use (a website's Build started by its Plan). */
-  retain(slug: string): boolean {
+  retain(slug: string, jobId?: string): boolean {
     const l = this.live.get(slug);
     if (l) l.refs++;
+    if (l && jobId) l.m.add(`studio-data/jobs/${jobId}`);
     return !!l;
   }
 
   async release(slug: string, o: { ok: boolean }): Promise<void> {
     const l = this.live.get(slug);
     if (!l) return;
+    l.passed ||= o.ok;
     if (--l.refs > 0) return;
     l.timers.forEach(clearInterval);
     this.live.delete(slug);
-    active.delete(slug);
+    const closing = this.close(slug, l).finally(() => this.releasing.delete(slug));
+    this.releasing.set(slug, closing);
+    return closing;
+  }
+
+  private async close(slug: string, l: Live): Promise<void> {
     try {
-      await l.m.pull({ final: true });
-      if (o.ok && l.kind === 'APP' && this.pglite(slug)) await this.prepareRuntime(l.m, slug);
-      await l.m.sbx.pause();
-      this.log.log(`${slug}: sandbox ${l.m.sbx.sandboxId} paused`);
+      await l.m.stopAll();
+      await l.m.pull();
+      if (l.passed && l.kind === 'APP' && this.pglite(slug)) await this.prepareRuntime(l.m, slug);
     } catch (e) {
       this.log.warn(`${slug}: ending the sandbox's job: ${(e as Error).message}`);
+    } finally {
+      l.m.closed = true;
+      await l.m.sbx.pause().then(
+        () => this.log.log(`${slug}: sandbox ${l.m.sbx.sandboxId} paused`),
+        (e: Error) => this.log.warn(`${slug}: pausing the sandbox: ${e.message}`),
+      );
+      // only now is the project "in the browser": what that runs is here
+      active.delete(slug);
     }
   }
 
@@ -119,7 +136,7 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
   }
 
   private async open(slug: string): Promise<Live> {
-    const project = await this.prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true, kind: true, sandboxId: true } });
+    const project = await this.prisma.project.findUniqueOrThrow({ where: { slug }, select: { id: true, kind: true, sandboxId: true, jobs: { select: { id: true } } } });
     let sbx: Sandbox | null = null;
     let fresh = false;
     if (project.sandboxId) {
@@ -153,14 +170,21 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
       await this.prisma.project.update({ where: { id: project.id }, data: { sandboxId: sbx.sandboxId } });
       this.log.log(`${slug}: sandbox ${sbx.sandboxId} made in ${Date.now() - t0} ms`);
     }
-    const paths = new Set([`specs/${slug}`, `site-specs/${slug}`, `gen-projects/${slug}`, `gen-sites/${slug}`, `studio-data/assets/${slug}`]);
+    const paths = new Set([`specs/${slug}`, `site-specs/${slug}`, `gen-projects/${slug}`, `gen-sites/${slug}`, `studio-data/assets/${slug}`, ...project.jobs.map((j) => `studio-data/jobs/${j.id}`)]);
     const pullOnly = new Set([`tools/modctl/test/app/.out/${slug}`, 'studio/design-library', `studio-data/runtime/projects/${slug}`]);
     const m = new E2BMachine(sbx, slug, paths, pullOnly);
     await m.init(fresh);
     if (fresh) await this.linkPackages(m, slug);
+    else await m.stopAll(); // nothing of an earlier job keeps its ports, or the database about to be restored
     if (project.kind === 'APP') await this.restoreSaved(m, slug);
-    const l: Live = { m, refs: 0, kind: project.kind, timers: [] };
-    l.timers.push(setInterval(() => void m.pull().catch((e) => this.log.warn(`${slug}: pull: ${(e as Error).message}`)), PULL_MS));
+    const l: Live = { m, refs: 0, kind: project.kind, timers: [], passed: false };
+    // what this computer wrote goes (a Spec's end, which its Build waits for), what the sandbox made comes back
+    let syncing = false;
+    l.timers.push(setInterval(() => {
+      if (syncing) return;
+      syncing = true;
+      void m.push().then(() => m.pull()).catch((e) => this.log.warn(`${slug}: sync: ${(e as Error).message}`)).finally(() => (syncing = false));
+    }, PULL_MS));
     l.timers.push(setInterval(() => void sbx!.setTimeout(SESSION_MS).catch(() => undefined), RENEW_MS));
     this.live.set(slug, l);
     active.set(slug, m);
@@ -229,15 +253,47 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
       "const blob = await db.dumpDataDir('gzip'); await db.close();",
       `writeFileSync(${JSON.stringify(`${out}/${name}`)}, Buffer.from(await blob.arrayBuffer()));`,
     ].join(' ');
-    const r = await m.sbx.commands.run(`bun run build >/tmp/api-build.log 2>&1; bun -e ${JSON.stringify(dump)} && echo ${JSON.stringify(name)} > .runtime-restored`, { cwd: api, timeoutMs: 300_000 }).catch((e) => e);
+    const r = await m.sbx.commands.run(`bun run build >/tmp/api-build.log 2>&1 && bun -e ${JSON.stringify(dump)} && echo ${JSON.stringify(name)} > .runtime-restored`, { cwd: api, timeoutMs: 300_000 }).catch((e) => e);
     if (r instanceof Error) this.log.warn(`${slug}: preparing the browser runtime: ${r.message}`);
-    // dist is never pulled with the rest (it is rebuilt often): bring it now
-    m.pullOnly.add(`gen-projects/${slug}/api/dist`);
-    await m.pull({ final: true });
-    m.pullOnly.delete(`gen-projects/${slug}/api/dist`);
+    else await m.bring(`gen-projects/${slug}/api/dist`); // a pull leaves build output out
+    await m.pull();
+    await this.prebuildWeb(m, slug).catch((e: Error) => this.log.warn(`${slug}: its website is not built ahead (${e.message.slice(0, 300)}); it compiles in the browser`));
+  }
+
+  /**
+   * The app's website built for production where its packages are (this computer has none of them), as runtime.service.ts
+   * builds one here, and kept under this version of the files here.
+   */
+  private async prebuildWeb(m: E2BMachine, slug: string) {
+    if (process.env.STUDIO_RUNTIME_PREBUILD === 'off') return;
+    const web = path.join(REPO, 'gen-projects', slug, 'web');
+    const version = webVersion(web);
+    const out = prebuildDir(slug, version);
+    if (existsSync(path.join(out, 'web', '.next', 'BUILD_ID'))) return;
+    const t0 = Date.now();
+    const aside = `studio-data/runtime-build/${slug}/web`; // outside what a pull brings
+    const src = `${SANDBOX_REPO}/gen-projects/${slug}/web`;
+    const dir = `${SANDBOX_REPO}/${aside}`;
+    await m.sbx.commands.run(`rm -rf ${dir} && mkdir -p ${dir} && rsync -a --exclude node_modules --exclude .next --exclude '.env*' --exclude out --exclude .turbo --exclude .outbox ${src}/ ${dir}/ && ln -s ${src}/node_modules ${dir}/node_modules`, { timeoutMs: 120_000 });
+    for (const rel of BROWSER_FILES) {
+      const file = path.join(web, rel);
+      if (existsSync(file)) await m.sbx.files.write(`${dir}/${rel}`, browserFile(rel, readFileSync(file, 'utf8')));
+    }
+    await m.sbx.commands.run('node_modules/.bin/next build --webpack > /tmp/web-build.log 2>&1 || (tail -15 /tmp/web-build.log; exit 1); rm -rf .next/cache && rm node_modules', {
+      cwd: dir,
+      envs: { NEXT_TELEMETRY_DISABLED: '1', NEXT_PUBLIC_API_URL: '', APP_API_PROXY: 'http://localhost:3001', NODE_OPTIONS: '--max-old-space-size=6144' },
+      timeoutMs: 600_000,
+    });
+    await m.bring(aside);
+    rmSync(out, { recursive: true, force: true });
+    mkdirSync(out, { recursive: true });
+    renameSync(path.join(REPO, aside), path.join(out, 'web'));
+    for (const v of readdirSync(path.dirname(out))) if (v !== version && !v.endsWith('.building')) rmSync(path.join(path.dirname(out), v), { recursive: true, force: true });
+    this.log.log(`${slug}: website built for the browser in its sandbox in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   }
 
   async onApplicationShutdown() {
-    await Promise.all([...this.live.keys()].map((slug) => this.release(slug, { ok: false }).catch(() => undefined)));
+    // stopping: files back and paused, nothing prepared (the service has a minute at most)
+    await Promise.all([...this.live].map(([slug, l]) => { l.passed = false; l.refs = 1; return this.release(slug, { ok: false }).catch(() => undefined); }));
   }
 }

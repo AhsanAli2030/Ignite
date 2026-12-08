@@ -11,7 +11,7 @@
  * Deliberately NOT solved by making the API route public — that would mint a
  * permanent unauthenticated URL for every file an app ever stores.
  */
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+const API_URL = process.env.APP_API_PROXY || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
 export async function GET(request: Request, { params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;

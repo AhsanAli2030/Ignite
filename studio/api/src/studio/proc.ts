@@ -114,8 +114,8 @@ export function onMachine(url: string): string {
 
 /** True when something accepts connections on the port. */
 export function listening(port: number): Promise<boolean> {
-  // a job's machine is its own: nothing of this computer's is on its ports
-  if (currentMachine()) return Promise.resolve(false);
+  // a job's machine is asked at its address (a closed port answers 502 there)
+  if (currentMachine()) return statusOf(onMachine(`http://localhost:${port}/`), 3000).then((s) => s < 500, () => false);
   return new Promise((resolve) => {
     const s = net.connect({ port, host: '127.0.0.1' });
     const done = (v: boolean) => { s.destroy(); resolve(v); };

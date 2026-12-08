@@ -33,12 +33,11 @@ function readAppDatabaseUrl(): string {
   return m[1];
 }
 
-const APP_DB_URL = readAppDatabaseUrl();
-
 /** The app's server + credentials with only the database name swapped. */
 export function dbUrl(dbName: string): string {
   if (!/^edge_[a-z0-9_]+_db$/.test(dbName)) throw new Error(`refusing non-edge database name: ${dbName}`);
-  return APP_DB_URL.replace(/\/[^/?]*(\?.*)?$/, `/${dbName}$1`);
+  // (read when asked: the app checks that import this file need no database, and a build sandbox has no apps/api/.env)
+  return readAppDatabaseUrl().replace(/\/[^/?]*(\?.*)?$/, `/${dbName}$1`);
 }
 
 /** Hide credentials in anything we log or persist. */

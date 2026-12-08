@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { currentMachine } from './machine/machine';
-import { machineFor } from './machine/machines.service';
+import { currentMachine, machineScope } from './machine/machine';
+import { machineFor, runsInBrowser } from './machine/machines.service';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -116,7 +116,9 @@ export const previewEnv = (slug: string, kind: 'app' | 'site', ports: { webPort:
       DEV_ALLOWED_ORIGINS: [previewHost(), new URL(web).hostname].join(','),
       ...(origin ? { NEXT_PUBLIC_STUDIO_ORIGIN: origin } : {}),
       ...(kind === 'app' ? { AUTH_COOKIE_PREFIX: `${slug}_` } : {}),
-      ...(kind === 'app' && ports.apiPort ? { NEXT_PUBLIC_API_URL: m.url(ports.apiPort), APP_WEB_URL: `${web},http://localhost:${ports.webPort}` } : {}),
+      // its API on the web's own address (/apis, proxied inside the sandbox): the checks open it as localhost and the person at
+      // the sandbox's address, and for both the session cookies are the page's own (two e2b.app addresses are two sites)
+      ...(kind === 'app' && ports.apiPort ? { NEXT_PUBLIC_API_URL: '', APP_API_PROXY: `http://localhost:${ports.apiPort}`, APP_WEB_URL: `${web},http://localhost:${ports.webPort}` } : {}),
     };
   }
   const deployed = !!process.env.STUDIO_PREVIEW_URL?.trim();
@@ -352,7 +354,8 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     await this.stop(slug);
     const logFile = path.join(previewDir(), `${slug}.log`);
     writeFileSync(logFile, `--- ${new Date().toISOString()} start ${slug} web :${webPort} api :${apiPort}\n`);
-    if (!existsSync(path.join(GEN, slug))) return { ok: false, logTail: `gen-projects/${slug} does not exist` };
+    // (on a machine the project is there, and may not have been pulled here yet)
+    if (!currentMachine() && !existsSync(path.join(GEN, slug))) return { ok: false, logTail: `gen-projects/${slug} does not exist` };
     // its website and its API side by side, each its own group (the API reads api/.env from where it runs, as under `dev`)
     const env = previewEnv(slug, 'app', { webPort, apiPort });
     const web = spawnGroup('bun', ['--cwd', path.join('gen-projects', slug, 'web'), 'dev'], { cwd: REPO, log: logFile, env });
@@ -463,8 +466,9 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     await this.stop(slug);
     const logFile = path.join(previewDir(), `${slug}.log`);
     writeFileSync(logFile, `--- ${new Date().toISOString()} start site ${slug} web :${webPort}\n`);
-    if (!existsSync(path.join(GEN_SITES, slug))) return { ok: false, logTail: `gen-sites/${slug} does not exist` };
-    if (await listening(webPort)) return { ok: false, logTail: `Something else is already using port ${webPort}.` };
+    if (!currentMachine() && !existsSync(path.join(GEN_SITES, slug))) return { ok: false, logTail: `gen-sites/${slug} does not exist` };
+    // (a machine's ports are only this project's: what answers there is the server just stopped, on its way out)
+    if (!currentMachine() && await listening(webPort)) return { ok: false, logTail: `Something else is already using port ${webPort}.` };
     const { child } = spawnGroup('bun', ['--cwd', path.join('gen-sites', slug), 'dev'], { cwd: REPO, log: logFile, env: { STUDIO_PREVIEW: '1', ...previewEnv(slug, 'site', { webPort }) } });
     const p: Preview = { slug, pid: child.pid!, webPort, apiPort: 0, startedAt: Date.now(), lastSeen: Date.now() };
     this.running.set(slug, p);
@@ -495,6 +499,11 @@ export class PreviewService implements OnModuleInit, OnApplicationShutdown {
     const job = await this.prisma.buildJob.findFirst({ where: { projectId, status: 'PASSED' }, orderBy: { number: 'desc' } });
     if (!job) return { ok: false, logTail: 'Nothing has been built yet' };
     if (this.isRunning(slug)) { this.touch(slug); return { ok: true, logTail: '' }; }
+    // builds in sandboxes: a job's preview starts in its sandbox; between jobs the project runs in the person's browser,
+    // never as servers on this one
+    const m = machineFor(slug);
+    if (m) return machineScope.run(m, () => (kind === 'SITE' ? this.startSite(slug, job.webPort) : this.start(slug, job.webPort, job.apiPort)));
+    if (runsInBrowser(kind, slug)) return { ok: false, logTail: 'This project runs in your browser: use “Run in your browser”.' };
     // Already up outside Studio (started by hand): starting it again would only collide on the ports.
     if (await this.reachable(job.webPort)) return { ok: true, logTail: '' };
     return kind === 'SITE' ? this.startSite(slug, job.webPort) : this.start(slug, job.webPort, job.apiPort);

@@ -816,10 +816,21 @@ export class JobsService implements OnApplicationShutdown {
     return this.view(job, p.slug);
   }
 
+  /** For an app's Build: the project's latest plan (a Spec that is not a change), when it stopped without passing. */
+  private async unfinishedPlan(j: { kind: string; projectId: string; project: { kind: string } }) {
+    if (j.kind !== 'BUILD' || j.project.kind === 'SITE') return null;
+    const plan = await this.prisma.buildJob.findFirst({ where: { projectId: j.projectId, kind: 'SPEC', prompt: null }, orderBy: { number: 'desc' } });
+    return plan && (plan.status === 'FAILED' || plan.status === 'CANCELLED') ? plan : null;
+  }
+
   /** Runs a job again: a Spec job as itself (the same change, if it was one), a Build from the latest approved brief. */
   async retry(user: AuthUser, id: string) {
-    const j = await this.find(user, id);
+    let j = await this.find(user, id);
     assertWritable(j.project);
+    // an app's Build again when its plan never finished is the plan again (and, in one run, its Build with it): a Build
+    // alone would have no data model to build from
+    const plan = await this.unfinishedPlan(j);
+    if (plan) j = { ...plan, project: j.project };
     if (j.kind === 'EXPLORE') return this.exploreAgain(user, j.project, {});
     // a look that failed is made again for the Brief as it is now (nothing when it still fits, or one is being made)
     if (j.kind === 'LOOK') {
@@ -850,6 +861,7 @@ export class JobsService implements OnApplicationShutdown {
   async continue(user: AuthUser, id: string) {
     const j = await this.find(user, id);
     assertWritable(j.project);
+    if (await this.unfinishedPlan(j)) return this.retry(user, id);
     await this.assertIdle(j.projectId);
     // a website's build keeps every section that is written and unchanged (its writers skip them), so going on is building it
     // again from the plan it was built from: only the project's latest build, that stopped

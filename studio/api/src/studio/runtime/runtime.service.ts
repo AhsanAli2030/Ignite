@@ -19,6 +19,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { DATA, GEN, GEN_SITES, BUILDER_DIR, REPO } from '../paths';
 import { spawnGroup } from '../proc';
+import { runner } from '../machine/machine';
 
 const run = promisify(execFile);
 
@@ -32,6 +33,58 @@ const isText = (name: string, buf: Buffer) =>
   /\.(tsx?|jsx?|mjs|cjs|json|css|md|txt|svg|html|xml|yml|yaml|prisma|sql)$|^\.env$|^[^.]+$/.test(name) && !buf.includes(0);
 
 export type RuntimeKind = 'app' | 'site';
+
+/** This version of a web side's files (names, sizes and times, not their bytes: cheap enough to ask on every visit). */
+export function webVersion(dir: string): string {
+  const h = createHash('sha256').update('prebuild-v2\0');
+  const visit = (d: string, rel: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (SKIP.has(e.name) || e.name.startsWith('.env')) continue;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) visit(p, r);
+      else if (e.isFile()) { const st = fs.statSync(p); h.update(`${r}\0${st.size}\0${Math.floor(st.mtimeMs)}\0`); }
+    }
+  };
+  visit(dir, '');
+  return h.digest('hex').slice(0, 16);
+}
+
+/** Where a project's web side built for production is kept, by version. */
+export const prebuildDir = (slug: string, version: string) => path.join(RUNTIME, 'projects', slug, 'prebuilt', version);
+
+/**
+ * A file of an app's website as the browser runs it: its API on the web's own address (an app generated before the base
+ * project had this gets it here, and in the browser only).
+ */
+export function browserFile(rel: string, text: string): string {
+  if (rel === 'next.config.ts') return proxiedConfig(text);
+  if (rel === 'src/lib/services/api-client.ts') {
+    return text.replace("constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') {",
+      "constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_URL === '' && typeof window !== 'undefined' ? window.location.origin : process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') {");
+  }
+  if (/^src\/app\/api\/.*route\.ts$/.test(rel)) return text.replace('const API_URL = process.env.NEXT_PUBLIC_API_URL ??', 'const API_URL = process.env.APP_API_PROXY ||');
+  return text;
+}
+
+/** The files of an app's website that `browserFile` may change. */
+export const BROWSER_FILES = ['next.config.ts', 'src/lib/services/api-client.ts', 'src/app/api/files/[key]/route.ts', 'src/app/api/attachments/[id]/route.ts'];
+
+/**
+ * An app's compiled API as the browser runs it: there the app is in a frame of another site, where a `lax` session cookie
+ * is never sent back.
+ */
+export const framedCookies = (js: string): string => js.replace(/sameSite:\s*['"]lax['"],\s*secure(?:\s*:\s*[\w.]+(?:\(\))?)?\s*,/g, "sameSite: 'none', secure: true, partitioned: true,");
+
+/**
+ * An app's next.config with its API proxied to on the web's own address (/apis → the API's port), so its session cookies and
+ * calls work as in a deployment.
+ */
+export function proxiedConfig(text: string): string {
+  const marker = 'const nextConfig: NextConfig = {';
+  if (!text.includes(marker) || text.includes('APP_API_PROXY')) return text;
+  return text.replace(marker, `${marker}\n  async rewrites() { return process.env.APP_API_PROXY ? [{ source: '/apis/:path*', destination: \`\${process.env.APP_API_PROXY}/apis/:path*\` }] : []; },`);
+}
 export interface FileTree {
   [name: string]: { directory: FileTree } | { file: { contents: string } | { b64: string } };
 }
@@ -124,26 +177,6 @@ export class RuntimeService {
     return kind === 'site' ? root : path.join(root, 'web');
   }
 
-  /** This version of the web side's files (names, sizes and times, not their bytes: cheap enough to ask on every visit). */
-  private webVersion(dir: string): string {
-    const h = createHash('sha256').update('prebuild-v1\0');
-    const visit = (d: string, rel: string) => {
-      for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-        if (SKIP.has(e.name) || e.name.startsWith('.env')) continue;
-        const r = rel ? `${rel}/${e.name}` : e.name;
-        const p = path.join(d, e.name);
-        if (e.isDirectory()) visit(p, r);
-        else if (e.isFile()) { const st = fs.statSync(p); h.update(`${r}\0${st.size}\0${Math.floor(st.mtimeMs)}\0`); }
-      }
-    };
-    visit(dir, '');
-    return h.digest('hex').slice(0, 16);
-  }
-
-  private prebuildDir(slug: string, version: string) {
-    return path.join(RUNTIME, 'projects', slug, 'prebuilt', version);
-  }
-
   /**
    * Whether this version of the project's web side is built for the browser. One that isn't is started building in the background (one build at a time on
    * this server), so the next visit has it; older versions are removed once a newer one is built. Never throws: a project that can't be built runs `next dev`.
@@ -152,10 +185,12 @@ export class RuntimeService {
     if (process.env.STUDIO_RUNTIME_PREBUILD === 'off') return false;
     let version: string, out: string;
     try {
-      version = this.webVersion(this.webDir(kind, slug));
-      out = this.prebuildDir(slug, version);
+      version = webVersion(this.webDir(kind, slug));
+      out = prebuildDir(slug, version);
     } catch { return false; }
     if (fs.existsSync(path.join(out, 'web', '.next', 'BUILD_ID'))) return true;
+    // an app built in a sandbox has no packages here: it is built there (machines.service.ts prepareRuntime)
+    if (kind === 'app' && runner() === 'e2b' && !fs.existsSync(path.join(this.webDir(kind, slug), 'node_modules'))) return false;
     const key = `${slug}:${version}`;
     if (this.prebuilding.has(key) || this.prebuildErrors.get(slug) === version) return false;
     const turn = this.prebuildQueue.then(() => this.buildWeb(kind, slug, version, out));
@@ -179,8 +214,13 @@ export class RuntimeService {
     fs.rmSync(aside, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
     fs.cpSync(src, dir, { recursive: true, filter: (f) => { const n = path.basename(f); return f === src || !(SKIP.has(n) || n.startsWith('.env')); } });
-    fs.symlinkSync(path.join(src, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
-    if (kind === 'app') this.proxyApi(path.join(dir, 'next.config.ts'));
+    // (a website written in a sandbox came without its packages: they are the kit's, as the scaffold links them)
+    const own = path.join(src, 'node_modules');
+    fs.symlinkSync(kind === 'site' && !fs.existsSync(own) ? path.join(REPO, 'studio', 'sitekit', 'node_modules') : own, path.join(dir, 'node_modules'), 'dir');
+    for (const rel of kind === 'app' ? BROWSER_FILES : []) {
+      const file = path.join(dir, rel);
+      if (fs.existsSync(file)) fs.writeFileSync(file, browserFile(rel, fs.readFileSync(file, 'utf8')));
+    }
     // (an app's calls to its API go to the web's own address inside the container, proxied to the API: set when it is built, as `next build` keeps rewrites)
     const env = { ...process.env, NEXT_TELEMETRY_DISABLED: '1', ...(kind === 'app' ? { NEXT_PUBLIC_API_URL: '', APP_API_PROXY: `http://localhost:3001` } : {}) };
     this.log.log(`${slug}: building ${kind === 'site' ? 'the website' : 'the app'} for the browser (${version})`);
@@ -197,20 +237,10 @@ export class RuntimeService {
     for (const v of fs.existsSync(dir) ? fs.readdirSync(dir) : []) if (v !== keep && !v.endsWith('.building')) fs.rmSync(path.join(dir, v), { recursive: true, force: true });
   }
 
-  /** An app's next.config with its API proxied to on the web's own address (/apis → the API's port), so its session cookies and calls work as in a deployment. */
-  private proxyApi(file: string) {
-    if (!fs.existsSync(file)) return;
-    const text = fs.readFileSync(file, 'utf8');
-    const marker = 'const nextConfig: NextConfig = {';
-    if (text.includes(marker) && !text.includes('APP_API_PROXY')) {
-      fs.writeFileSync(file, text.replace(marker, `${marker}\n  async rewrites() { return process.env.APP_API_PROXY ? [{ source: '/apis/:path*', destination: \`\${process.env.APP_API_PROXY}/apis/:path*\` }] : []; },`));
-    }
-  }
-
   /** The built web side for this version, as the page mounts it (its sources and `.next`, without what only a build reads), or null. */
   private prebuiltTree(kind: RuntimeKind, slug: string): FileTree | null {
     if (process.env.STUDIO_RUNTIME_PREBUILD === 'off') return null;
-    const dir = path.join(this.prebuildDir(slug, this.webVersion(this.webDir(kind, slug))), 'web');
+    const dir = path.join(prebuildDir(slug, webVersion(this.webDir(kind, slug))), 'web');
     if (!fs.existsSync(path.join(dir, '.next', 'BUILD_ID'))) return null;
     const NOT = new Set(['cache', 'trace', 'types', 'diagnostics']);
     return this.walk(dir, (n, rel) => n === 'node_modules' || (rel.startsWith('.next/') && rel.split('/').length === 2 && NOT.has(n)) || n.endsWith('.map'));
@@ -280,7 +310,7 @@ export class RuntimeService {
 
     const api = path.join(root, 'api');
     const main = path.join(api, 'dist', 'main.js');
-    if (process.env.STUDIO_RUNNER === 'e2b') {
+    if (runner() === 'e2b') {
       if (!fs.existsSync(main)) throw new BadRequestException('This app is still being prepared for the browser. Try again when its build has finished.');
     } else if (!fs.existsSync(main) || fs.statSync(main).mtimeMs < this.newest(path.join(api, 'src'))) {
       this.log.log(`${slug}: building the API for the browser runtime …`);
@@ -290,17 +320,25 @@ export class RuntimeService {
     const web = built ?? this.walk(path.join(root, 'web'), (n) => SKIP.has(n) || n === '.env');
     // its API answers on the web's own address inside the container (/apis → the API's port): one origin, so its
     // session cookies and calls work as in a deployment (a prebuilt web has it already)
-    const cfg = built ? undefined : web['next.config.ts'];
-    if (cfg && 'file' in cfg && 'contents' in cfg.file) {
-      const marker = 'const nextConfig: NextConfig = {';
-      if (cfg.file.contents.includes(marker)) {
-        cfg.file.contents = cfg.file.contents.replace(marker, `${marker}\n  async rewrites() { return process.env.APP_API_PROXY ? [{ source: '/apis/:path*', destination: \`\${process.env.APP_API_PROXY}/apis/:path*\` }] : []; },`);
-      }
+    for (const rel of built ? [] : BROWSER_FILES) {
+      const parts = rel.split('/');
+      let at: FileTree | undefined = web;
+      for (const dir of parts.slice(0, -1)) { const n: FileTree[string] | undefined = at?.[dir]; at = n && 'directory' in n ? n.directory : undefined; }
+      const n = at?.[parts.at(-1)!];
+      if (n && 'file' in n && 'contents' in n.file) n.file.contents = browserFile(rel, n.file.contents);
     }
+    const apiDist = this.walk(path.join(api, 'dist'), (n) => n.endsWith('.map') || n.endsWith('.d.ts') || n.endsWith('.tsbuildinfo'));
+    const framed = (t: FileTree) => {
+      for (const [name, n] of Object.entries(t)) {
+        if ('directory' in n) framed(n.directory);
+        else if (name.endsWith('.js') && 'contents' in n.file) n.file.contents = framedCookies(n.file.contents);
+      }
+    };
+    framed(apiDist);
     const apiTree: FileTree = {
       'package.json': { file: { contents: fs.readFileSync(path.join(api, 'package.json'), 'utf8') } },
       '.env': { file: { contents: fs.readFileSync(path.join(api, '.env'), 'utf8') } },
-      dist: { directory: this.walk(path.join(api, 'dist'), (n) => n.endsWith('.map') || n.endsWith('.d.ts') || n.endsWith('.tsbuildinfo')) },
+      dist: { directory: apiDist },
     };
     return { web: { directory: web }, api: { directory: apiTree } };
   }

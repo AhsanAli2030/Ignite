@@ -29,7 +29,11 @@ import { fromExit, readStop, resumeInfo, stopInfo, stopReason, stopSummary, type
  * The environment of the QA crawl: this process's (the crawl needs the shell and the browser's place), with the API credentials blanked.
  * The crawl never calls Claude, and the key reaches only a Claude child that is meant to have it.
  */
-export const crawlEnv = (playwright?: string): NodeJS.ProcessEnv => ({ ...process.env, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '', ...(playwright ? { EDGE_PLAYWRIGHT: playwright } : {}) });
+export const crawlEnv = (playwright?: string): NodeJS.ProcessEnv => ({
+  // in a sandbox it gets only what it reads: Studio's settings and secrets stay on this computer (childEnv adds the basics)
+  ...(currentMachine() ? {} : { ...process.env, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '' }),
+  ...(playwright ? { EDGE_PLAYWRIGHT: playwright } : {}),
+});
 
 /** The pictures a build launched before taking (build-shots.ts `--owed`), taken after its `done`. */
 /**
@@ -205,14 +209,17 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Work that outlives its job's own promise (a companion run, the checks after done): holds the job's machine while it runs. */
-  private held<T>(slug: string, work: Promise<T>): Promise<T> {
-    if (!currentMachine() || !this.machines.retain(slug)) return work;
-    return work.finally(() => this.machines.release(slug, { ok: true }));
+  private held<T>(slug: string, work: Promise<T>, jobId?: string): Promise<T> {
+    if (!currentMachine() || !this.machines.retain(slug, jobId)) return work;
+    return work.finally(async () => {
+      const row = jobId ? await this.prisma.buildJob.findUnique({ where: { id: jobId }, select: { status: true } }).catch(() => null) : null;
+      await this.machines.release(slug, { ok: row?.status === 'PASSED' });
+    });
   }
 
   async onModuleInit() {
     // a website's one-run Build is started by its Plan, beside the queue: it is a run like any other here
-    this.sites.onCompanion = (run, done) => { this.runs.set(run.id, run); void this.held(run.slug, done.finally(() => this.runs.delete(run.id))); };
+    this.sites.onCompanion = (run, done) => { this.runs.set(run.id, run); void this.held(run.slug, done.finally(() => this.runs.delete(run.id)), run.id); };
     this.jobs.onCancel = (id, reason) => this.cancel(id, reason);
     // (a job queued starts now, not up to two seconds later at the next poll: Approve's Plan and Build at once)
     this.jobs.onQueued = () => { setTimeout(() => void this.poll(), 50); };
@@ -426,6 +433,11 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
     try {
       const problem = claudeProblem();
       if (problem) throw new BuildStop(problem, 'Not started: Claude access isn’t set up.', 'setup');
+      // a plan that never finished has no data model to build from (a Build following its Spec waits for it itself)
+      if (!run.follow && run.frozen) {
+        const plan = await this.prisma.buildJob.findFirst({ where: { projectId: run.projectId, kind: 'SPEC', prompt: null }, orderBy: { number: 'desc' }, select: { status: true } });
+        if (plan && plan.status !== 'PASSED') throw new BuildStop('The spec didn’t finish: run it again before building.', undefined, 'spec');
+      }
       if (!existsSync(BUILDER_ENTRY)) throw new BuildStop('The builder (studio/builder/src/builder.ts) is not installed.');
       writeFileSync(path.join(jobDir(run.id), 'brief.json'), JSON.stringify(run.brief, null, 2));
 
@@ -624,7 +636,7 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       const b = new Run(row.id, spec.projectId, spec.slug, brief, row.webPort, row.apiPort, await this.settings.limits(), 'BUILD', null, true, spec.id, null);
       b.follow = dir;
       this.runs.set(row.id, b);
-      void this.held(spec.slug, this.execute(b).finally(() => this.runs.delete(row.id)));
+      void this.held(spec.slug, this.execute(b).finally(() => this.runs.delete(row.id)), row.id);
       await this.emit(spec, { type: 'note', text: `Build #${row.number} follows this run: each page is written as soon as its map is ready` });
     } catch (e) {
       this.log.warn(`the build of ${spec.slug} couldn't start beside its spec: ${(e as Error).message}`);
@@ -849,6 +861,8 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
       this.assets.syncAppMedia(run.slug);
       copyFileSync(manifest, before);
       writeFileSync(path.join(dir, 'brief.json'), JSON.stringify(run.brief, null, 2));
+      // a sandbox has no app running yet (here its preview is up already): started first, for the pictures before and after
+      if (currentMachine()) await this.preview.start(run.slug, run.webPort, run.apiPort, { welcome: false, snap: false, stop: () => run.cancelled });
       if (run.ref) {
         const saved = path.join(jobDir(run.ref), 'manifest.before.json');
         if (!existsSync(saved)) throw new BuildStop('That change can’t be undone any more.');

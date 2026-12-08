@@ -49,6 +49,29 @@ export async function ensureWebPackages(root: string): Promise<void> {
  * this gets it when it is next generated. Returns true when the config changed (the dev server restarts itself on it).
  */
 export function ensureWebConfig(root: string): boolean {
+  const proxied = ensureSameOrigin(root);
+  return ensureNoDevBadge(root) || proxied;
+}
+
+/** The base project's same-origin API support (apps/web), for a project made before it had it. */
+function ensureSameOrigin(root: string): boolean {
+  const swap = (rel: string, from: string | RegExp, to: string, done: string) => {
+    const file = join(root, 'web', rel);
+    if (!existsSync(file)) return false;
+    const src = readFileSync(file, 'utf8');
+    const next = src.includes(done) ? src : src.replace(from, to);
+    if (next === src) return false;
+    writeFileSync(file, next, 'utf8');
+    console.log(`  config:  web/${rel}: API on the web's own address when asked`);
+    return true;
+  };
+  const config = swap('next.config.ts', 'const nextConfig: NextConfig = {\n', "const nextConfig: NextConfig = {\n  async rewrites() { return process.env.APP_API_PROXY ? [{ source: '/apis/:path*', destination: `${process.env.APP_API_PROXY}/apis/:path*` }] : []; },\n", 'APP_API_PROXY');
+  const client = swap(join('src', 'lib', 'services', 'api-client.ts'), "constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') {",
+    "constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_URL === '' && typeof window !== 'undefined' ? window.location.origin : process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000') {", 'window.location.origin :');
+  return config || client;
+}
+
+function ensureNoDevBadge(root: string): boolean {
   const file = join(root, 'web', 'next.config.ts');
   if (!existsSync(file)) return false;
   const src = readFileSync(file, 'utf8');

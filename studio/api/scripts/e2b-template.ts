@@ -4,7 +4,7 @@
  *
  *   bun run e2b:template            (from the repo root; E2B_API_KEY from studio/api/.env)
  *
- * Only the files git knows (tracked, or new and not ignored) are uploaded, never project data (specs, gen-projects,
+ * Only the files git knows (tracked, or new and not ignored) are uploaded, never project data (uncommitted specs, gen-projects,
  * gen-sites, site-specs, studio-data) or research folders: each sandbox gets its project's files when a job starts.
  * Rebuild when the builders, the generator, the kits or the packages change.
  */
@@ -18,7 +18,8 @@ import { CODE_FILE, codeVersion } from '../src/studio/machine/code-version';
 
 export const TEMPLATE = process.env.STUDIO_E2B_TEMPLATE || 'studio-builder';
 const REPO = path.resolve(__dirname, '..', '..', '..');
-const SKIP = /^(gen-projects|gen-sites|specs|site-specs|studio-data|site-research|template)\//;
+// (of `template/`, the module list is needed: the generator strips those modules from the project it copies)
+const SKIP = /^(gen-projects|gen-sites|specs|site-specs|studio-data|site-research)\/|^template\/(?!(modules|shared)\/)/;
 const BUN = '1.3.14';
 
 function stage(): string {
@@ -26,7 +27,11 @@ function stage(): string {
   const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { cwd: REPO, maxBuffer: 64 * 1048576 })
     .toString()
     .split('\n')
-    .filter((f) => f && !SKIP.test(f) && fs.existsSync(path.join(REPO, f)) && fs.statSync(path.join(REPO, f)).isFile());
+    // the committed specs too: the builders read them as examples and as the library of looks (without them a Spec run
+    // stopped at its first example, 2026-12-08); a project's own, uncommitted spec still goes with its job
+    .concat(execFileSync('git', ['ls-files', 'specs'], { cwd: REPO, maxBuffer: 64 * 1048576 }).toString().split('\n').map((f) => (f ? `+${f}` : '')))
+    .map((f) => (f.startsWith('+') ? f.slice(1) : SKIP.test(f) ? '' : f))
+    .filter((f) => f && fs.existsSync(path.join(REPO, f)) && fs.statSync(path.join(REPO, f)).isFile());
   const list = path.join(dir, '.files');
   fs.writeFileSync(list, files.join('\n'));
   fs.mkdirSync(path.join(dir, 'studio'));

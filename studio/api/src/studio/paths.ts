@@ -4,6 +4,7 @@
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { currentMachine } from './machine/machine';
 
 function findRepo(): string {
   let dir = __dirname;
@@ -112,6 +113,8 @@ export const withKey = (forInterview: boolean) => claudeAuth() === 'api-key' || 
 /** A reason Claude can't run in the chosen mode, or null. `forInterview`: asked for the interview, the only part that needs the key in `interview-key`. */
 export function claudeProblem(forInterview = false): string | null {
   if (withKey(forInterview) && !anthropicKey()) return `STUDIO_CLAUDE_AUTH is ${claudeAuth()} but ANTHROPIC_API_KEY is missing from studio/api/.env.`;
+  // a job in a sandbox has no Claude login of its own
+  if (currentMachine() && !withKey(forInterview) && !process.env.CLAUDE_CODE_OAUTH_TOKEN) return 'Builds run in E2B sandboxes, which can’t use this computer’s Claude login: set CLAUDE_CODE_OAUTH_TOKEN (claude setup-token), or STUDIO_CLAUDE_AUTH=api-key with ANTHROPIC_API_KEY, in studio/api/.env.';
   return null;
 }
 

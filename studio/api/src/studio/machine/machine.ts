@@ -30,8 +30,14 @@ export interface Machine {
   /** Files this computer changed, sent to the machine (before each process starts). */
   push(): Promise<void>;
   /** Files the machine changed, brought to this computer. */
-  pull(opts?: { final?: boolean }): Promise<void>;
+  pull(): Promise<void>;
 }
+
+/**
+ * Where builds run, read when asked (not when this file is loaded: studio/api/.env is loaded after the imports, so a
+ * value read at load time was always "local" on the server, 2026-12-01).
+ */
+export const runner = (): 'e2b' | 'local' => (process.env.STUDIO_RUNNER === 'e2b' ? 'e2b' : 'local');
 
 /** The machine of the job running in this async context, if any. */
 export const machineScope = new AsyncLocalStorage<Machine>();
