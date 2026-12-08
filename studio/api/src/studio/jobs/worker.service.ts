@@ -488,7 +488,9 @@ export class WorkerService implements OnModuleInit, OnApplicationShutdown {
           .then(() => this.jobs.emit(run.id, { type: 'late.done' }))
           .catch(() => undefined)
           .finally(() => this.late.delete(run.id))
-          .then(() => this.qa(run))
+          // (in a sandbox the app can't be opened until these end and it is prepared for the browser: with quality checks off,
+          // the crawl and the journeys are left out there)
+          .then(() => (currentMachine() && process.env.STUDIO_QUALITY === 'off' ? undefined : this.qa(run)))
           .finally(() => this.finishing.delete(run.slug)));
       }
     } catch (e) {

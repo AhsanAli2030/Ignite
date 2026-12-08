@@ -18,7 +18,7 @@ import { Sandbox } from 'e2b';
 import { PrismaService } from '../../prisma/prisma.service';
 import { REPO } from '../paths';
 import { E2BMachine, SANDBOX_REPO } from './e2b-machine';
-import { runner, type Machine } from './machine';
+import { machineScope, runner, type Machine } from './machine';
 import { BROWSER_FILES, browserFile, prebuildDir, RuntimeService, webVersion } from '../runtime/runtime.service';
 import { CODE_FILE, codeVersion } from './code-version';
 
@@ -119,7 +119,8 @@ export class MachinesService implements OnApplicationShutdown, OnModuleInit {
       await l.m.pull();
       if (l.passed && l.kind === 'APP' && this.pglite(slug)) await this.prepareRuntime(l.m, slug);
       // its packages bundled for the browser now (once per set of packages), so opening it doesn't wait for that
-      if (l.passed && (l.kind === 'SITE' || this.pglite(slug))) this.runtime?.buildKit(l.kind === 'SITE' ? 'site' : 'app', slug);
+      // (outside the job's scope: it is this computer's work, and the sandbox is about to be paused)
+      if (l.passed && (l.kind === 'SITE' || this.pglite(slug))) machineScope.exit(() => this.runtime?.buildKit(l.kind === 'SITE' ? 'site' : 'app', slug));
     } catch (e) {
       this.log.warn(`${slug}: ending the sandbox's job: ${(e as Error).message}`);
     } finally {
