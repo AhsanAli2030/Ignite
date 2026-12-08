@@ -57,6 +57,19 @@ A paused sandbox made from older code (the template was rebuilt since) is replac
 | Cancel | `killGroup` stops the process tree in the sandbox (0 left) |
 | App view | "Your website runs in your browser" + Open website |
 
+### The App tab hands over without a visible change
+
+When a job is done the sandbox keeps serving the app while its browser copy is prepared (API built, database dumped by the
+running API, website built for production; about a minute). The App tab starts the copy behind the frame, opens the same
+page as the same demo person, and switches when the copy has drawn it; only then is the sandbox paused (`handover`), or
+after 3 minutes, or at once when nobody has the project open. A change goes back to the sandbox: the copy's data is saved
+first, the copy stays on screen until the sandbox answers, and the new version's copy takes over when the change is done.
+"Open in a new tab" waits until the copy runs. This needs Studio's pages cross-origin isolated (`STUDIO_ISOLATED=1`, set by
+deploy.sh with E2B); previews say they may be framed (`STUDIO_FRAMED`), and API pictures are asked for with the session.
+Every app shares one browser package bundle (the base project's packages plus every optional one), made when Studio starts.
+It is too large to pack on the 8 GB server: build it on a bigger machine (`kit-build.ts`) and copy it to
+`studio-data/runtime/kits/<key>` (the gzip files, `kit.json`, and empty files in place of the raw chunks).
+
 ### Tested end to end (2026-12-08, Mac as the core, template `studio-builder-dev`)
 
 - Website: interview → Look, Plan and Build in a sandbox (about 2 min) → running in the browser.
