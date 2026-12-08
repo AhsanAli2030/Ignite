@@ -93,8 +93,9 @@ export function studioOriginEnv(): Record<string, string> {
 }
 
 /** This version of a web side's files (names, sizes and times, not their bytes: cheap enough to ask on every visit). */
-export function webVersion(dir: string): string {
-  const h = createHash('sha256').update('prebuild-v3\0').update(studioOriginEnv().NEXT_PUBLIC_STUDIO_ORIGIN ?? '').update('\0');
+export function webVersion(dir: string, legacy = false): string {
+  // (legacy: as it was named before Studio's address was built in; such a build works, without the bridge, until the next one)
+  const h = legacy ? createHash('sha256').update('prebuild-v2\0') : createHash('sha256').update('prebuild-v3\0').update(studioOriginEnv().NEXT_PUBLIC_STUDIO_ORIGIN ?? '').update('\0');
   const visit = (d: string, rel: string) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (SKIP.has(e.name) || e.name.startsWith('.env')) continue;
@@ -247,6 +248,7 @@ export class RuntimeService {
       out = prebuildDir(slug, version);
     } catch { return false; }
     if (fs.existsSync(path.join(out, 'web', '.next', 'BUILD_ID'))) return true;
+    try { if (fs.existsSync(path.join(prebuildDir(slug, webVersion(this.webDir(kind, slug), true)), 'web', '.next', 'BUILD_ID'))) return true; } catch { /* none */ }
     // an app built in a sandbox has no packages here: it is built there (machines.service.ts prepareRuntime)
     if (kind === 'app' && runner() === 'e2b' && !fs.existsSync(path.join(this.webDir(kind, slug), 'node_modules'))) return false;
     const key = `${slug}:${version}`;
@@ -298,7 +300,8 @@ export class RuntimeService {
   /** The built web side for this version, as the page mounts it (its sources and `.next`, without what only a build reads), or null. */
   private prebuiltTree(kind: RuntimeKind, slug: string): FileTree | null {
     if (process.env.STUDIO_RUNTIME_PREBUILD === 'off') return null;
-    const dir = path.join(prebuildDir(slug, webVersion(this.webDir(kind, slug))), 'web');
+    let dir = path.join(prebuildDir(slug, webVersion(this.webDir(kind, slug))), 'web');
+    if (!fs.existsSync(path.join(dir, '.next', 'BUILD_ID'))) dir = path.join(prebuildDir(slug, webVersion(this.webDir(kind, slug), true)), 'web');
     if (!fs.existsSync(path.join(dir, '.next', 'BUILD_ID'))) return null;
     const NOT = new Set(['cache', 'trace', 'types', 'diagnostics']);
     return this.walk(dir, (n, rel) => n === 'node_modules' || (rel.startsWith('.next/') && rel.split('/').length === 2 && NOT.has(n)) || n.endsWith('.map'));
