@@ -38,7 +38,8 @@ esac
 step() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 
 # apt: ask nothing, and only list (never restart by itself) services that use an updated library
-apt_install() { sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y "$@"; }
+# (a fresh server installs its first updates at boot: wait up to 10 minutes for them instead of failing)
+apt_install() { sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Lock::Timeout=600 install -y "$@"; }
 
 step "Free disk space"
 need_gb=12

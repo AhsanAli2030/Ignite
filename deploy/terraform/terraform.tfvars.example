@@ -1,0 +1,21 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. AWS credentials come from your environment (aws configure,
+# AWS_PROFILE, or AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY).
+
+region         = "ap-south-1"
+instance_type  = "t3.large"
+ubuntu_version = "26.04"
+disk_gb        = 60
+
+# the key you log in with: its public half here, its private half's path for the restore
+ssh_public_key       = "ssh-ed25519 AAAA... you@laptop"
+ssh_private_key_path = "~/.ssh/id_ed25519"
+# narrow SSH to your own address: curl -s https://api.ipify.org
+ssh_cidrs = ["0.0.0.0/0"]
+
+# empty: https://studio.<elastic-ip>.sslip.io; or your own domain on Cloudflare (see docs/studio-deployment-guide.md)
+domain = ""
+
+# the folder deploy/backup-server.sh wrote; empty makes only the server
+backup_dir = "~/studio-server-backup-20261210"
+# restore_latest = true   # the branch's newest commit instead of the one the old server ran
+# restore_test   = true   # a test copy that never touches the real E2B sandboxes
