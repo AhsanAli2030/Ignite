@@ -43,7 +43,7 @@ test.describe('the characters', () => {
   test('both are on one line with nothing drawn around them, each named, the one in use marked and brought forward', async ({ page }) => {
     const errors = consoleErrors(page);
     await open(page);
-    await expect(page.locator('.s-chars__place')).toHaveCount(2);
+    await expect(page.locator('.s-chars__place')).toHaveCount(3);
     await expect(page.locator('.s-chars__name')).toHaveText(['Gather', 'Bisque']);   // Cinder is not offered: it is only where 3D cannot be drawn
     await expect(place(page, 'gather')).toHaveAttribute('aria-current', 'true');
     await expect(page.locator('.s-chars__whoname')).toContainText('Gather');
@@ -176,7 +176,7 @@ test.describe('the characters', () => {
     await isShown(page, CINDER);
     expect(await shown(page, CREATURE), 'the older switch: no creature on the page').toBe(false);
     await open(page);
-    await expect(page.locator('.s-chars__place')).toHaveCount(2);   // Cinder is not offered, though it is what the page shows
+    await expect(page.locator('.s-chars__place')).toHaveCount(3);   // Cinder is not offered, though it is what the page shows
     await expect(page.locator('.s-chars__place[aria-current]')).toHaveCount(0);
     await expect(page.locator('.s-chars__inuse')).toHaveCount(0);
     await expect(page.locator('.s-chars__whoname')).toContainText('Gather');   // brought forward, not in use
@@ -206,9 +206,14 @@ test.describe('the characters', () => {
     await expect(place(page, 'bisque')).toBeFocused();
     await expect(page.locator('.s-chars__whoname')).toHaveText('BisqueGlazed clay');
     await page.keyboard.press('ArrowRight');
+    await expect(place(page, 'flare')).toBeFocused();
+    await expect(page.locator('.s-chars__whoname')).toHaveText('FlareLiving flame');
+    await page.keyboard.press('ArrowRight');
     await expect(place(page, 'gather')).toBeFocused();   // round the end
     await page.keyboard.press('ArrowLeft');
-    await expect(place(page, 'bisque')).toBeFocused();   // and round the start
+    await expect(place(page, 'flare')).toBeFocused();   // and round the start
+    await page.keyboard.press('ArrowLeft');
+    await expect(place(page, 'bisque')).toBeFocused();
     await page.keyboard.press('Enter');
     expect(await chosen(page)).toBe('bisque');
     await expect(place(page, 'bisque')).toHaveAttribute('aria-current', 'true');

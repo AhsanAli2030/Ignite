@@ -9,3 +9,6 @@
    on its ring reads as light beside the body as it did there (spec §11.6); a shot is the thought it was, so it keeps the same glow */
 .s-spark[data-shape="dab"] { border-radius: 46% 54% 58% 42% / 56% 44% 56% 44%; }
 .s-spark--head[data-shape="dab"] { background: var(--spark); box-shadow: 0 0 0 1.5px var(--ember), 0 0 12px 3px var(--ember); }
+/* Flare: a small tongue of fire, pointed at the top, gold at its heart (`--tint`: its own gold, set by sparks.ts `sparkEl`) */
+.s-spark[data-shape="flame"] { border-radius: 50% 50% 50% 50% / 68% 68% 32% 32%; background: radial-gradient(circle at 50% 66%, var(--tint, var(--amber)) 0 34%, var(--ember) 100%); }
+.s-spark--head[data-shape="flame"] { background: radial-gradient(circle at 50% 66%, #fff 0 14%, var(--spark) 34%, var(--tint, var(--amber)) 62%, var(--ember) 100%); box-shadow: 0 0 0 1.5px var(--ember), 0 0 16px 4px var(--ember); }

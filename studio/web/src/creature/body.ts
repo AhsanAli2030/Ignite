@@ -248,4 +248,4 @@ export interface CreatureBody {
 
 /** A registered body, or a function that makes one (it may load a model first). */
 export type BodyFactory = () => CreatureBody | Promise<CreatureBody>;
-export type CreatureName = 'bisque' | 'gather';
+export type CreatureName = 'bisque' | 'gather' | 'flare';

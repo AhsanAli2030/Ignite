@@ -105,7 +105,7 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       /** Where it stands: px from the canvas's left, and the line it stands on, px from the canvas's top; how far it is from there, px (x right, y up); how large it is drawn. */
       slot: 0, line: 0, pos: M.point({ damping: .82, response: .5 }), size: M.spring({ value: 1, response: .32, damping: .8 }),
       hopAt: 0, away: false, spin: 0, burst: 0, heat: 0, mood: 'idle' as DriveMood,
-      /** Left alone (emote.ts): its ladder (the second's clock .9 s longer, so the two do not doze in step), its picker, where it is on it, and the emote playing. */
+      /** Left alone (emote.ts): its ladder (each one's clock .9 s longer than the one before, so they do not doze in step), its picker, where it is on it, and the emote playing. */
       lad: ladder(() => DOZE_MS + i * 900, CLOCK), pick: picker(body.emotes ?? []), rest: 'awake' as Rest, emote: null as EmoteNow | null, emoteDur: 0,
       /** What woke it last: a pointer moving near it, or a hand on it (`BodyFrame.woke`). */
       wokeBy: 'studio' as 'pointer' | 'studio',
@@ -306,6 +306,7 @@ export function createLineup(names: CreatureName[], on: { lost(): void }) {
       if (c.lad.wake()) c.wokeBy = 'studio';
       for (const o of cast) if (o !== c && o.rest === 'awake') o.glance = { at: name, until: time + 1 };   // the others look round
       if (name === 'bisque') { c.spin = 1; c.drv.hop(1.6); if (reduced()) c.drv.flashHeat(); }   // a slow proud turn
+      else if (name === 'flare') { c.drv.poke(1.25); c.burst = Math.max(c.burst, .7); if (reduced()) c.drv.flashHeat(); }   // it leaps and flares white-hot for a moment
       else { c.drv.poke(); if (reduced()) c.drv.flashHeat(); }   // a delighted hop and a glow
     },
     /** It was chosen: a moment of cheer, whoever it is. */

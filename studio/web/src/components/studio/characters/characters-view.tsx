@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The characters, to meet and to choose (docs/superpowers/specs/2026-11-18-studio-characters-design.md §1, §2, §4, §5). The two that are
+ * The characters, to meet and to choose (docs/superpowers/specs/2026-11-18-studio-characters-design.md §1, §2, §4, §5). The three that are
  * drawn in 3D stand on one clear canvas that lies over the page (lineup.ts); where 3D cannot be drawn, Cinder stands alone as Kiln draws it. Over each place is a real
  * button: the pointer, a finger, the keyboard and a screen reader all reach a character through it. Moving to one brings it forward and says
  * who it is; a click or Space pokes it; it can be picked up and put down; Enter, or the button under the words, makes it the person's own.
@@ -15,7 +15,7 @@ import { CAST, METERS, METER_MAX } from './cast';
 import type { Lineup } from './lineup';
 import './characters.css';
 
-const DRAWN: CreatureName[] = ['gather', 'bisque'];
+const DRAWN: CreatureName[] = ['gather', 'bisque', 'flare'];
 const is3d = (c: Character): c is CreatureName => c !== 'cinder';
 /** How far a press moves before it is a carry, px. */
 const CARRY_AT = 6;
@@ -181,7 +181,7 @@ export function CharactersView() {
           ))}
         </dl>
       </section>
-      {drawn === 'no' && <p className="s-chars__only" role="status">Gather and Bisque are drawn in 3D, which this browser can’t do here. Cinder works everywhere.</p>}
+      {drawn === 'no' && <p className="s-chars__only" role="status">Gather, Bisque and Flare are drawn in 3D, which this browser can’t do here. Cinder works everywhere.</p>}
     </div>
   );
 }

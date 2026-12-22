@@ -70,7 +70,7 @@ export const catchAt = (c: CinderApi) => (): Pt => { const s = c.state(); return
 /** Throws `f` the way `who` throws. Returns the way to stop it, which takes it off the page. */
 export function fling(who: Character, f: Fling): () => void {
   if (who === 'cinder' || f.kind === 'catch') { f.light?.off(); return f.kind === 'ember' ? ember(f) : spark(who, f); }   // today's throws have no light: one handed to them is out
-  return who === 'bisque' ? shot(f) : drop(f);
+  return who === 'bisque' ? shot(f) : drop(f, who);
 }
 
 /**
@@ -196,7 +196,9 @@ const mix = (a: string, b: string, k: number) => { const p = rgb(a), q = rgb(b);
  * Gather's light colours (contract-gather §5.2, gather.js:178-180): the spark's blue (`HOTL`, the heat's glow toward its spark), and six steps from it to the
  * ramp's deep blue that a landing's light takes as it cools.
  */
-const GH = HEAT.gather, HOTL = mix(GH.glow[0], GH.spark, .25), COOL = [0, 1, 2, 3, 4, 5].map((i) => mix(HOTL, GH.ramp[2], i / 5));
+const tones = (h: (typeof HEAT)[keyof typeof HEAT]) => { const hotl = mix(h.glow[0], h.spark, .25); return { ramp: h.ramp, hotl, cool: [0, 1, 2, 3, 4, 5].map((i) => mix(hotl, h.ramp[2], i / 5)) }; };
+/** The same, for each character that throws a drop: Gather's blue, and Flare's fire (its drop is a gout of flame on the same arc). */
+const TONES = { gather: tones(HEAT.gather), flare: tones(HEAT.flare) };
 /** Gather's flights ran 1.579× faster in the prototype, whose close-up scaled them with the body: its hits pass the landing's velocity times this (§11.4). */
 const Z = 120 / 76;
 /**
@@ -219,10 +221,11 @@ const WIND = .25 - .07, SNAP = .47 - .07, RELEASE = .53 - .07;
  * target that moves. Its three followers come in on springs and run into the bead it leaves; the bead spreads, smears along the way it came, slides a little,
  * cools and fades. The ember waits for its wind-up, sheds three bits, and does not hit (the pin is the app's); Gather reacts with delight as it lands.
  */
-function drop(f: Fling): () => void {
+function drop(f: Fling, who: Character = 'gather'): () => void {
+  const mine = who === 'flare' ? 'flare' : 'gather', { hotl: HOTL, cool: COOL, ramp: RAMP } = TONES[mine];
   const M = window.Kiln?.motion, done = once(f.landed), first = f.to();
   if (!M || reduced() || !first) { f.light?.off(); done(); return () => {}; }   // nothing is thrown: a light handed to it is out
-  const isEmber = f.kind === 'ember', K = isEmber ? EMBER : DROP, g = MANNER.gather.g, c = cinderNow(), at = follow(f.to, first);
+  const isEmber = f.kind === 'ember', K = isEmber ? EMBER : DROP, g = MANNER[mine].g, c = cinderNow(), at = follow(f.to, first);
   const side = Math.sign(first[0] - f.from[0]) || 1, over = isEmber;
   const lt = adopt(f, COOL[0], f.lit ?? (f.target ? [f.target] : []));
   // A thrown thought goes on from the light its juggled spark had: held at z 60, power .42 (§5.2), handed over (`f.light`) or, with none, lit so at once.
@@ -236,7 +239,7 @@ function drop(f: Fling): () => void {
 
   const makeBead = () => {
     const b = landEl('bead', isEmber ? 'ember' : 'drop', K.d[0], over), s = b.style;
-    s.setProperty('--tint', HOTL); GH.ramp.slice(0, 4).forEach((v, i) => s.setProperty(`--r${i}`, v));
+    s.setProperty('--tint', HOTL); RAMP.slice(0, 4).forEach((v, i) => s.setProperty(`--r${i}`, v));
     s.opacity = '0'; hot = b.lastElementChild as HTMLElement;
     return b;
   };

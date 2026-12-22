@@ -26,7 +26,7 @@ for (const [, selector, body] of read('screens/kiln/tokens.css').matchAll(/([^{}
     sets.set(key, new Set([...(sets.get(key) ?? []), ...names]));
   }
 }
-for (const palette of ['gather', 'bisque']) for (const theme of ['dark', 'light']) {
+for (const palette of ['gather', 'bisque', 'flare']) for (const theme of ['dark', 'light']) {
   if (!sets.has(`${palette}/${theme}`)) throw new Error(`kiln-sync: no token set for palette ${palette}/${theme}`);
 }
 // The expected set is what most sets declare, so a stray extra token blames its own block, not all the others.

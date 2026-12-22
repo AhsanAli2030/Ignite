@@ -52,8 +52,8 @@ export function throwSpark(from: Pt, to: () => Pt | null, landed: () => void, wh
   handed = null;
 }
 
-/** Each character's style: Cinder and Gather juggle (play-juggle.ts); Bisque thinks like a little robot (play-bisque.ts). */
-const STYLE: Record<Character, MakeStyle> = { cinder: juggleStyle, gather: juggleStyle, bisque: bisqueStyle };
+/** Each character's style: Cinder, Gather and Flare juggle (play-juggle.ts); Bisque thinks like a little robot (play-bisque.ts). */
+const STYLE: Record<Character, MakeStyle> = { cinder: juggleStyle, gather: juggleStyle, flare: juggleStyle, bisque: bisqueStyle };
 type Trick = 'skip' | 'high' | 'tower' | 'trip';
 
 export interface PlayDeps {

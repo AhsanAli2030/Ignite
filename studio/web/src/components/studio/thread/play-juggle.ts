@@ -38,16 +38,16 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 /** The prototype drew the body 120 px tall where the product draws it 76: its flights were that much faster, so a hit is passed the velocity × this (spec §11.4). */
 const Z = 120 / 76;
-/** The spark's light colour (contract-gather §2 `HOTL`). */
-const HOT = hot(HEAT.gather);
+/** The spark's light colour (contract-gather §2 `HOTL`), for each character whose juggled sparks are lights: Gather's blue, Flare's gold. */
+const HOTS: { [who: string]: string | undefined } = { gather: hot(HEAT.gather), flare: hot(HEAT.flare) };
 /** A juggled spark's power (gather.js:601 `JUG`). */
 const JUG = .42;
 /** A light and where it is: `z` px in front of the page and its power, eased toward what the spark's physics says, so nothing pops in or out. */
 type Glow = { l: Light; x: number; y: number; z: number; p: number };
 const pool: Glow[] = [];
-const glow = (on: readonly Element[]): Glow => {
-  const g = pool.pop() ?? { l: light(HOT), x: 0, y: 0, z: 60, p: 0 };
-  g.l.on(on); g.z = 60; g.p = 0;
+const glow = (on: readonly Element[], color: string): Glow => {
+  const g = pool.pop() ?? { l: light(color), x: 0, y: 0, z: 60, p: 0 };
+  g.l.on(on); g.l.color(color); g.z = 60; g.p = 0;
   return g;
 };
 /**
@@ -127,7 +127,7 @@ export const juggleStyle: MakeStyle = (): PlayStyle => {
       if (list.length >= 3) return;
       const m = MANNER[x.who], h = x.h, e = sparkEl(m.shape, m.size, true);
       side = -side;
-      list.push({ el: e, x: h.x, y: h.y, vx: 0, vy: 0, side, state: 'hold', wait: .05 + .16 * list.length, age: 0, high: false, watch: false, caught: false, p: null, leg: null, path: [], gl: x.who === 'gather' ? glow(x.chips()) : null, lv: 0, down: false, met: false });
+      list.push({ el: e, x: h.x, y: h.y, vx: 0, vy: 0, side, state: 'hold', wait: .05 + .16 * list.length, age: 0, high: false, watch: false, caught: false, p: null, leg: null, path: [], gl: HOTS[x.who] ? glow(x.chips(), HOTS[x.who]!) : null, lv: 0, down: false, met: false });
       e.animate({ opacity: [0, 1] }, { duration: 160 });
     },
     skip(x) {
@@ -143,7 +143,7 @@ export const juggleStyle: MakeStyle = (): PlayStyle => {
       list.forEach((b, i) => { if (free(b)) { b.state = 'stack'; spring(b, .22 + .06 * i, .7); } });
     },
     frame(x, dt) {
-      const c = x.c, m = MANNER[x.who], h = x.h, fly = x.fly, box = x.rail, floor = x.floor, lit = x.who === 'gather';
+      const c = x.c, m = MANNER[x.who], h = x.h, fly = x.fly, box = x.rail, floor = x.floor, lit = !!HOTS[x.who];
       if (trick === 'tower') {
         towerT += dt;
         if (towerT > 3) { trick = null; list.forEach((b, i) => { if (b.state === 'stack') { b.state = 'hold'; b.wait = .1 * i; } }); }

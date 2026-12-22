@@ -43,7 +43,7 @@ const PIECES: { id: PieceId; title: string; sub: string }[] = [
 ];
 const PAST = ['Patients, appointments, clinics, invoices', 'Booked, checked in, seen', 'A physio booked twice', 'Up to 24 hours before', 'Today, by clinic', 'Clinical but warm'];
 const WAITS = [['Quick', .4], ['Real wait', 1], ['Long wait', 3]] as const;
-const NAMES: Record<Character, string> = { gather: 'Gather', bisque: 'Bisque', cinder: 'Cinder' };
+const NAMES: Record<Character, string> = { gather: 'Gather', bisque: 'Bisque', flare: 'Flare', cinder: 'Cinder' };
 /**
  * Cinder, for the lab only: it is not a choice anywhere else (it shows where the older switch or no 3D says so). The lab sets the older switch, as
  * another tab would, and tells the page as another tab's change is told (lib/studio/character.ts `onCharacter`), so the page gives way to Cinder at once.

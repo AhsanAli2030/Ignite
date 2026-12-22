@@ -8,6 +8,7 @@
  */
 import { newFrame, type BodyFrame, type CreatureBody, type CreatureName, type CueKind, type EmoteDef, type Vec3 } from '@/creature/body';
 import { bisqueWays } from './bisque-ways';
+import { flareWays } from './flare-ways';
 import { gatherWays } from './gather-ways';
 
 /**
@@ -50,11 +51,13 @@ export interface Manner {
 
 /**
  * Gather is the measure the behaviour was written to: its manner changes nothing (every number is the one that leaves the frame as it is; `cool` 0 is
- * no heat held), and only its ways are its own. Bisque is calm and upright.
+ * no heat held), and only its ways are its own. Bisque is calm and upright. Flare is light and quick, never cold (its heat has a floor: a flame
+ * always burns), and its hops are high and loose.
  */
 export const MANNERS: Record<CreatureName, Manner> = {
   gather: { lag: 0, hop: 1, squash: 1, thud: 0, heat: { gain: 1, floor: 0, cool: 0 }, smile: 0, tilt: 0, sway: { by: 0, hz: 0 }, upright: 1, reach: 1, ways: gatherWays },
   bisque: { lag: .05, hop: .6, squash: .7, thud: 0, heat: { gain: .55, floor: .02, cool: 1 }, smile: .06, tilt: .16, sway: { by: .13, hz: .07 }, upright: .45, reach: .88, ways: bisqueWays },
+  flare: { lag: 0, hop: 1.1, squash: 1.15, thud: 0, heat: { gain: .82, floor: .2, cool: .5 }, smile: .08, tilt: .06, sway: { by: .05, hz: .11 }, upright: 1, reach: 1, ways: flareWays },
 };
 const CUES: readonly CueKind[] = ['blink', 'open', 'shut', 'recoil', 'wind', 'joy', 'wide', 'dip', 'twitch'];
 

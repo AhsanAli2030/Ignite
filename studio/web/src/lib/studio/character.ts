@@ -15,7 +15,7 @@ export const isChoosable = (v: unknown): v is Choosable => (CHOOSABLE as readonl
 
 /**
  * The person's character: the one chosen (only Gather and Bisque can be: a stored `clinker` or `cinder` is not a choice), else Cinder where the older
- * switch says so, else Gather. Storage that cannot be read: Gather. The same rule, in the same order, as `PALETTE_INIT` (palette.ts).
+ * switch says so, else the default (Flare). Storage that cannot be read: the default. The same rule, in the same order, as `PALETTE_INIT` (palette.ts).
  */
 export function readCharacter(): Character {
   try {

@@ -23,4 +23,12 @@ export const HEAT: Record<Palette, Heat> = {
     bounce: '#b09ff9',
     glass: ['#332857', '#9c80f8', '#e3a5f9', '#faeffe'],
   },
+  // Flare: crimson to gold, redder than Kiln's own orange. `glass` is its fire's four temperatures (creature/flare.ts `uC0..uC3`).
+  flare: {
+    ramp: ['#5c120a', '#b3200f', '#f23a1e', '#ff7a1f', '#ffb224', '#fff3cf'],
+    glow: ['#ff6a2a', '#ff3d1f'],
+    spark: '#ffc24d',
+    bounce: '#ff5a3c',
+    glass: ['#a3160a', '#ff4a1f', '#ffb224', '#fff3cf'],
+  },
 };
