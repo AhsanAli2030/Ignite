@@ -1,0 +1,32 @@
+/* The examples under Home's composer (examples.tsx): three cards in a row, each a photograph over a name and a line. Layout only, on
+   their own `s-` classes; the colours and the type are Kiln's tokens. */
+.s-ex { margin-top: var(--space-6); min-width: 0; }
+.s-ex__head { margin: 0 0 var(--space-3); font: 500 13px/18px var(--font-sans); color: var(--text-muted); }
+.s-ex__row { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.s-ex__row > li { display: flex; min-width: 0; }
+.s-ex__card {
+  display: flex; flex-direction: column; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: var(--radius-lg); overflow: hidden; text-align: left;
+  background: var(--surface); color: inherit; font: inherit; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow var(--dur-base) ease, transform var(--dur-base) var(--ease-out);
+  animation: s-ex-in var(--dur-enter) var(--ease-out) backwards;
+}
+@keyframes s-ex-in { from { opacity: 0; transform: translateY(6px); } }
+.s-ex__card:hover { box-shadow: inset 0 0 0 1px var(--line-strong), 0 8px 24px -12px rgb(0 0 0 / .45); transform: translateY(-2px); }
+.s-ex__card:active { transform: translateY(0); }
+.s-ex__card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.s-ex__card:disabled { cursor: default; opacity: .6; transform: none; }
+.s-ex__photo { display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--surface-sunken); }
+.s-ex__photo > img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 500ms var(--ease-out); }
+.s-ex__card:hover .s-ex__photo > img { transform: scale(1.04); }
+.s-ex__words { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4) var(--space-4); min-width: 0; }
+.s-ex__name { font: 600 14px/20px var(--font-sans); color: var(--ink); }
+.s-ex__line { font: 400 13px/18px var(--font-sans); color: var(--text-secondary); text-wrap: pretty; }
+@media (max-width: 640px) {
+  .s-ex__row { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .s-ex__card { flex-direction: row; align-items: stretch; }
+  .s-ex__photo { flex: 0 0 38%; aspect-ratio: auto; min-height: 84px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .s-ex__card, .s-ex__photo > img { transition: none; animation: none; }
+  .s-ex__card:hover, .s-ex__card:hover .s-ex__photo > img { transform: none; }
+}

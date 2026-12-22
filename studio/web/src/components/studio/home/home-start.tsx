@@ -3,11 +3,11 @@
 /**
  * Kiln HomeStart (components/HomeStart): where a person starts something new from Home. A compact composer: App or Website,
  * the interview's depth (Technical only; Simple asks for Standard), Start (↵; ⇧↵ adds a line). Start creates the project and
- * opens it; if that fails the words stay in the composer. On a first visit it carries Studio's first question and three
- * starter ideas, each drawn as what it would become (home-tiles.js): choosing one fills the composer, it does not start.
+ * opens it; if that fails the words stay in the composer. Under it are three examples of the kind it is set to (examples.tsx),
+ * each with a photograph: choosing one fills the composer with a full prompt, it does not start.
  *
  * The page's live Cinder waits on this composer (the building tile's heat tells the work): it nods at an idea and gets to work on Start.
- * A starter idea is carried or clicked onto the composer and types itself in (any key skips to the end); App | Website follows the idea until the person has touched the switch.
+ * An example that is clicked types itself into the composer (any key skips to the end).
  *
  * Home no longer reads the words as they are typed (2026-11-25): there is no first read, no piece beside the composer and no marks in it (first-read.ts,
  * piece.tsx and marks.tsx are not used), and Start sends no hint. On Start the composer lifts, a light running along its top edge while the project is made
@@ -16,7 +16,7 @@
  */
 import { useRouter } from 'next/navigation';
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '@/components/kiln/icon';
 import { Seg, SegItem } from '@/components/kiln/seg';
 import { toast } from '@/components/kiln/toast';
@@ -29,8 +29,7 @@ import { useDetail } from '@/lib/studio/detail';
 import { actionFailed } from '@/lib/studio/failure';
 import { enterProject } from '@/components/studio/frame/enter';
 import { AboutChip, useAskAbout } from './ask-about';
-import { useIdeaHand } from './idea-hand';
-import { fitKilnPage, useResize } from './measure';
+import { Examples, type Example } from './examples';
 import './forming.css';
 import { reducedMotion } from '@/lib/reduced-motion';
 
@@ -44,72 +43,6 @@ const wordMs = () => parseFloat(getComputedStyle(document.documentElement).getPr
 /** The idea's words as they come in: each with the space after it. */
 const wordsOf = (s: string) => s.match(/\S+\s*/g) ?? [];
 
-/* ---------------- the starter ideas: one app, one app for a phone, one site ---------------- */
-const DAYS = ['Mon 9', 'Tue 10', 'Wed 11', 'Thu 12', 'Fri 13'];
-const VISITS: [number, number, number, string][] = [[1, 1, 2, 'Lena Brandt'], [1, 4, 1, 'Tom Okafor'], [2, 2, 1, 'Amina Yusuf'], [2, 5, 2, 'Mei Kobayashi'], [3, 1, 1, 'Jamie Hart'], [3, 3, 2, 'Rafael Pires'],
-  [4, 2, 2, 'Sara Nilsson'], [4, 6, 1, 'Owen Price'], [5, 1, 1, 'Ana Costa'], [5, 4, 2, 'Lena Brandt']];
-const Clinic = () => (
-  <>
-    <div className="m-nav"><b>Harbour Clinics</b>{['Today', 'Appointments', 'Patients', 'Invoices'].map((l) => <span key={l} className={l === 'Appointments' ? 'on' : undefined}>{l}</span>)}<i>PS</i></div>
-    <div className="m-cal">
-      <div className="m-calhead"><b>This week</b><span>Harbour Quay · Dr Hale</span></div>
-      <div className="m-calgrid">
-        {DAYS.map((d, i) => <h6 key={d} style={{ gridColumn: i + 2 }}>{d}</h6>)}
-        {['09:00', '10:00', '11:00', '12:00', '13:00', '14:00'].map((t, i) => <time key={t} style={{ gridRow: i + 2 }}>{t}</time>)}
-        {VISITS.map(([d, t, span, who], i) => <p key={i} style={{ gridColumn: d + 1, gridRow: `${t + 1} / span ${span}` }}><b>{who}</b><span>{span > 1 ? 'Assessment' : 'Follow-up'}</span></p>)}
-      </div>
-    </div>
-  </>
-);
-const Inspect = () => (
-  <div className="m-phone"><div className="m-screen">
-    <div className="m-bar"><span>9:41</span><i /></div>
-    <div className="m-title"><b>Quayside Block B</b><span>Level 3 · 14 of 22 checked</span></div>
-    <div className="m-photos"><i /><i /><i /></div>
-    <p className="ok"><s /><span>Fire doors close</span></p><p className="ok"><s /><span>Handrails fixed</span></p>
-    <p className="stop"><s /><span>Scaffold tie missing</span><em>Stop work</em></p><p><s /><span>Lift shaft guarded</span></p>
-    <u>Submit inspection</u>
-  </div></div>
-);
-const Bakery = () => (
-  <>
-    <div className="m-nav"><b>Field Street Bakery</b><span>Menu</span><span>Order</span><span>Visit</span></div>
-    <div className="m-hero"><div className="m-loaf"><i /><i /><i /></div><div className="m-copy"><b>Bread from 7am</b><span>Order by 6pm, collect tomorrow</span><u>Order for collection</u></div></div>
-    <div className="m-menu"><p><span>Country sourdough</span><b>£4.80</b></p><p><span>Seeded rye</span><b>£4.20</b></p><p><span>Cardamom bun</span><b>£3.10</b></p></div>
-  </>
-);
-const IDEAS: { key: string; name: string; kind: Kind; idea: string; look: string; draw: () => React.ReactNode }[] = [
-  {
-    key: 'clinic', name: 'Clinic bookings', kind: 'APP', look: 'harbour', draw: Clinic,
-    idea: 'A booking tool for six physiotherapy clinics: the front desk books, physios see their day, and the operations manager sees every clinic',
-  },
-  {
-    key: 'inspect', name: 'Site inspections', kind: 'APP', look: 'fn', draw: Inspect,
-    idea: 'Site inspections from a phone, with photos, defects and sign-off by the site manager',
-  },
-  {
-    key: 'bakery', name: 'Bakery website', kind: 'SITE', look: 'bake', draw: Bakery,
-    idea: 'A website for a neighbourhood bakery: the menu, opening hours and orders for collection',
-  },
-];
-
-/** An idea: it leans, presses in and is carried (idea-hand.ts); clicked, dropped on the composer, or chosen from the keyboard, it is `onPick`ed. */
-function Idea({ idea, i, onPick }: { idea: (typeof IDEAS)[number]; i: number; onPick: () => void }) {
-  const ref = useRef<HTMLSpanElement>(null), tile = useRef<HTMLButtonElement>(null);
-  useResize(ref, fitKilnPage);
-  useIdeaHand(tile, { target: composer, drop: onPick });
-  return (
-    <button ref={tile} type="button" className="k-ptile k-ptile--sm s-fr-idea" data-idea={idea.idea} data-kind={idea.kind.toLowerCase()} data-enter="" style={{ '--k-i': i } as CSSProperties} onClick={onPick}>
-      <span className="k-ptile__frame s-fr-idea__frame">
-        <span ref={ref} className="k-ptile__mini" aria-hidden="true">
-          <span className={`k-ptile__page k-ptile__page--drawn s-home-m s-home-m--${idea.look}`} style={{ '--k-dw': '720px' } as CSSProperties}><idea.draw /></span>
-        </span>
-      </span>
-      <span className="k-ptile__foot"><span className="k-ptile__title"><span className="k-ptile__name" data-trunc>{idea.name}</span></span></span>
-    </button>
-  );
-}
-
 /* ---------------- the composer ---------------- */
 /** Resolves when the page is no longer Home (the navigation has landed), or after `ms`: the start is held on Home until then. */
 const leftHome = (ms = 15_000) => new Promise<void>((done) => {
@@ -122,12 +55,11 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
   const [detail] = useDetail();
   const { text, set: setText } = useKeptWords('new');   // kept as it is typed: a session that ends while it is sent brings it back after signing in
   const [kind, setKind] = useState<Kind>('APP');
-  const touched = useRef(false);   // the person has used App | Website: it no longer follows the idea that was picked
   const [depth, setDepth] = useState<Depth>('standard');
   const cinder = useCinder(HOME);
   const about = useAskAbout();   // a tile dropped on Gather addresses the composer to its project: the words are then a question about it, not a new idea
   const { set: address } = about;
-  const choose = (k: Kind) => { touched.current = true; setKind(k); };
+  const choose = (k: Kind) => setKind(k);
   // what is done with the project once it is made. It is the mutation's own last step, so the start stays under way (here, and in a Home opened again) until the page has left
   const arrive = async (p: Project) => {
     const open = () => router.push(`/p/${p.slug}`);
@@ -177,11 +109,11 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); start(); }
   };
-  const pick = useCallback((idea: (typeof IDEAS)[number]) => {
+  const pick = useCallback((idea: { idea: string; kind: Kind }) => {
     if (starting) return;
     writing.current?.stop();
     const el = input.current, full = idea.idea;
-    if (!touched.current) setKind(idea.kind);   // the switch follows the idea until the person has used it
+    setKind(idea.kind);
     if (el) el.focus();
     if (cinder) void cinder.react('nod');
     const end = () => { writing.current = null; setText(full); if (el) { el.setSelectionRange(full.length, full.length); el.scrollTop = el.scrollHeight; } };
@@ -200,7 +132,8 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
     writing.current = { skip: () => { cancelAnimationFrame(raf); end(); }, stop: () => { cancelAnimationFrame(raf); writing.current = null; } };
     raf = requestAnimationFrame(step);
   }, [starting, cinder, setText]);
-  const pickIdea = (idea: (typeof IDEAS)[number]) => () => pick(idea);
+  /** An example (examples.tsx): its prompt fills the composer, as a starter idea's words do. */
+  const pickExample = (e: Example) => pick({ idea: e.prompt, kind: e.kind });
 
   const main = (
     <div className={!first && className ? `k-hstart s-home-block ${className}` : 'k-hstart s-home-block'}>
@@ -241,11 +174,8 @@ export function HomeStart({ first, className }: { first?: boolean; className?: s
           </span>
         </div>
       </div>
-      {first && (
-        <ul className="k-hstart__ideas" aria-label="Starter ideas">
-          {IDEAS.map((idea, i) => <li key={idea.key}><Idea idea={idea} i={i} onPick={pickIdea(idea)} /></li>)}
-        </ul>
-      )}
+      {/* three examples of the kind the composer is set to, each with a photograph: one click fills the composer with a full prompt */}
+      {!about.project && <Examples kind={kind} onPick={pickExample} disabled={starting} />}
     </div>
   );
   // the first visit: the question, the composer and the ideas, in the middle of the page (home.css)
