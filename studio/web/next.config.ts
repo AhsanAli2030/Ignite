@@ -45,8 +45,13 @@ const nextConfig: NextConfig = {
   // handlers carry the gate. (A proxy.ts would see both spellings, but it runs in front of every mock request in mock mode too, and
   // buffering the body of an upload the page then aborts printed `ECONNRESET` stacks in the e2e log.)
   // `rewrites()` reads the flag inline, not through MOCK, so src/lib/mock/gate.test.ts can flip it.
+  // STUDIO_API_PROXY (a Studio whose website and API are on two hosts with no shared domain, e.g. Vercel and Railway): this site passes
+  // /apis on to the API, so the browser sees one address and the session cookies (SameSite=Lax) are sent. NEXT_PUBLIC_API_URL is then
+  // this site's own address, and the API's STUDIO_WEB_URL and GOOGLE_REDIRECT_URI name it too.
   async rewrites() {
-    return process.env.NEXT_PUBLIC_STUDIO_MOCK === '1' ? [] : { beforeFiles: [{ source: '/api/mock/:path*', destination: '/not-here' }], afterFiles: [], fallback: [] };
+    const api = (process.env.STUDIO_API_PROXY ?? '').replace(/\/+$/, '');
+    const proxy = api ? [{ source: '/apis/:path*', destination: `${api}/apis/:path*` }] : [];
+    return process.env.NEXT_PUBLIC_STUDIO_MOCK === '1' ? proxy : { beforeFiles: [{ source: '/api/mock/:path*', destination: '/not-here' }, ...proxy], afterFiles: [], fallback: [] };
   },
   // The browser runtime (/run/[slug]: a generated app or website running in a WebContainer in this tab) needs the page
   // cross-origin isolated. `credentialless` rather than `require-corp`: pictures and fonts from other sites still load (without
